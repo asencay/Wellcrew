@@ -37,3 +37,6 @@ Present: Ahmet, Begüm Günaydın
 Actions:
 - Ahmet: try the automatic data transfer.
 - Begüm Günaydın: continue with the website design.
+
+## Meeting 4: Saturday, 8 November 2026, face to face
+- will be added
