@@ -39,4 +39,30 @@ Actions:
 - Begüm Günaydın: continue with the website design.
 
 ## Meeting 4: Saturday, 8 November 2026, face to face
-- will be added
+Present: Ahmet, Begüm Günaydın
+
+-Reviewed the progress of the WellCrew project and discussed how the different agents would work together.
+-Ahmet shared updates on the health data and Apple Watch integration.
+-Begüm Günaydın shared updates on the web interface and discussed how the information from the agents could be presented clearly to the user.
+-Discussed how the agents could use the user's health and activity data to provide more useful workout and meal suggestions.
+
+Actions:
+
+-Ahmet: continue working on the health data and agent integration.
+-Begüm Günaydın: continue improving the web interface and connect it with the agent outputs.
+
+
+## Meeting 5: Saturday, 14 November 2026, face to face
+
+Present: Ahmet, Begüm Günaydın
+
+-Discussed what we could complete before the next meeting and whether we could have a working prototype of the WellCrew project by then.
+-Reviewed the projects we had created earlier and assigned tasks from the existing drafts.
+-Divided the remaining work between the two team members and discussed which parts should be completed first.
+-Agreed to focus on completing the main functions of the project and aim to have a working prototype before the next meeting.
+
+Actions:
+
+-Ahmet: work on the assigned tasks related to the agents and health data.
+-Begüm Günaydın: work on the assigned tasks related to the web interface.
+-Both: complete the assigned tasks and aim to have a working prototype before the next meeting.
