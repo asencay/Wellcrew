@@ -44,8 +44,8 @@ Actions:
 
 Actions:
 
--Ahmet: continue working on the health data and agent integration.
--Begüm Günaydın: continue improving the web interface and connect it with the agent outputs.
+- Ahmet: continue working on the health data and agent integration.
+- Begüm Günaydın: continue improving the web interface and connect it with the agent outputs.
 
 
 ## Meeting 5: Saturday, 14 November 2026, face to face
