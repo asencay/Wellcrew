@@ -35,7 +35,7 @@ Actions:
 - Ahmet: try the automatic data transfer.
 - Begüm Günaydın: continue with the website design.
 
-## Meeting 4: Saturday, 8 November 2026, face to face
+## Meeting 4: Sunday, 8 November 2026, face to face
 
 - Reviewed the progress of the WellCrew project and discussed how the different agents would work together.
 - Ahmet shared updates on the health data and Apple Watch integration.
