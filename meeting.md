@@ -58,9 +58,9 @@ Actions:
 
 Actions:
 
--Ahmet: work on the assigned tasks related to the agents and health data.
--Begüm Günaydın: work on the assigned tasks related to the web interface.
--Both: complete the assigned tasks and aim to have a working prototype before the next meeting.
+- Ahmet: work on the assigned tasks related to the agents and health data.
+- Begüm Günaydın: work on the assigned tasks related to the web interface.
+- Both: complete the assigned tasks and aim to have a working prototype before the next meeting.
 
 
 ## Meeting 6: Saturday, 21 November 2026, face to face
