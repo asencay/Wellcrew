@@ -5,7 +5,6 @@ Team: Ahmet Murat Sencay, Begüm Günaydın
 
 ## Meeting 1: Monday, 5 October 2026, face to face at school
 
-Present: Ahmet, Begüm Günaydın
 
 - Talked about what kind of project we could build and what we would need from it.
 - Shared our own needs: Ahmet wants a coach that uses his Apple Watch data and helps him plan workouts and meals.
@@ -18,7 +17,6 @@ Actions:
 
 ## Meeting 2: Tuesday, 20 October 2026, face to face at school
 
-Present: Ahmet, Begüm Günaydın
 
 - Caught up after the missed week.
 - Agreed who does what: Ahmet on the agents and the health data, Begüm Günaydın on the web interface.
@@ -29,7 +27,6 @@ Actions:
 
 ## Meeting 3: Saturday, 24 October 2026, face to face
 
-Present: Ahmet, Begüm Günaydın
 
 - Ahmet shared options for moving Apple Watch data to the app automatically, and we discussed them.
 - Begüm Günaydın shared ideas for the website design.
@@ -39,7 +36,6 @@ Actions:
 - Begüm Günaydın: continue with the website design.
 
 ## Meeting 4: Saturday, 8 November 2026, face to face
-Present: Ahmet, Begüm Günaydın
 
 -Reviewed the progress of the WellCrew project and discussed how the different agents would work together.
 -Ahmet shared updates on the health data and Apple Watch integration.
@@ -54,7 +50,6 @@ Actions:
 
 ## Meeting 5: Saturday, 14 November 2026, face to face
 
-Present: Ahmet, Begüm Günaydın
 
 -Discussed what we could complete before the next meeting and whether we could have a working prototype of the WellCrew project by then.
 -Reviewed the projects we had created earlier and assigned tasks from the existing drafts.
@@ -68,7 +63,15 @@ Actions:
 -Both: complete the assigned tasks and aim to have a working prototype before the next meeting.
 
 
-## Meeting 6: [Saturday, 21 November 2026], [face to face]
+## Meeting 6: Saturday, 21 November 2026, face to face
 
-- WİLL BE ADDED
+
+- Went over what we want to show in the prototype on 23 November and what we have ready.
+- Agreed that the AI chat answers are not good enough yet and looked at options for a stronger model.
+- Talked about the board tasks we finished and moved the cards to the right columns.
+
+Actions:
+- Both: show the prototype to the instructor on 23 November and write down the feedback.
+- Ahmet: compare the stronger model options and pick one for Sprint 2.
+- Both: hold Sprint 2 planning after the formative.
 
