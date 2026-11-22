@@ -37,10 +37,10 @@ Actions:
 
 ## Meeting 4: Saturday, 8 November 2026, face to face
 
--Reviewed the progress of the WellCrew project and discussed how the different agents would work together.
--Ahmet shared updates on the health data and Apple Watch integration.
--Begüm Günaydın shared updates on the web interface and discussed how the information from the agents could be presented clearly to the user.
--Discussed how the agents could use the user's health and activity data to provide more useful workout and meal suggestions.
+- Reviewed the progress of the WellCrew project and discussed how the different agents would work together.
+- Ahmet shared updates on the health data and Apple Watch integration.
+- Begüm Günaydın shared updates on the web interface and discussed how the information from the agents could be presented clearly to the user.
+- Discussed how the agents could use the user's health and activity data to provide more useful workout and meal suggestions.
 
 Actions:
 
