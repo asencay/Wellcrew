@@ -51,10 +51,10 @@ Actions:
 ## Meeting 5: Saturday, 14 November 2026, face to face
 
 
--Discussed what we could complete before the next meeting and whether we could have a working prototype of the WellCrew project by then.
--Reviewed the projects we had created earlier and assigned tasks from the existing drafts.
--Divided the remaining work between the two team members and discussed which parts should be completed first.
--Agreed to focus on completing the main functions of the project and aim to have a working prototype before the next meeting.
+- Discussed what we could complete before the next meeting and whether we could have a working prototype of the WellCrew project by then.
+- Reviewed the projects we had created earlier and assigned tasks from the existing drafts.
+- Divided the remaining work between the two team members and discussed which parts should be completed first.
+- Agreed to focus on completing the main functions of the project and aim to have a working prototype before the next meeting.
 
 Actions:
 
