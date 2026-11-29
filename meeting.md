@@ -63,7 +63,7 @@ Actions:
 - Both: complete the assigned tasks and aim to have a working prototype before the next meeting.
 
 
-## Meeting 6: Saturday, 21 November 2026, face to face
+## Meeting 6: Saturday, 21 November 2026, face to face - Sprint 1 retrospective
 
 
 - Went over what we want to show in the prototype on 23 November and what we have ready.
@@ -75,10 +75,21 @@ Actions:
 - Ahmet: compare the stronger model options and pick one for Sprint 2.
 - Both: hold Sprint 2 planning after the formative.
 
+**Retrospective**
+- Went well: we have a working prototype: chat logging, the readiness score, and moving a workout in the calendar with undo.
+- Went well: we set up the board, the team repo and the meeting notes.
+- To improve: we started late, so we had to catch up on the first lab tasks; we will keep the board and notes up to date from now on.
+- To improve: the chat answers are not good enough yet.
 
-## Meeting 7: Saturday, 28 November 2026, face to face
+## Meeting 7: Saturday, 28 November 2026, face to face - Sprint 2 review and retrospective
 
 - Went over what we did in Sprint 2: a friend tried the app and we made it simpler, with four pages and new colors.
 - Talked about the bugs we found and fixed while testing.
 - Looked at what we can improve in the AI, mainly the chat answers.
 - Planned Sprint 3: connect Google Calendar and Google Tasks and improve the AI chat, so the app is close to its final version.
+
+**Retrospective**
+- Went well: the friend's feedback gave us a clear direction, and the new four-page app is easier to use.
+- Went well: we found and fixed several bugs while testing.
+- To improve: we did not update the GitHub board during the sprint; we will update it as we work.
+- To improve: the chat answers are still weak; this is a Sprint 3 card.
