@@ -75,3 +75,10 @@ Actions:
 - Ahmet: compare the stronger model options and pick one for Sprint 2.
 - Both: hold Sprint 2 planning after the formative.
 
+
+## Meeting 7: Saturday, 28 November 2026, face to face
+
+- Went over what we did in Sprint 2: a friend tried the app and we made it simpler, with four pages and new colors.
+- Talked about the bugs we found and fixed while testing.
+- Looked at what we can improve in the AI, mainly the chat answers.
+- Planned Sprint 3: connect Google Calendar and Google Tasks and improve the AI chat, so the app is close to its final version.
