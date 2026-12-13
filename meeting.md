@@ -93,3 +93,17 @@ Actions:
 - Went well: we found and fixed several bugs while testing.
 - To improve: we did not update the GitHub board during the sprint; we will update it as we work.
 - To improve: the chat answers are still weak; this is a Sprint 3 card.
+
+## Meeting 8: Saturday, 12 December 2026 - Sprint 3 review and retrospective
+
+- We could not meet in the week of 30 November because Begüm was abroad.
+- Went over Sprint 3: after the interface changes, the changes to how the app runs and the changes to how we run the AI, we saw that the app is close to its final version.
+- Talked about the design: it still does not look good enough and feels a bit boring. Another friend tried the app and said the same.
+- Talked about EVREN, the national AI platform. We think it can help us a lot, and because it is national, our data stays in Turkey. We started moving the AI to EVREN.
+- Planned Sprint 4: move the AI to EVREN, make the design livelier and finish the last touches for the final demo.
+
+**Retrospective**
+- Went well: the app is close to its final version.
+- Went well: we found EVREN, a stronger AI option that keeps the data in Turkey.
+- To improve: we did not use the board much in Sprint 3; in Sprint 4 we will move the cards as we work.
+- To improve: the design still looks boring to users; this is a Sprint 4 card.
