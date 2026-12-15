@@ -132,6 +132,26 @@ def test_chat_meal_question_returns_page(low_day, client):
     assert body["page"]["coach"]["state"] == "moved"
 
 
+def test_why_chip_explains_the_move(low_day, client):
+    # 15 Aralık OptiPlex denemesi: "Neden taşıdın?" alan dışı sayılıp reddediliyordu
+    page = client.get("/api/ana").json()
+    assert page["chips"][0] == "Neden taşıdın?"
+    reply = client.post("/api/chat", json={"text": "Neden taşıdın?"}, headers=H).json()["reply"]
+    assert "ilgili değil" not in reply
+    assert "Hazırlık skorun düşük" in reply and "Alt vücut A antrenmanını yarın 16:30 saatine taşıdım" in reply
+    # soru eklenen seansı sorarsa önce onun nedeni gelir
+    reply = client.post("/api/chat", json={"text": "neden hafif seans ekledin?"}, headers=H).json()["reply"]
+    assert reply.startswith("Düşük hazırlık gününde") and "Ayrıca Alt vücut A" in reply
+    # geri alındıktan sonra
+    action_id = page["coach"]["actionId"]
+    client.post(f"/api/actions/{action_id}/undo", json={"reason": "iyi_hissediyorum"}, headers=H)
+    reply = client.post("/api/chat", json={"text": "Neden taşıdın?"}, headers=H).json()["reply"]
+    assert "sen geri aldın" in reply
+    # genel sorular bu yola girmez
+    assert not head_coach.WHY.search("neden kas ağrısı olur?")
+    assert not head_coach.WHY.search("neden protein eklemeliyim?")
+
+
 def test_chat_logs_meal_and_food_tile_updates(low_day, client):
     client.post("/api/chat", json={"text": "kahvaltıda 2 yumurta yedim"}, headers=H)
     page = client.get("/api/ana").json()

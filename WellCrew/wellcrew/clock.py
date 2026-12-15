@@ -55,3 +55,11 @@ def nice_date(d) -> str:
 def nice_time(ts: str) -> str:
     """'2026-10-27T18:00' -> '27 Ekim Salı 18:00'"""
     return f"{nice_date(ts)} {ts[11:16]}"
+
+
+def relative(text: str, today: date) -> str:
+    """Koçun cümlesindeki bugünün ve yarının tarihini 'bugün' ve 'yarın' yapar ('25 Kasım Çarşamba 16:30' ->
+    'yarın 16:30'); kartta ve sohbette cümle kısa dursun."""
+    for d, word in ((today, "bugün"), (today + timedelta(days=1), "yarın")):
+        text = text.replace(nice_date(d), word)
+    return text

@@ -155,7 +155,7 @@ def api_undo(action_id: int, body: UndoIn):
     state = views.coach(today, ready)
     state["text"] = dash.relative(res["message"], today)       # "16 Aralık Çarşamba" -> "yarın"
     return {"message": state["text"], "coach": state, "ready": views.ready_view(ready),
-            "chips": views.chips(state["state"])}
+            "chips": views.chips(state["state"], state.get("kind"))}
 
 
 class WaterIn(BaseModel):

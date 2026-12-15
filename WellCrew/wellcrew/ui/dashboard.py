@@ -4,9 +4,8 @@ kayıtlar zaten gelmez)."""
 from datetime import date, datetime, timedelta
 from statistics import mean, pstdev
 
-from .. import db
+from .. import clock, db
 from ..agents.recovery import HRV_SD_FLOOR, MIN_HISTORY, RHR_SD_FLOOR, WEIGHTS
-from ..clock import nice_date
 from ..metrics import BY_KEY
 
 DAY_NAMES = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
@@ -32,12 +31,7 @@ def remember(what: str, trace: list[str], text: str = ""):
                                 "trace": list(trace or [])})
 
 
-def relative(text: str, today: date) -> str:
-    """Koçun cümlesindeki bugünün ve yarının tarihini 'bugün' ve 'yarın' yapar ('25 Kasım Çarşamba 16:30' ->
-    'yarın 16:30'); kartta cümle kısa dursun."""
-    for d, word in ((today, "bugün"), (today + timedelta(days=1), "yarın")):
-        text = text.replace(nice_date(d), word)
-    return text
+relative = clock.relative     # "25 Kasım Çarşamba 16:30" -> "yarın 16:30" (web arayüzü dash.relative diye kullanır)
 
 
 def by_day(rows: list[dict]) -> dict:

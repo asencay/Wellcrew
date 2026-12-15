@@ -532,7 +532,7 @@ def ana(tb, llm) -> dict:
                  if sync else None),
         "ready": ready_view(ready),
         "coach": state,
-        "chips": chips(state["state"]),
+        "chips": chips(state["state"], state.get("kind")),
         "replay": replay(today, hero),
         "agents": [name for name, _, _ in dash.AGENTS],
         "left": [tile(k) for k in lay["left"]],
@@ -545,7 +545,11 @@ def ana(tb, llm) -> dict:
     }
 
 
-def chips(state: str) -> list[str]:
-    """Sohbet kutusunun altındaki üç hazır soru. Koç bir şeyi taşıdıysa ilki 'Neden taşıdın?'."""
-    first = ["Neden taşıdın?"] if state == "moved" else []
+WHY_CHIP = {"move_event": "Neden taşıdın?", "change_events": "Neden değiştirdin?", "create_event": "Neden ekledin?"}
+
+
+def chips(state: str, kind: str | None = None) -> list[str]:
+    """Sohbet kutusunun altındaki üç hazır soru. Koç bugün bir şeyi değiştirdiyse ilki onun nedenini sorar
+    ('Neden taşıdın?'); cevabı Baş Koç eylem kaydından verir (head_coach.explain_last)."""
+    first = [WHY_CHIP.get(kind or "move_event", "Neden değiştirdin?")] if state == "moved" else []
     return (first + ["Bugün ne yesem?", "Bugün nasılım?", "Dün kaç adım attım?"])[:3]
