@@ -182,7 +182,7 @@ def lookup_food(name: str, amount=None, unit=None, online=True) -> dict | None:
 
 # --- "X yesem mi?" sorusu ------------------------------------------------------------------
 
-FOOD_QUESTION = re.compile(r"^(?P<food>.+?)\s+(yesem mi|yiyebilir miyim|yiyeyim mi|yemeli miyim|icsem mi|icebilir miyim|"
+FOOD_QUESTION = re.compile(r"^(?P<food>.+?)\s+(yesem mi|yiyebilir miyim|yiyeyim mi|yiyim mi|yemeli miyim|icsem mi|icebilir miyim|"
                            r"iceyim mi|kac kalori|kalorisi ne kadar|kac kcal)")
 FILLER = {"bu", "bugun", "simdi", "aksam", "oglen", "ogle", "sabah", "gece", "biraz", "acaba", "ya", "sence"}
 
@@ -292,3 +292,96 @@ def protein_suggestions(toolbox, today: str, excluded=()) -> dict:
     reply = (intro + header + "\n".join(items)
              + "\n\n" + " ".join(outro))
     return {"reply": reply.strip(), "options": options, "eaten_g": eaten, "target_g": tg["protein_g"]}
+
+
+# --- "bugün ne yesem?" sorusu -----------------------------------------------------------------
+
+MEAL_ASK = re.compile(r"\bne (yesem|yiyeyim|yiyebilirim|yemeliyim|yiyelim|pisireyim|pisirsem)\b|"
+                      r"\bne yemek (yapsam|yapayim|yesem|yiyeyim|yiyelim)\b|\byemek oner|"
+                      r"\bmenu\w*\s+(ne|neler|nedir)\b|\bbugunku menu")
+SLOT_WORDS = {"breakfast": ("kahvalti",), "lunch": ("ogle",), "dinner": ("aksam",), "snack": ("ara ogun", "atistir")}
+SLOT_END_HOUR = {"breakfast": 11, "lunch": 16, "dinner": 22, "snack": 24}   # bu saatten sonra öğün geçmiş sayılır
+SLOT_ALIASES = {"kahvalti": "breakfast", "ogle": "lunch", "aksam": "dinner", "ara ogun": "snack"}
+
+
+def meal_question(text: str) -> bool:
+    """'Bugün ne yesem?', 'Akşama ne yemek yapsam?' gibi öğün önerisi isteyen mesajlar. Belli bir yiyeceği soran
+    ('Lahmacun yesem mi?') ya da protein kaynağı isteyen mesajların kendi cevabı var; onlar buraya girmez."""
+    return bool(MEAL_ASK.search(fold(text))) and not food_question(text) and not protein_question(text)
+
+
+def meal_suggestions(text: str, toolbox, today: str, excluded=(), plan: dict | None = None,
+                     hour: int | None = None) -> dict:
+    """Kalan öğünler için yemek önerir: önce haftalık plandaki bugünün menüsü, plan yoksa yemek tablosu.
+    Bugün kaydedilen kalori ve protein günlük hedefle karşılaştırılır; sayıların hepsi koddan gelir."""
+    excluded = {lower(e) for e in excluded}
+    tg = targets(toolbox.call("health", "get_profile"))
+    meals = toolbox.call("health", "get_meals", start=today, end=today)["items"]
+    eaten_k = round(sum(m.get("kcal") or 0 for m in meals))
+    eaten_p = round(sum(m.get("protein_g") or 0 for m in meals))
+    left_k = tg["kcal"] - eaten_k
+    t = fold(text)
+    asked = [slot for slot, words in SLOT_WORDS.items() if any(w in t for w in words)]
+    logged = {SLOT_ALIASES.get(fold(m.get("meal") or ""), m.get("meal")) for m in meals}
+    hour = 0 if hour is None else hour
+    slots = asked or [x for x in ("breakfast", "lunch", "dinner", "snack")
+                      if x not in logged and hour < SLOT_END_HOUR[x]]
+    if left_k <= 150 and not asked:
+        slots = ["snack"]               # hedef doldu: en fazla hafif bir ara öğün
+    slots = slots or ["snack"]
+    day = next((d for d in ((plan or {}).get("nutrition") or {}).get("menu", []) if d.get("date") == today), None)
+    picks, from_plan = [], day is not None
+    for slot in slots:
+        planned = ((day or {}).get("meals") or {}).get(slot)
+        if day is not None and not planned and not asked:
+            continue                    # plan bugün bu öğünü koymamış
+        if planned and dish_allowed(planned["dish"], excluded):
+            picks.append({"slot": slot, "dish": planned["dish"], "kcal": round(planned["kcal"]),
+                          "protein_g": round(planned["protein_g"])})
+            continue
+        from_plan = False               # plan yok ya da plandaki yemek artık istenmiyor: tablodan seçilir
+        options = [n for n, d in catalog.DISHES.items() if d["slot"] == slot and dish_allowed(n, excluded)]
+        if options:
+            picks.append({"slot": slot, "dish": options[date_number(today) % len(options)]})
+    # Plan dışı seçilen yemeklerin porsiyonu kalan kaloriye göre ölçeklenir (plandaki gibi 0,7 ile 1,6 kat)
+    fresh = [x for x in picks if "kcal" not in x]
+    if fresh:
+        budget = left_k - sum(x["kcal"] for x in picks if "kcal" in x)
+        base = sum(catalog.dish_nutrition(x["dish"])[0] for x in fresh) or 1
+        scale = min(1.6, max(0.7, budget / base))
+        for x in fresh:
+            k, pr = catalog.dish_nutrition(x["dish"], scale)
+            x.update(kcal=round(k), protein_g=round(pr))
+    if meals:
+        intro = (f"Bugün şimdiye kadar {eaten_k} kcal ve {eaten_p} g protein kaydettin; günlük hedefin "
+                 f"{tg['kcal']} kcal ve {tg['protein_g']} g protein.")
+    else:
+        intro = f"Bugün henüz öğün kaydetmemişsin; günlük hedefin {tg['kcal']} kcal ve {tg['protein_g']} g protein."
+    if not picks:
+        return {"reply": intro + " Yasakladığın yiyecekler yüzünden bu öğün için önerecek yemek bulamadım.",
+                "picks": [], "from_plan": False}
+    if slots == ["snack"] and left_k <= 150 and not asked:
+        head = " Kalori hedefine ulaşmışsın; acıktıysan hafif bir ara öğün:"
+    else:
+        head = " Bugünkü menünden önerim:" if from_plan else " Önerim:"
+    items = [f"- {catalog.MEAL_SLOTS[x['slot']]}: {x['dish']} ({x['kcal']} kcal, {x['protein_g']} g protein)"
+             for x in picks]
+    sum_k, sum_p = sum(x["kcal"] for x in picks), sum(x["protein_g"] for x in picks)
+    if not asked:
+        outro = [f"Bunlarla günü yaklaşık {eaten_k + sum_k} kcal ve {eaten_p + sum_p} g proteinle kapatırsın."]
+    elif left_k > 0:
+        outro = [f"Kayıtlarına göre bugün hedefine {left_k} kcal kalmıştı; bu öğün {sum_k} kcal."]
+    else:
+        outro = [f"Kayıtlarına göre bugün hedefini {-left_k} kcal aşmışsın; porsiyonu küçük tut."]
+    if from_plan:
+        outro.append("Beğenmediğin yemeği Takvim'deki menüden değiştirebilirsin; koç bunu hatırlar.")
+    outro.append("(Değerler yaklaşık.)")
+    # Listeden sonra boş satır: yoksa Markdown son cümleyi listenin son maddesine ekler
+    reply = intro + head + "\n" + "\n".join(items) + "\n\n" + " ".join(outro)
+    return {"reply": reply, "picks": picks, "from_plan": from_plan}
+
+
+def date_number(day: str) -> int:
+    """Her gün farklı yemek seçilsin diye tarihten bir sayı (aynı gün hep aynı sayı)."""
+    from datetime import date
+    return date.fromisoformat(day).toordinal()

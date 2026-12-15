@@ -209,7 +209,8 @@ def build_chat_graph(tb, llm):
         if db.get_setting("pending_log"):
             return {"intent": "log", "topic": "general",
                     "trace": ["Baş Koç: bu mesaj Kayıt ajanının sorusunun cevabı; Kayıt ajanı devraldı."]}
-        if nutrition.food_question(s["text"]) or nutrition.protein_question(s["text"]):
+        if (nutrition.food_question(s["text"]) or nutrition.protein_question(s["text"])
+                or nutrition.meal_question(s["text"])):
             return {"intent": "food", "topic": "nutrition",
                     "trace": ["Baş Koç: bu bir yiyecek sorusu; işi Beslenme ajanı devraldı."]}
         try:
@@ -236,6 +237,15 @@ def build_chat_graph(tb, llm):
                 "trace": [f"Veri ajanı: sağlık MCP sunucusundan ölçümleri okudu ({what}) ve cevabı kodla hesapladı."]}
 
     def food_node(s):
+        if nutrition.meal_question(s["text"]):            # "bugün ne yesem?" türü öğün sorusu
+            today = date.fromisoformat(s["today"])
+            r = nutrition.meal_suggestions(s["text"], tb, s["today"], learning.constraints()["exclude_foods"],
+                                           plan=db.get_plan(clock.monday_of(today).isoformat()),
+                                           hour=clock.now().hour)
+            where = "haftalık plandaki bugünün menüsünden" if r["from_plan"] else "yemek tablosundan"
+            return {"reply": r["reply"],
+                    "trace": [f"Beslenme ajanı: bugün kaydedilen öğünleri günlük hedefle karşılaştırdı ve kalan "
+                              f"öğünler için {where} yemek önerdi (hesap kodla)."]}
         if not nutrition.food_question(s["text"]):        # "protein için ne yesem?" türü öneri sorusu
             r = nutrition.protein_suggestions(tb, s["today"], learning.constraints()["exclude_foods"])
             return {"reply": r["reply"],
@@ -336,14 +346,17 @@ def build_chat_graph(tb, llm):
                 reply = "Bu soruya şu an net bir cevap çıkaramadım; biraz farklı yazar mısın?"
         if medicine and not reply.startswith("Şu an yapay zekâ"):
             reply = reply.strip() + " " + PHARMACIST
-        if hits and re.search(r"\[\d\]", reply):
+        cited = bool(hits) and bool(re.search(r"\[\d\]", reply))
+        if cited:
             reply = reply.strip() + "\n\n" + cited_sources(reply, hits)
         elif hits:
             reply = reply.strip() + "\n\n(Bu genel bilgidir; bilgi tabanındaki kaynaklardan gelmiyor.)"
         if raw and reply.startswith("Bilgi tabanında bulduğum"):
             note = "modelin cevabı sayı kontrolünden geçemedi: " + raw[:300]
-        return {"reply": reply, "sources": references(hits),
-                "trace": [f"{agent}: bilgi tabanından {len(hits)} parça buldu (RAG) ve cevabı onlara dayandırdı."
+        how = ("ve cevabı onlara dayandırdı" if cited
+               else "ama cevapta kullanmadı; cevap genel bilgiye dayanıyor" if hits else "")
+        return {"reply": reply, "sources": references(hits) if cited else [],
+                "trace": [f"{agent}: bilgi tabanından {len(hits)} parça buldu (RAG){' ' + how if how else ''}."
                           + (f" ({note})" if note else "")]}
 
     def plan_node(s):
