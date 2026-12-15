@@ -15,7 +15,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -26,6 +26,7 @@ from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from ..ui import dashboard as dash
+from . import takvim as takvim_view
 from . import views
 
 HERE = Path(__file__).parent
@@ -48,14 +49,19 @@ def static_version() -> str:
 @asynccontextmanager
 async def lifespan(_app):
     db.init_db()            # yeni tablolar (ör. su) eski veritabanına da eklenir
+    stop = threading.Event()
+    if not config.FAKE_LLM:
+        threading.Thread(target=_watch_model, args=(stop,), name="model-durumu", daemon=True).start()
     yield
+    stop.set()
 
 
 app = FastAPI(title="WellCrew", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 VERSION = static_version()
-_lock = threading.Lock()
-_llm_cache: dict = {}
+STATUS_EVERY = 60           # saniye: modelin durumu arka planda bu aralıkla sorulur
+_status: dict = {}          # {"ok": model hazır mı, "t": en son ne zaman soruldu}
+_status_ready = threading.Event()
 
 
 @app.middleware("http")
@@ -78,19 +84,33 @@ def toolbox():
     return get_toolbox()
 
 
+def _check_model():
+    status = get_llm(db.get_setting("model") or None).status()
+    _status.update(ok=bool((status.get("ollama") or status.get("api")) and status.get("model")), t=time.time())
+    _status_ready.set()
+
+
+def _watch_model(stop: threading.Event):
+    """Modelin (EVREN ya da Ollama) hazır olup olmadığını arka planda dakikada bir sorar. Sayfa istekleri bu
+    kontrolü beklemez: OptiPlex'te birkaç dakika boş kaldıktan sonraki ilk kontrol 20 saniye sürüyordu (15 Aralık)
+    ve o sırada sayfa da bekliyordu. Düzenli sorulduğu için modelle bağlantı da hazır kalır."""
+    while not stop.is_set():
+        try:
+            _check_model()
+        except Exception:  # noqa: BLE001 - ağ hatası: model yok sayılır, bir dakika sonra yine sorulur
+            _status.update(ok=False, t=time.time())
+            _status_ready.set()
+        stop.wait(STATUS_EVERY)
+
+
 def llm():
-    """Model hazırsa gerçek modeli (EVREN ya da Ollama), değilse kural tabanlı yedeği verir. Modelin durumu 30
-    saniyede bir sorulur (her istekte sormamak için)."""
+    """Model hazırsa gerçek modeli (EVREN ya da Ollama), değilse kural tabanlı yedeği verir. Durumu arka plandaki
+    kontrol bilir (_watch_model); sunucu yeni açıldıysa ilk kontrol en fazla 3 saniye beklenir."""
     if config.FAKE_LLM or db.get_setting("force_fake_llm", False):
         return FakeLLM()
-    with _lock:
-        cached = _llm_cache.get("status")
-        if not cached or time.time() - cached[0] > 30:
-            status = get_llm(db.get_setting("model") or None).status()
-            cached = (time.time(), status)
-            _llm_cache["status"] = cached
-    status = cached[1]
-    if (status.get("ollama") or status.get("api")) and status.get("model"):
+    if not _status_ready.is_set():
+        _status_ready.wait(timeout=3)
+    if _status.get("ok", True):         # henüz bilinmiyorsa gerçek model denenir; hata olursa sohbet bunu söyler
         return get_llm(db.get_setting("model") or None)
     return FakeLLM()
 
@@ -109,6 +129,17 @@ def page(name: str, data: dict) -> HTMLResponse:
 @app.get("/", response_class=HTMLResponse)
 def ana_page():
     return page("ana", views.ana(toolbox(), llm()))
+
+
+@app.get("/takvim", response_class=HTMLResponse)
+def takvim_page():
+    return page("takvim", takvim_view.takvim(toolbox(), llm(), 0))
+
+
+@app.get("/ayarlar", response_class=HTMLResponse)
+def ayarlar_page(request: Request):
+    """Geçici: yeni Ayarlar sayfası hazır olana kadar eski arayüzün (Streamlit, 8501) Ayarlar'ına yönlendirir."""
+    return page("yakinda", {"old": f"http://{request.url.hostname}:8501/ayarlar"})
 
 
 @app.get("/healthz")
@@ -180,3 +211,33 @@ def api_morning():
         raise HTTPException(503, "Sabah kontrolü şu an yapılamadı. Biraz sonra tekrar dene.") from e
     dash.remember("Sabah kontrolü", r.get("trace", []))
     return {"ok": True}
+
+
+# --- takvim sayfasının istekleri -------------------------------------------------------------------
+
+@app.get("/api/takvim")
+def api_takvim(week: int = Query(default=0, ge=0, le=1)):
+    return takvim_view.takvim(toolbox(), llm(), week)
+
+
+class ShopIn(BaseModel):
+    done: bool
+
+
+@app.post("/api/shopping/{item_id}")
+def api_shopping(item_id: int, body: ShopIn):
+    if not db.set_task_done(item_id, body.done):
+        raise HTTPException(404, "Bu madde listede yok.")
+    return {"ok": True}
+
+
+@app.post("/api/weekly")
+def api_weekly():
+    """Gelecek haftanın planı (normalde pazar akşamı kendiliğinden yapılır): antrenmanlar, menü, alışveriş listesi."""
+    tb, model = toolbox(), llm()
+    try:
+        r = head_coach.weekly(clock.today(), tb, model)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, "Haftalık plan şu an yapılamadı. Biraz sonra tekrar dene.") from e
+    dash.remember("Haftalık plan", r.get("trace", []))
+    return {"summary": r.get("summary", ""), "page": takvim_view.takvim(tb, model, 1)}

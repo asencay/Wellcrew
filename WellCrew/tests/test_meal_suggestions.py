@@ -37,7 +37,7 @@ def test_eaten_meals_and_the_time_of_day_are_taken_into_account(tb):
     r = nutrition.meal_suggestions("Akşam ne yesem?", tb, DAY, hour=8)
     assert [x["slot"] for x in r["picks"]] == ["dinner"]
     left = r["picks"][0]
-    assert f"bugün hedefine " in r["reply"] and f"bu öğün {left['kcal']} kcal." in r["reply"]
+    assert "bugün hedefine " in r["reply"] and f"bu öğün {left['kcal']} kcal." in r["reply"]
     assert "günü yaklaşık" not in r["reply"]           # tek öğün sorulunca gün toplamı yazılmaz
 
 

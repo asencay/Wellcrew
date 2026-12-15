@@ -284,6 +284,12 @@ def task_items(list_title=None):
         return _rows(c.execute("SELECT * FROM task_items ORDER BY id"))
 
 
+def set_task_done(item_id: int, done: bool) -> bool:
+    """Alışveriş listesindeki bir maddeyi işaretler ya da işareti kaldırır. Madde yoksa False döner."""
+    with connect() as c:
+        return c.execute("UPDATE task_items SET done=? WHERE id=?", (int(done), item_id)).rowcount > 0
+
+
 def delete_task_batch(batch_id):
     with connect() as c:
         c.execute("DELETE FROM task_items WHERE batch_id=?", (batch_id,))

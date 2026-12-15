@@ -59,9 +59,10 @@ Hareketli yeni arayüz ayrı bir web sunucusudur (FastAPI + Alpine.js, derleme a
 olarak kalır; ikisi aynı veritabanını ve aynı ajanları kullanır.
 
 - Başlat: `.venv/bin/python -m wellcrew.web` ve aç: http://127.0.0.1:8600
-- Kod: `wellcrew/web/` (sunucu `server.py`, sayfa verisi `views.py`, sayfa `pages/ana.html`, hareketler `static/ana.js`)
-- Şimdilik yalnız ana sayfa var; Takvim ve Ayarlar sırada. Sunucu yalnız bu bilgisayardan açılır (127.0.0.1);
-  internete açmadan önce giriş (hesap) eklenecek.
+- Kod: `wellcrew/web/` (sunucu `server.py`; sayfaların verisi `views.py` (ana sayfa) ve `takvim.py`; sayfalar
+  `pages/*.html`; hareketler `static/*.js`)
+- Ana sayfa ve Takvim hazır; Ayarlar şimdilik eski arayüzde açılır. Sunucu yalnız bu bilgisayardan açılır
+  (127.0.0.1); internete açmadan önce giriş (hesap) eklenecek.
 
 ## Ne yapar
 

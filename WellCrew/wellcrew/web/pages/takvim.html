@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>WellCrew · Takvim</title>
+<link rel="icon" type="image/svg+xml" href="/static/img/mark.svg">
+<link rel="stylesheet" href="/static/fonts/fonts.css?v=__V__">
+<link rel="stylesheet" href="/static/base.css?v=__V__">
+<link rel="stylesheet" href="/static/takvim.css?v=__V__">
+<script defer src="/static/takvim.js?v=__V__"></script>
+<script defer src="/static/vendor/alpine-3.17.6.min.js"></script>
+</head>
+<body>
+<!--DATA-->
+<noscript><p style="font-family: sans-serif; padding: 24px">WellCrew'u kullanmak için tarayıcında JavaScript açık olmalı.</p></noscript>
+<div class="cn" :class="calm ? 'calm' : ''" x-data="takvim" x-cloak>
+
+<header class="wrap top rise">
+  <div class="top-l">
+    <a class="brand" href="/" aria-label="WellCrew ana sayfa"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2A1F3D"></circle><path d="M8.5 12l3.4 8.5 4.1-9.6 4.1 9.6 3.4-8.5" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"></path></svg><b>WellCrew</b></a>
+    <nav class="navs" aria-label="Sayfalar"><a class="nv" href="/">Ana sayfa</a><a class="nv cur" aria-current="page" href="/takvim">Takvim</a><a class="nv" href="/ayarlar">Ayarlar</a></nav>
+  </div>
+  <span class="smp" x-show="d.demo">Örnek veri</span>
+</header>
+
+<main class="wrap tk">
+  <div class="tkt">
+    <div class="rise" style="animation-delay: 60ms">
+      <h1 class="disp" x-text="d.title"></h1>
+      <p class="tks" x-text="d.sub"></p>
+    </div>
+    <div class="tka rise" style="animation-delay: 120ms">
+      <div class="tabs seg" :class="week === 1 ? 'r' : ''" role="tablist" aria-label="Hafta">
+        <span class="th" aria-hidden="true"></span>
+        <button role="tab" :aria-selected="week === 0 ? 'true' : 'false'" @click="setWeek(0)">Bu hafta</button>
+        <button role="tab" :aria-selected="week === 1 ? 'true' : 'false'" @click="setWeek(1)">Gelecek hafta</button>
+      </div>
+      <template x-if="d.canPlan"><button class="pr" :disabled="planning" @click="planWeek()" x-text="planning ? 'Koç planlıyor…' : 'Haftayı planla'"></button></template>
+      <template x-if="!d.canPlan"><button class="gh rp" :disabled="!canReplay" @click="replay()"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7.5-4.5z" fill="currentColor"></path></svg><span>Değişikliği göster</span></button></template>
+    </div>
+  </div>
+
+  <div class="lay2">
+    <div class="wk">
+      <div class="wscroll">
+        <div class="wgrid">
+          <div class="wh">
+            <span></span>
+            <template x-for="(day, i) in d.days" :key="wk + day.date">
+              <button class="dh" :class="{ sel: sel === i, today: day.today, past: day.past }" :aria-pressed="sel === i ? 'true' : 'false'" :aria-label="day.full" @click="pick(i)" :style="'animation-delay: ' + (80 + i * 40) + 'ms'"><span x-text="day.wd"></span><b class="num" x-text="day.n"></b></button>
+            </template>
+          </div>
+          <div class="wb" aria-hidden="true" :style="'height: ' + d.height + 'px'">
+            <div class="tg"><template x-for="l in d.labels" :key="wk + l.t"><span :style="'top: ' + l.top + 'px'" x-text="l.t"></span></template></div>
+            <template x-for="(day, i) in d.days" :key="wk + day.date">
+              <div class="dc" :class="{ sel: sel === i, past: day.past }" @click="pick(i)" :style="'height: ' + d.height + 'px; animation-delay: ' + (60 + i * 45) + 'ms'">
+                <template x-for="g in day.ghosts" :key="g.id"><span class="ev k-g" :class="{ low: g.low, gone: gone.includes(g.id) }" :style="'top: ' + g.top + 'px; height: ' + g.h + 'px; animation-delay: ' + (300 + i * 60) + 'ms'"><b x-text="g.title"></b></span></template>
+                <template x-for="(e, j) in day.ev" :key="e.id"><span :class="evCls(e)" :style="evSt(e, i, j)" :data-ev="e.id" :title="e.full + ', ' + e.time" @click.stop="pickEvent(i, e)"><b x-text="e.title"></b><i class="num" x-text="e.time"></i><template x-if="e.badge"><span class="bdg">Koç</span></template></span></template>
+                <template x-if="d.now && d.now.col === i"><span class="now" :style="'top: ' + d.now.top + 'px'"><i></i></span></template>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div class="lg" aria-hidden="true"><template x-for="l in d.legend" :key="l.k"><span><i :class="'lk-' + l.k"></i><span x-text="l.label"></span></span></template></div>
+    </div>
+
+    <aside class="side" :aria-label="day.full">
+      <div class="card">
+        <div class="tabs" :class="tab === 'shop' ? 'r' : ''" role="tablist" aria-label="Gün ayrıntısı">
+          <span class="th" aria-hidden="true"></span>
+          <button role="tab" :aria-selected="tab === 'day' ? 'true' : 'false'" @click="setTab('day')">Gün</button>
+          <button role="tab" :aria-selected="tab === 'shop' ? 'true' : 'false'" @click="setTab('shop')">Alışveriş</button>
+        </div>
+        <div class="pane">
+          <template x-if="tab === 'day'">
+            <div class="pv" :class="pk % 2 ? 'k2' : ''" role="tabpanel">
+              <div class="ph"><h2 class="disp" x-text="day.full"></h2><span x-show="day.today">Bugün</span></div>
+
+              <template x-for="ci in day.cards" :key="'c' + ci + d.cards[ci].state">
+                <div class="mvc">
+                  <span class="mvi"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c0-5 3.6-8.5 8.5-8.5H19M15.5 3L19 6.5 15.5 10" fill="none" stroke="#9A3F05" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+                  <div class="mvt"><b x-text="d.cards[ci].state === 'done' ? d.cards[ci].title : d.cards[ci].undoneTitle"></b><span x-text="d.cards[ci].state === 'done' ? d.cards[ci].sub : d.cards[ci].undoneSub"></span></div>
+                  <template x-if="d.cards[ci].state === 'done'">
+                    <div class="mva">
+                      <div class="lay" :class="ask === ci ? 'off' : ''"><button class="pr" :disabled="busy" @click="ask = ci">Geri al</button></div>
+                      <div class="lay ask" :class="ask === ci ? '' : 'off'">
+                        <span class="aq">Neden?</span>
+                        <template x-for="r in d.reasons" :key="r.code"><button class="chip" :disabled="busy" @click="undo(ci, r.code)" x-text="r.label"></button></template>
+                        <button class="xb" aria-label="Vazgeç" @click="ask = null"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </template>
+
+              <div class="rws">
+                <template x-for="(r, j) in day.rows" :key="r.id">
+                  <div class="rwi" :style="'animation-delay: ' + (j * 40) + 'ms'">
+                    <template x-if="r.ex.length">
+                      <button class="rw rb" :class="{ x: r.x }" :aria-expanded="open === r.id ? 'true' : 'false'" @click="toggle(r.id)"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template><svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></button>
+                    </template>
+                    <template x-if="!r.ex.length">
+                      <div class="rw" :class="{ x: r.x }"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template></span></div>
+                    </template>
+                    <div class="dr" :class="open === r.id ? '' : 'shut'" x-show="r.ex.length">
+                      <div><div class="xl"><template x-for="(x, k) in r.ex" :key="k"><div class="xr" :title="x.note"><span class="xd num" x-text="x.dose"></span><b x-text="x.name"></b><span class="xk num" x-text="x.kg"></span></div></template></div></div>
+                    </div>
+                  </div>
+                </template>
+                <template x-if="!day.rows.length && !day.menu"><p class="emp">Bu gün takviminde bir şey yok.</p></template>
+              </div>
+
+              <template x-if="day.menu">
+                <div class="mn">
+                  <div class="mnh"><span>Menü</span><span class="num" x-text="day.menu.total"></span></div>
+                  <template x-for="(m, k) in day.menu.meals" :key="k"><div class="rw ml"><span class="tm" x-text="m.slot"></span><span class="dt lk-m"></span><span class="rt" x-text="m.dish"></span><span></span></div></template>
+                </div>
+              </template>
+            </div>
+          </template>
+
+          <template x-if="tab === 'shop'">
+            <div class="pv" :class="pk % 2 ? 'k2' : ''" role="tabpanel">
+              <div class="ph"><h2 class="disp">Haftanın listesi</h2><span class="num" x-show="d.shop.items.length" x-text="shopCount"></span></div>
+              <div class="shl" x-show="d.shop.items.length">
+                <template x-for="g in shopGroups" :key="g.name">
+                  <div class="sg">
+                    <p class="sgh" x-text="g.name"></p>
+                    <template x-for="it in g.items" :key="it.id"><button class="sh" :class="it.done ? 'on' : ''" role="checkbox" :aria-checked="it.done ? 'true' : 'false'" @click="toggleShop(it)"><span class="bx" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="nm" x-text="it.title"></span></button></template>
+                  </div>
+                </template>
+              </div>
+              <p class="emp" x-show="!d.shop.items.length">Bu hafta için alışveriş listesi yok.</p>
+              <p class="shn">Liste pazar akşamı haftanın menüsüne göre yenilenir.</p>
+            </div>
+          </template>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer class="wrap foot">
+  <div><span x-text="d.model"></span><span x-show="d.demo">Örnek veri: takvim ve menü gerçek değil.</span></div>
+</footer>
+
+<template x-if="toast"><div class="toast" role="status" x-text="toast"></div></template>
+</div>
+</body>
+</html>

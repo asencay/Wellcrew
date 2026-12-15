@@ -4,7 +4,7 @@ Tarayıcı açılmaz; FastAPI'nin test istemcisi istekleri doğrudan sunucuya g�
 static/ana.js yapar; burada sunucunun doğru veriyi verdiği ve düğmelerin işini yaptığı denenir."""
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from wellcrew import clock, db
 from wellcrew.agents import head_coach
 from wellcrew.services import demo_data
-from wellcrew.web import views
+from wellcrew.web import takvim, views
 
 H = {"X-WellCrew": "1"}
 
@@ -186,3 +186,71 @@ def test_sync_chip_uses_phone_time(low_day, tb, llm):
     assert next(t for t in d["left"] if t["key"] == "hrv_ms")["when"] == "10:30"
     assert views.chip("2026-12-14", date(2026, 12, 15), today + "T10:30") == "Dün"
     assert views.chip("2026-12-01", date(2026, 12, 15), None) == "1 Ara"
+
+
+# --- takvim sayfası ---------------------------------------------------------------------------------
+
+def test_takvim_shows_the_move(low_day, client):
+    d = client.get("/api/takvim").json()
+    monday = clock.monday_of(clock.today())
+    assert d["title"] == takvim.week_title(monday) and d["sub"] == "Koç bu hafta 1 antrenmanı taşıdı."
+    tue, wed = d["days"][1], d["days"][2]
+    assert tue["today"] and tue["ghosts"][0]["title"] == "Alt vücut A"
+    assert tue["ghosts"][0]["low"]                 # eski yerin başında koçun eklediği hafif seans var
+    moved = next(e for e in wed["ev"] if e["title"] == "Alt vücut A")
+    assert moved["move"] == {"col": 1, "top": 360.0} and moved["badge"] and moved["time"] == "16:30, 60 dk"
+    card = d["cards"][0]
+    assert card["title"] == "Alt vücut A yarın 16:30'da" and card["sub"].startswith("Eski saati bugün 18:00.")
+    assert tue["cards"] == [0] and wed["cards"] == [0]
+    row = next(r for r in wed["rows"] if r["id"] == moved["id"])
+    assert row["tag"] == "Koç" and row["ex"][0]["dose"] == "3×8"
+    assert tue["menu"]["meals"][0]["slot"] == "Kahvaltı"
+    assert {x["k"] for x in d["legend"]} >= {"w", "k", "c", "g"}
+    assert d["height"] == 504.0 and d["labels"][0] == {"t": "08", "top": 0.0}
+
+
+def test_takvim_page_html(low_day, client):
+    r = client.get("/takvim")
+    assert r.status_code == 200 and 'id="wc-data"' in r.text and "Content-Security-Policy" in r.headers
+    assert client.get("/api/takvim?week=2").status_code == 422
+
+
+def test_takvim_undo_puts_workout_back(low_day, client):
+    d = client.get("/api/takvim").json()
+    r = client.post(f"/api/actions/{d['cards'][0]['actionId']}/undo", json={"reason": "saat_uymuyor"}, headers=H)
+    assert r.status_code == 200
+    d = client.get("/api/takvim").json()
+    tue = d["days"][1]
+    assert not tue["ghosts"] and any(e["title"] == "Alt vücut A" and e["top"] == 360.0 for e in tue["ev"])
+    assert not any(e["title"] == "Hafif seans" for e in tue["ev"])       # bağlı hafif seans da geri alındı
+    assert d["cards"][0]["state"] == "undone" and d["cards"][0]["undoneTitle"] == "Alt vücut A yine bugün 18:00'de"
+
+
+def test_shopping_list_toggle(low_day, client):
+    items = client.get("/api/takvim").json()["shop"]["items"]
+    assert len(items) > 10 and items[0]["group"]
+    assert client.post(f"/api/shopping/{items[0]['id']}", json={"done": True}).status_code == 403   # başlıksız
+    assert client.post(f"/api/shopping/{items[0]['id']}", json={"done": True}, headers=H).status_code == 200
+    assert client.get("/api/takvim").json()["shop"]["items"][0]["done"] is True
+    assert client.post("/api/shopping/99999", json={"done": True}, headers=H).status_code == 404
+
+
+def test_plan_next_week(low_day, client):
+    d = client.get("/api/takvim?week=1").json()
+    assert d["canPlan"] and not d["plan"]
+    assert d["title"] == takvim.week_title(clock.monday_of(clock.today()) + timedelta(days=7))
+    page = client.post("/api/weekly", json={}, headers=H).json()["page"]
+    assert page["plan"] and not page["canPlan"] and page["shop"]["items"]
+    assert any(e["k"] == "w" for day in page["days"] for e in day["ev"])
+    assert page["sub"].endswith("planlı; değişiklik yok.")
+
+
+def test_takvim_hours_grow_for_early_events(tb, llm, client):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    monday = clock.monday_of(clock.today())
+    db.add_event({"id": "erken", "title": "Sabah koşusu", "start": f"{monday}T06:30", "end": f"{monday}T07:15",
+                  "kind": "external", "created_by_agent": False})
+    d = client.get("/api/takvim").json()
+    assert d["labels"][0] == {"t": "06", "top": 0.0} and d["height"] == 16 * 36
+    ev = next(e for e in d["days"][0]["ev"] if e["id"] == "erken")
+    assert ev["top"] == 18.0 and ev["k"] == "c" and ev["sm"]

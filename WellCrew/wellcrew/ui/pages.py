@@ -642,48 +642,8 @@ def _hours(ts: str) -> float:
     return t.hour + t.minute / 60
 
 
-def week_moves(monday: date) -> dict[str, dict]:
-    """O haftada koçun taşıdığı (geri alınmamış) etkinlikler: etkinlik kimliği -> eski ve yeni saat."""
-    first, last = monday.isoformat(), (monday + timedelta(days=6)).isoformat()
-    out = {}
-    for a in db.list_actions(120):                      # en yeniden eskiye
-        pl = a["payload"]
-        if a["action_type"] != "move_event" or a["status"] != "done" or "old_start" not in pl:
-            continue
-        if first <= pl["old_start"][:10] <= last or first <= pl["new_start"][:10] <= last:
-            out.setdefault(pl["event_id"], pl)
-    return out
-
-
-def lanes(spans: list[tuple[float, float]]) -> list[tuple[int, int]]:
-    """Aynı saate denk gelen etkinlikleri yan yana koyar: her etkinlik için (sütun, o gruptaki sütun sayısı)."""
-    order = sorted(range(len(spans)), key=lambda i: (spans[i][0], -spans[i][1]))
-    out: list = [None] * len(spans)
-    group, ends, group_end = [], [], 0.0
-
-    def close():
-        n = len(ends)
-        for i, lane in group:
-            out[i] = (lane, n)
-
-    for i in order:
-        s, e = spans[i]
-        if group and s >= group_end:
-            close()
-            group, ends = [], []
-        if not group:
-            group_end = e
-        lane = next((k for k, end in enumerate(ends) if end <= s), None)
-        if lane is None:
-            lane = len(ends)
-            ends.append(e)
-        else:
-            ends[lane] = e
-        group.append((i, lane))
-        group_end = max(group_end, e)
-    if group:
-        close()
-    return out
+week_moves = dash.week_moves               # web arayüzü de kullanır (ui/dashboard.py)
+lanes = dash.lanes
 
 
 def _pos(s: float, e: float, h0: int, lane: int = 0, n: int = 1) -> str:
