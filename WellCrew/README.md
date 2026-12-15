@@ -42,6 +42,17 @@ Kullanıcı tek bir koçla konuşur: yazdığın her mesajı Baş Koç okur ve i
 ajanın ne yaptığı ana ekranda yazmaz; merak edersen **Ayarlar > Ajanlar**'da adım adım görünür.
 Ollama çalışmıyorsa uygulama kendiliğinden "kural tabanlı" moda geçer (sohbet kartının üstünde yazar).
 
+## Linux sunucuda, bulut modeliyle (EVREN)
+
+Ekran kartı olmayan bir bilgisayarda (ör. Dell OptiPlex) dil modeli bulutta çalışır. Varsayılan adres
+EVREN'in, Savunma Sanayii Başkanlığı'nın yerli yapay zekâ altyapısının API'sidir (OpenAI uyumlu).
+
+1. `python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt`
+2. `.env.example` dosyasını `.env` adıyla kopyala ve `WELLCREW_API_KEY=` satırına EVREN anahtarını yaz.
+   `.env` GitHub'a gitmez.
+3. `.venv/bin/python -m wellcrew status` modelin hazır olup olmadığını gösterir.
+4. `.venv/bin/python -m streamlit run app.py` ile aç: http://localhost:8501
+
 ## Ne yapar
 
 | Ajan | Görevi |

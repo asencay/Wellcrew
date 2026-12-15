@@ -2,11 +2,32 @@
 
 Ayarların çoğu ortam değişkeniyle (environment variable) değiştirilebilir.
 Örnek: WELLCREW_MODEL=gemma3:4b
+Aynı değerler WellCrew klasöründeki .env dosyasına da yazılabilir (örnek: .env.example).
 """
 import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_env_file(path) -> None:
+    """.env dosyasındaki ANAHTAR=değer satırlarını ortam değişkeni yapar. Zaten tanımlı olanlara dokunmaz.
+    API anahtarı gibi gizli değerler kodda değil bu dosyada durur; .env GitHub'a gitmez (.gitignore)."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().removeprefix("export ").strip()
+        if key:
+            os.environ.setdefault(key, value.strip().strip("\"'"))
+
+
+load_env_file(ROOT / ".env")
 DATA_DIR = Path(os.getenv("WELLCREW_DATA", ROOT / "data"))
 DB_PATH = DATA_DIR / "wellcrew.db"
 CHROMA_DIR = DATA_DIR / "chroma"
@@ -23,6 +44,20 @@ def clean_path(text) -> Path:
 MODEL = os.getenv("WELLCREW_MODEL", "qwen2.5:7b")
 EMBED_MODEL = os.getenv("WELLCREW_EMBED_MODEL", "nomic-embed-text")
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+
+# Dil modeli nerede çalışsın?
+#   "ollama": bu bilgisayarda (Ollama, ekran kartı gerekir).
+#   "api":    OpenAI uyumlu bir bulut API'sinde. Varsayılan adres EVREN'in (Savunma Sanayii Başkanlığı'nın yerli
+#             yapay zekâ altyapısı); anahtar .env dosyasında WELLCREW_API_KEY satırında durur.
+LLM_PROVIDER = os.getenv("WELLCREW_LLM", "ollama").strip().lower()
+API_BASE_URL = os.getenv("WELLCREW_API_BASE", "https://evren-llmapi.ssyz.org.tr/v1")
+API_KEY = os.getenv("WELLCREW_API_KEY", "")
+API_MODEL = os.getenv("WELLCREW_API_MODEL", "gemma-4-31b")
+API_EMBED_MODEL = os.getenv("WELLCREW_API_EMBED_MODEL", "qwen3-embedding-8b")
+API_TIMEOUT = float(os.getenv("WELLCREW_API_TIMEOUT", "90"))
+# Her isteğe eklenen alanlar (JSON). Varsayılan: düşünen (thinking) modellerde düşünmeyi kapatır; cevap kısa ve
+# hızlı gelir. Sağlayıcı bu alanı tanımazsa .env'de WELLCREW_API_EXTRA={} yazılır.
+API_EXTRA = os.getenv("WELLCREW_API_EXTRA", '{"thinking": false}')
 
 # Örnekleme (sampling) ayarları: model her adımda bir sonraki kelime parçasını (token) nasıl seçsin?
 # Bütün ajanların model ayarları burada, tek yerde durur (Ayarlar > Sistem'de de görünür).

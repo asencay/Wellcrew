@@ -52,7 +52,7 @@ def _services():
 
 
 def _pick_llm():
-    """Ollama ve model hazırsa gerçek modeli, değilse kural tabanlı yedeği kullanır."""
+    """Model hazırsa (Ollama'da ya da bulut API'sinde) gerçek modeli, değilse kural tabanlı yedeği kullanır."""
     if config.FAKE_LLM or db.get_setting("force_fake_llm", False):
         return FakeLLM(), {"fake": True, "reason": "Ayarlardan kural tabanlı mod seçili."}
     cached = st.session_state.get("llm_status")
@@ -61,9 +61,14 @@ def _pick_llm():
         cached = (time.time(), real.status())
         st.session_state["llm_status"] = cached
     status = cached[1]
-    if status.get("ollama") and status.get("model"):
+    if (status.get("ollama") or status.get("api")) and status.get("model"):
         return get_llm(db.get_setting("model") or None), status
-    reason = "Ollama çalışmıyor." if not status.get("ollama") else "Model indirilmemiş (kurulum.bat'ı çalıştır)."
+    if config.LLM_PROVIDER == "api":
+        reason = ("Bulut modeline ulaşılamadı: " + status.get("error", "") if not status.get("api")
+                  else f"{config.API_MODEL} modeli API'de bulunamadı.")
+    else:
+        reason = ("Ollama çalışmıyor." if not status.get("ollama")
+                  else "Model indirilmemiş (kurulum.bat'ı çalıştır).")
     return FakeLLM(), {**status, "fake": True, "reason": reason}
 
 
@@ -1376,7 +1381,13 @@ def system_tab(tb, llm, llm_status):
             st.rerun()
 
     st.subheader("Dil modeli")
-    model = st.text_input("Ollama modeli", db.get_setting("model") or config.MODEL)
+    if config.LLM_PROVIDER == "api":
+        host = config.API_BASE_URL.split("//")[-1].split("/")[0]
+        st.caption(f"Model bulutta çalışıyor: {config.API_MODEL} ({host}). Değiştirmek için .env dosyasındaki "
+                   "WELLCREW_API_MODEL satırı değişir.")
+        model = db.get_setting("model") or config.MODEL
+    else:
+        model = st.text_input("Ollama modeli", db.get_setting("model") or config.MODEL)
     fake = st.checkbox("Modeli kullanma (kural tabanlı mod)", db.get_setting("force_fake_llm", False))
     if st.button("Model ayarını kaydet"):
         db.set_setting("model", model)

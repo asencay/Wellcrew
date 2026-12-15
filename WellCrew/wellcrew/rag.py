@@ -130,7 +130,7 @@ class KnowledgeBase:
         self.llm = llm or get_llm()
         self.chunks = load_chunks()
         self.by_id = {c["id"]: c for c in self.chunks}
-        model = "fake" if self.llm.is_fake else config.EMBED_MODEL
+        model = "fake" if self.llm.is_fake else getattr(self.llm, "embed_model", config.EMBED_MODEL)
         self.collection_name = "kb_" + re.sub(r"[^a-zA-Z0-9_-]", "_", model)[:50]
         # nomic-embed-text, belge ve soru için farklı ön ek bekler (model kartındaki kullanım şekli)
         self.prefixes = ("search_document: ", "search_query: ") if "nomic" in model else ("", "")
