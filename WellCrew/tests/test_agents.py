@@ -1,0 +1,117 @@
+from datetime import date, timedelta
+
+from wellcrew import config, db
+from wellcrew.agents import head_coach, nutrition, recovery, safety
+from wellcrew.services import actions, demo_data, learning
+
+
+def test_readiness_low_and_normal():
+    day = date(2026, 3, 10)
+    metrics = [{"date": (day - timedelta(days=i)).isoformat(), "hrv_ms": 55 + (i % 3), "resting_hr": 58,
+                "sleep_hours": 7.5} for i in range(1, 31)]
+    normal = recovery.compute(day, metrics + [{"date": day.isoformat(), "hrv_ms": 56, "resting_hr": 58,
+                                               "sleep_hours": 7.5}])
+    low = recovery.compute(day, metrics + [{"date": day.isoformat(), "hrv_ms": 38, "resting_hr": 64,
+                                            "sleep_hours": 5.0}])
+    assert not normal["low"] and normal["score"] > 60
+    assert low["low"] and low["score"] < config.READINESS_LOW
+    assert recovery.compute(day, [])["score"] is None
+
+
+def test_morning_scenarios(tb, llm):
+    from wellcrew.evaluation.scenario_eval import run
+    rows = run(tb, llm)
+    assert all(r["ok"] for r in rows), rows
+
+
+def test_direction_slip_catches_reversed_measurements():
+    explain = ["HRV bugün 38 ms, 30 günlük ortalaman 52 ms (normalin altında).",
+               "Dinlenik nabız 63, ortalaman 56 (yüksek).", "Uyku 5 sa 48 dk (7 saatin altında)."]
+    assert head_coach.direction_slip("HRV'n ve dinlenik nabzın yüksek, uykun da kısa kalmış.", explain)
+    assert head_coach.direction_slip("Dinlenik nabzın düşük.", explain)
+    assert not head_coach.direction_slip("HRV'n ortalamanın altında, dinlenik nabzın yüksek ve uykun kısa.", explain)
+    assert not head_coach.direction_slip("HRV'n düşük ve dinlenik nabzın yüksek; vücudun yorgun görünüyor.", explain)
+
+
+def test_morning_uses_measurements_when_model_reverses_hrv(tb, llm):
+    from wellcrew.llm import FakeLLM
+
+    class Reversed(FakeLLM):
+        is_fake = False
+
+        def chat(self, messages, profile="aciklama", temperature=None, num_predict=None):
+            return "HRV'n ve dinlenik nabzın yüksek, uykun da kısa kalmış."
+
+    demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
+    text = head_coach.morning(toolbox=tb, llm=Reversed(), force=True)["notification"]
+    assert "HRV bugün" in text and "nabzın yüksek" not in text
+
+
+def test_undo_restores_calendar_and_learns(tb, llm):
+    demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
+    r = head_coach.morning(toolbox=tb, llm=llm)
+    move_id = next(a for a in r["action_ids"] if db.get_action(a)["action_type"] == "move_event")
+    before = db.get_action(move_id)["payload"]
+    res = actions.undo(move_id, "iyi_hissediyorum", toolbox=tb, llm=llm)
+    assert res["ok"] and res["learned"]
+    assert db.get_event(before["event_id"])["start"] == before["old_start"]
+    assert all(db.get_action(a)["status"] == "undone" for a in r["action_ids"])   # bağlı hafif seans da gitti
+    assert learning.constraints()["readiness_offset"] == -5
+
+
+def test_time_rule_after_two_undos(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    today = demo_data.demo_day()
+    head_coach.weekly(today, tb, llm)
+    evening = [a for a in db.list_actions(100) if a["action_type"] == "create_event" and a["status"] == "done"
+               and int(a["payload"]["event"]["start"][11:13]) >= 17][:2]
+    for a in evening:
+        actions.undo(a["id"], "saat_uymuyor", toolbox=tb, llm=llm)
+    assert "evening" in learning.constraints()["avoid_slots"]
+    r = head_coach.weekly(today, tb, llm)
+    starts = [s["start"] for s in r["training"]["sessions"] if s.get("start")]
+    assert starts and all(int(s[11:13]) < 17 for s in starts)
+
+
+def test_memory_off_ignores_rules():
+    db.add_rule("avoid_slot", {"slot": "evening"}, "x")
+    db.set_setting("memory_enabled", False)
+    assert learning.constraints()["avoid_slots"] == set()
+
+
+def test_weekly_reflection_fixes_unsafe_target(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    db.save_profile({"goal": "kilo_ver", "target_weight_kg": 60, "weeks_to_target": 4})
+    r = head_coach.weekly(demo_data.demo_day(), tb, llm)
+    tg = r["nutrition"]["targets"]
+    assert r["tries"] >= 1
+    assert tg["kcal"] >= config.MIN_KCAL
+    assert tg["weekly_change_kg"] >= -config.MAX_LOSS_KG_PER_WEEK - 0.01
+    assert any("Güvenlik denetçisi planı geri gönderdi" in t for t in r["trace"])
+
+
+def test_targets_formula():
+    p = dict(db.DEFAULT_PROFILE)
+    t = nutrition.targets(p)
+    bmr = 10 * 75 + 6.25 * 178 - 5 * 22 + 5
+    assert t["bmr"] == round(bmr)
+    assert t["protein_g"] == round(1.6 * 75)
+
+
+def test_safety_red_flags_and_reply_review():
+    assert safety.rule_red_flag("Koşarken göğsümde sıkışma oldu")
+    assert safety.rule_red_flag("Göğüs ağrım yok, sadece kaslarım yorgun") is None
+    assert safety.rule_red_flag("Bacaklarım çok ağrıyor") is None
+    assert "doktor" not in safety.review_reply("Dinlen. Bir doktora görün. Su iç.")
+    assert "112" in safety.review_reply("Bu bir kalp hastalığı tanısı olabilir")
+
+
+def test_grounding_check_rejects_invented_numbers():
+    from wellcrew.agents.head_coach import clean_citations, first_sentences, grounded
+    facts = {"skor": 27, "açıklama": ["HRV 38 ms, ortalama 56 ms", "Uyku 5.8 saat"]}
+    assert grounded("Skorun 27, HRV'n 38 ms; uykun 5,8 saat.", facts)
+    assert not grounded("Dün gece 6 saatten az uyumuşsun.", facts)
+    assert first_sentences("Bir. İki! Üç? Yarım kal", 2) == "Bir. İki!"
+    assert clean_citations("Günde 120 g protein[g2] al [2].") == "Günde 120 g protein al [2]."
+    assert (clean_citations("120 g almalısın [2, Kullanıcı Verisi]. Dün 88 g aldın [Kullanıcı Verisi].")
+            == "120 g almalısın [2]. Dün 88 g aldın.")
