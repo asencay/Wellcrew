@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>WellCrew</title>
+<link rel="icon" type="image/svg+xml" href="/static/img/mark.svg">
+<link rel="stylesheet" href="/static/fonts/fonts.css?v=__V__">
+<link rel="stylesheet" href="/static/base.css?v=__V__">
+<link rel="stylesheet" href="/static/ana.css?v=__V__">
+<script defer src="/static/ana.js?v=__V__"></script>
+<script defer src="/static/vendor/alpine-3.17.6.min.js"></script>
+</head>
+<body>
+<!--DATA-->
+<noscript><p style="font-family: sans-serif; padding: 24px">WellCrew'u kullanmak için tarayıcında JavaScript açık olmalı.</p></noscript>
+<div class="cn" x-data="ana" x-cloak>
+
+<header class="wrap top rise">
+  <div class="top-l">
+    <a class="brand" href="/" aria-label="WellCrew ana sayfa"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2A1F3D"></circle><path d="M8.5 12l3.4 8.5 4.1-9.6 4.1 9.6 3.4-8.5" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"></path></svg><b>WellCrew</b></a>
+    <nav class="navs" aria-label="Sayfalar"><a class="nv cur" aria-current="page" href="/">Ana sayfa</a><a class="nv" href="/takvim">Takvim</a><a class="nv" href="/ayarlar">Ayarlar</a></nav>
+  </div>
+  <span class="smp" x-show="d.demo">Örnek veri</span>
+</header>
+
+<main>
+<section class="hero" aria-label="Bugün">
+
+  <!-- Kutulardan çekirdeğe akan çizgiler (her kutunun kendi renginde) -->
+  <svg class="flows" width="1200" height="630" viewBox="0 0 1200 630" aria-hidden="true" style="position: absolute; left: 0; top: 0; overflow: visible">
+    <g class="fg" :class="flowCls('L', 0)" :style="flowSt('L', 0)" x-show="slot('L', 0)"><path class="fb" d="M306 126 C393.8 126 425.3 237.4 481.5 237.4" pathLength="100" style="animation-delay: 380ms"></path><path class="fc" d="M306 126 C393.8 126 425.3 237.4 481.5 237.4" pathLength="100" style="animation-delay: 1250ms"></path><path class="fc" d="M306 126 C393.8 126 425.3 237.4 481.5 237.4" pathLength="100" style="animation-delay: 3150ms"></path></g>
+    <g class="fg" :class="flowCls('L', 1)" :style="flowSt('L', 1)" x-show="slot('L', 1)"><path class="fb" d="M306 300 C387 300 416.2 300 468 300" pathLength="100" style="animation-delay: 435ms"></path><path class="fc" d="M306 300 C387 300 416.2 300 468 300" pathLength="100" style="animation-delay: 2150ms"></path><path class="fc" d="M306 300 C387 300 416.2 300 468 300" pathLength="100" style="animation-delay: 4050ms"></path></g>
+    <g class="fg" :class="flowCls('L', 2)" :style="flowSt('L', 2)" x-show="slot('L', 2)"><path class="fb" d="M306 474 C393.8 474 425.3 362.6 481.5 362.6" pathLength="100" style="animation-delay: 490ms"></path><path class="fc" d="M306 474 C393.8 474 425.3 362.6 481.5 362.6" pathLength="100" style="animation-delay: 1650ms"></path><path class="fc" d="M306 474 C393.8 474 425.3 362.6 481.5 362.6" pathLength="100" style="animation-delay: 3550ms"></path></g>
+    <g class="fg" :class="flowCls('R', 0)" :style="flowSt('R', 0)" x-show="slot('R', 0)"><path class="fb" d="M894 126 C806.2 126 774.7 237.4 718.5 237.4" pathLength="100" style="animation-delay: 545ms"></path><path class="fc" d="M894 126 C806.2 126 774.7 237.4 718.5 237.4" pathLength="100" style="animation-delay: 2750ms"></path><path class="fc" d="M894 126 C806.2 126 774.7 237.4 718.5 237.4" pathLength="100" style="animation-delay: 4650ms"></path></g>
+    <g class="fg" :class="flowCls('R', 1)" :style="flowSt('R', 1)" x-show="slot('R', 1)"><path class="fb" d="M894 300 C813 300 783.8 300 732 300" pathLength="100" style="animation-delay: 600ms"></path><path class="fc" d="M894 300 C813 300 783.8 300 732 300" pathLength="100" style="animation-delay: 1900ms"></path><path class="fc" d="M894 300 C813 300 783.8 300 732 300" pathLength="100" style="animation-delay: 3800ms"></path></g>
+    <g class="fg" :class="flowCls('R', 2)" :style="flowSt('R', 2)" x-show="slot('R', 2)"><path class="fb" d="M894 474 C806.2 474 774.7 362.6 718.5 362.6" pathLength="100" style="animation-delay: 655ms"></path><path class="fc" d="M894 474 C806.2 474 774.7 362.6 718.5 362.6" pathLength="100" style="animation-delay: 2400ms"></path><path class="fc" d="M894 474 C806.2 474 774.7 362.6 718.5 362.6" pathLength="100" style="animation-delay: 4300ms"></path></g>
+  </svg>
+
+  <!-- Saatten en son ne zaman veri geldi (canlı ölçüm yok: veri belli saatlerde gelir) -->
+  <p class="sync" style="margin: 0" x-show="d.sync"><span class="sd" aria-hidden="true"></span><span>Saatten son veri</span><b class="num" x-text="d.sync"></b></p>
+
+  <!-- Çekirdek: hazır olma skoru, ağır antrenman eşiği ve sekiz ajan -->
+  <div class="core" :class="coreCls">
+    <svg class="cs" width="320" height="320" viewBox="0 0 320 320" aria-hidden="true" style="position: absolute; inset: 0; overflow: visible">
+      <circle class="halo" cx="160" cy="160" r="156" fill="none" stroke="#6A4CE2" stroke-width="2"></circle>
+      <circle class="halo h2" cx="160" cy="160" r="156" fill="none" stroke="#6A4CE2" stroke-width="2"></circle>
+      <circle cx="160" cy="160" r="152" fill="#2A1F3D"></circle>
+      <circle cx="160" cy="160" r="134" fill="none" stroke="#43365A" stroke-width="10"></circle>
+      <circle class="arc" x-show="d.ready.score" cx="160" cy="160" r="134" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" pathLength="100" :stroke-dasharray="(d.ready.score || 0) + ' 100'" :style="'--s: ' + (d.ready.score || 0)" transform="rotate(-90 160 160)"></circle>
+      <circle class="arcp" x-show="d.ready.score" cx="160" cy="160" r="134" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" pathLength="100" :stroke-dasharray="(d.ready.score || 0) + ' 100'" transform="rotate(-90 160 160)"></circle>
+      <g class="thr" :style="'transform: rotate(' + (d.ready.threshold * 3.6) + 'deg)'"><line x1="160" y1="15" x2="160" y2="41" stroke="#F5A25D" stroke-width="3.5" stroke-linecap="round"></line></g>
+      <g class="orb">
+        <circle class="agr" :class="agCls(0)" cx="160" cy="54" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(0)" cx="160" cy="54" r="4.5" style="animation-delay: 720ms"></circle>
+        <circle class="agr" :class="agCls(1)" cx="234.95" cy="85.05" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(1)" cx="234.95" cy="85.05" r="4.5" style="animation-delay: 790ms"></circle>
+        <circle class="agr" :class="agCls(2)" cx="266" cy="160" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(2)" cx="266" cy="160" r="4.5" style="animation-delay: 860ms"></circle>
+        <circle class="agr" :class="agCls(3)" cx="234.95" cy="234.95" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(3)" cx="234.95" cy="234.95" r="4.5" style="animation-delay: 930ms"></circle>
+        <circle class="agr" :class="agCls(4)" cx="160" cy="266" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(4)" cx="160" cy="266" r="4.5" style="animation-delay: 1000ms"></circle>
+        <circle class="agr" :class="agCls(5)" cx="85.05" cy="234.95" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(5)" cx="85.05" cy="234.95" r="4.5" style="animation-delay: 1070ms"></circle>
+        <circle class="agr" :class="agCls(6)" cx="54" cy="160" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(6)" cx="54" cy="160" r="4.5" style="animation-delay: 1140ms"></circle>
+        <circle class="agr" :class="agCls(7)" cx="85.05" cy="85.05" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(7)" cx="85.05" cy="85.05" r="4.5" style="animation-delay: 1210ms"></circle>
+      </g>
+    </svg>
+    <div class="ctx">
+      <span class="ctl" x-text="coreTop"></span>
+      <span class="ctn disp num" x-text="coreNumber"></span>
+      <span class="ctv" x-text="coreWord"></span>
+      <button class="rp" x-show="d.replay.steps.length" :aria-pressed="step >= 0 ? 'true' : 'false'" @click="replay()">
+        <svg x-show="step >= 0" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2.5" width="9" height="9" rx="2" fill="currentColor"></rect></svg>
+        <svg x-show="step < 0" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7.5-4.5z" fill="currentColor"></path></svg>
+        <span x-text="step >= 0 ? 'Durdur' : 'Nasıl karar verdim?'"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Koçun mesajı ve yaptığı değişiklik (geri alınabilir) -->
+  <div class="mbk">
+    <div class="msg" :class="msgLong ? 'long' : ''" aria-live="polite">
+      <template x-if="thinking"><span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="sr">Koç düşünüyor</span></span></template>
+      <template x-for="ln in lines" :key="ln.k"><p class="ln" :class="ln.li ? 'li' : ''"><template x-for="w in ln.words" :key="w.k"><span class="wd" :style="w.st" x-text="w.t"></span></template></p></template>
+    </div>
+    <div class="act" :class="actHl ? 'hl' : ''">
+      <div class="lay" :class="pill === 'run' ? '' : 'off'" :aria-hidden="pill === 'run' ? 'false' : 'true'">
+        <div class="pill"><span class="pi" style="background: #ECE8F3"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M5.6 7.6l1.4 1.4M18.4 7.6L17 9M3 15h2.5M18.5 15H21M7.5 15a4.5 4.5 0 019 0M3 19h18" fill="none" stroke="#2A1F3D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt">Sabah kontrolü</span><button class="pb" @click="runMorning()" :disabled="busy"><span x-show="!busy">Şimdi yap</span><span class="dots" x-show="busy" aria-label="Koç çalışıyor"><i></i><i></i><i></i></span></button></div>
+      </div>
+      <div class="lay" :class="pill === 'moved' ? '' : 'off'" :aria-hidden="pill === 'moved' ? 'false' : 'true'">
+        <div class="pill"><span class="pi" style="background: #FBE9DE"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c0-5 3.6-8.5 8.5-8.5H19M15.5 3L19 6.5 15.5 10" fill="none" stroke="#C2500B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="d.coach.pill"></span><button class="pb" @click="stopReplay(); pill = 'ask'">Geri al</button></div>
+      </div>
+      <div class="lay" :class="pill === 'ask' ? '' : 'off'" :aria-hidden="pill === 'ask' ? 'false' : 'true'">
+        <div class="pill" style="padding-left: 18px; gap: 8px"><span class="pt" style="margin-right: 4px">Neden?</span>
+          <template x-for="(r, i) in (d.coach.reasons || [])" :key="r.code"><button class="rs" :style="'animation-delay: ' + (60 + i * 55) + 'ms'" :disabled="busy" @click="undo(r.code)" x-text="r.label"></button></template>
+          <button class="xb2" aria-label="Vazgeç" @click="pill = 'moved'"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
+        </div>
+      </div>
+      <div class="lay" :class="pill === 'undone' ? '' : 'off'" :aria-hidden="pill === 'undone' ? 'false' : 'true'">
+        <div class="pill" style="padding-right: 20px"><span class="pi" style="background: #DDF1E9"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0B7A4E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="d.coach.undonePill || d.coach.pill"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Soldaki ve sağdaki veri kutuları -->
+  <template x-for="(t, i) in d.left" :key="t.key">
+    <div class="tile" :class="tileCls(t.key)" :style="tileSt('L', i, t)">
+      <button class="tb" :aria-pressed="sel === t.key ? 'true' : 'false'" aria-controls="cn-hist" @click="pick(t.key)">
+        <span class="tx"><span class="tl"><span x-text="t.label"></span></span><span class="tv disp num" x-html="valueHtml(t)"></span><span class="ts"><b x-text="t.when"></b><span x-text="t.sub"></span></span></span>
+        <span class="tz" :class="t.spark.kind === 'ring' ? 'ringw' : ''" aria-hidden="true" x-html="spark(t, true)"></span>
+      </button>
+    </div>
+  </template>
+  <template x-for="(t, i) in d.right" :key="t.key">
+    <div class="tile R" :class="tileCls(t.key)" :style="tileSt('R', i, t)">
+      <button class="tb" :aria-pressed="sel === t.key ? 'true' : 'false'" aria-controls="cn-hist" @click="pick(t.key)">
+        <span class="tx"><span class="tl"><span x-text="t.label"></span></span><span class="tv disp num" x-html="valueHtml(t)"></span><span class="ts"><b x-text="whenOf(t)"></b><span x-text="subOf(t)"></span></span></span>
+        <span class="tz" :class="t.spark.kind === 'ring' ? 'ringw' : ''" aria-hidden="true" :style="t.key === 'water' ? 'width: 56px; height: 84px' : ''" x-html="spark(t, true)"></span>
+      </button>
+      <template x-if="t.key === 'water'">
+        <button class="wbtn" @click="addWater()" :aria-label="d.waterStep + ' ml su ekle'"><svg width="56" height="84" viewBox="0 0 56 84" style="overflow: visible"><defs><clipPath id="cn-wclip"><rect x="5" y="5" width="46" height="74" rx="14"></rect></clipPath></defs><rect x="3" y="3" width="50" height="78" rx="16" fill="#FFFFFF" stroke="#BED8F6" stroke-width="2"></rect><g clip-path="url(#cn-wclip)"><g class="wl" :style="wLevel"><g class="wv2"><path d="M-46 4 q11.5 -6 23 0 t23 0 t23 0 t23 0 t23 0 t23 0 V96 H-46 Z" fill="#257DE0" fill-opacity=".28"></path></g><g class="wv"><path d="M-46 4 q11.5 -6 23 0 t23 0 t23 0 t23 0 t23 0 t23 0 V96 H-46 Z" transform="translate(0 3)" fill="#257DE0"></path></g></g></g></svg><span class="plus" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1.5v9M1.5 6h9" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"></path></svg></span></button>
+      </template>
+      <template x-if="t.key === 'water' && adds > 0"><span class="pop" :class="adds % 2 ? 'pa2' : 'pb2'" aria-hidden="true" x-text="'+' + d.waterStep + ' ml'"></span></template>
+    </div>
+  </template>
+</section>
+
+<!-- Diğer veriler -->
+<section class="more" aria-label="Diğer veriler" x-show="d.more.length">
+  <template x-for="(t, i) in d.more" :key="t.key">
+    <div class="mt" :class="tileCls(t.key)" :style="'--c: ' + t.color + '; animation-delay: ' + (300 + i * 70) + 'ms'">
+      <button class="tb" :aria-pressed="sel === t.key ? 'true' : 'false'" aria-controls="cn-hist" @click="pick(t.key)">
+        <span class="tx"><span class="tl"><span x-text="t.label"></span></span><span class="tv disp num" x-html="valueHtml(t)"></span><span class="ts"><b x-text="t.when"></b><span x-text="t.sub"></span></span></span>
+        <span class="tz" :class="t.spark.kind === 'ring' ? 'ringw' : ''" aria-hidden="true" x-html="spark(t, false)"></span>
+      </button>
+    </div>
+  </template>
+</section>
+
+<!-- Bir kutuya basınca açılan 14 günlük geçmiş -->
+<section class="dr" :class="sel ? '' : 'shut'" id="cn-hist" :aria-label="h.title">
+  <div>
+    <div class="wrap">
+      <div class="hp">
+        <div style="min-width: 0">
+          <div class="chart" role="img" :aria-label="hAria">
+            <template x-if="h.band"><div class="band" :style="bandSt"></div></template>
+            <template x-if="h.goal && h.kind === 'bar'"><div class="goal" :style="goalSt"></div></template>
+            <div class="cols">
+              <template x-for="c in cols" :key="c.k">
+                <div class="cl" :class="c.cls">
+                  <template x-if="c.isBar"><span class="bar" :style="c.st"></span></template>
+                  <template x-if="c.isDot"><span class="pt2" :style="c.st"></span></template>
+                  <template x-if="c.isNd"><span class="nd"></span></template>
+                  <span class="tip num" :style="c.tipSt" x-text="c.tip"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+          <div class="xl" aria-hidden="true"><template x-for="c in cols" :key="'x' + c.k"><span :class="c.lcls" x-text="c.lab"></span></template></div>
+        </div>
+        <div class="hs">
+          <div class="hh">
+            <div><h2 class="disp" style="margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.15" x-text="h.title"></h2><span style="font-size: 14px; color: #6E6782" x-text="h.range"></span></div>
+            <button class="xb" aria-label="Kapat" @click="sel = null"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
+          </div>
+          <div><div class="hbig disp num"><span x-text="h.big[0]"></span><i x-text="h.big[1]"></i></div><span style="display: block; margin-top: 8px; font-size: 14px; color: #574F68" x-text="h.when"></span></div>
+          <p class="hai"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="16" cy="16" r="16" fill="#2A1F3D"></circle><path d="M8.5 12l3.4 8.5 4.1-9.6 4.1 9.6 3.4-8.5" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg><span x-text="h.ai"></span></p>
+          <div class="leg">
+            <svg x-show="h.goal && h.kind === 'bar'" width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" stroke="#574F68" stroke-width="2" stroke-dasharray="5 4"></line></svg>
+            <span x-show="h.band" aria-hidden="true" style="width: 28px; height: 14px; border-radius: 4px; background: #F1EEF6; box-shadow: inset 0 0 0 1px #D9D3E4"></span>
+            <span x-text="h.ref"></span>
+          </div>
+          <template x-if="h.note"><div class="leg"><span aria-hidden="true" style="width: 28px; height: 12px; border-radius: 5px; border: 1.5px dashed #A49CB6; box-sizing: border-box"></span><span x-text="h.note"></span></div></template>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Hiç gelmeyen veri türleri -->
+<section class="miss" aria-label="Eksik veriler" x-show="d.missing.length">
+  <div class="mh"><button class="mtg" :aria-expanded="missOpen ? 'true' : 'false'" aria-controls="cn-miss" @click="toggleMiss()"><span>Eksik veriler</span><span class="mc num" x-text="d.missing.length"></span><svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+  <div class="dr" :class="missOpen ? '' : 'shut'" id="cn-miss">
+    <div>
+      <p class="mnote">Bu veriler sende henüz yok. Gelmeye başlarsa yukarıda kendi kutusunda görünür.</p>
+      <div class="mgrid">
+        <template x-for="(m, i) in d.missing" :key="missK + m.label"><div class="mi" :style="'animation: miA 520ms var(--eo) backwards; animation-delay: ' + (90 + i * 45) + 'ms'"><span class="ml" x-text="m.label"></span><span class="mv2 disp">Veri yok</span><span class="mh2" x-text="m.hint"></span></div></template>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Koça soru -->
+<section class="wrap" style="margin-top: 22px">
+  <div class="askw">
+    <template x-if="q && mode === 'ans'"><div class="you"><span><b>Sen:</b> <span x-text="q"></span></span><button class="yx" aria-label="Günün özetine dön" @click="toDay()"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></div></template>
+    <form class="inp" @submit.prevent="ask(input)"><label class="sr" for="cn-q">Koça sor</label><input id="cn-q" x-model="input" placeholder="Koça bir şey sor…" autocomplete="off" maxlength="500"><button class="snd" type="submit" aria-label="Gönder" :disabled="thinking"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></form>
+    <div class="chips"><template x-for="c in d.chips" :key="c"><button class="chip" :disabled="thinking" @click="ask(c)" x-text="c"></button></template></div>
+  </div>
+</section>
+</main>
+
+<footer class="wrap foot">
+  <div><span x-text="d.model"></span><span x-show="d.demo">Örnek veri: sayılar gerçek değil.</span></div>
+</footer>
+
+<template x-if="toast"><div class="toast" role="status" x-text="toast"></div></template>
+</div>
+</body>
+</html>

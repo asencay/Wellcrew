@@ -1,0 +1,551 @@
+"""Yeni web arayüzünün (Canlı) ana sayfa verisi.
+
+Veritabanından ve ajanlardan ekranda gösterilecek her şeyi hesaplar: hazır olma skoru, koçun bugünkü kararı,
+veri kutuları, 14 günlük geçmiş ve eksik veri türleri. Çizim yapmaz: sayılar ve kısa Türkçe metinler JSON olarak
+tarayıcıya gider, çizimi tarayıcıdaki static/ana.js yapar. Bu yüzden burası arayüz açılmadan test edilebilir.
+
+Kural: ana ekranda kullanıcının gerçekten gönderdiği her veri türü kendi kutusunda görünür; hiç gelmeyenler
+en alttaki "Eksik veriler" düğmesinin altında bekler. Nabız asla "canlı" gösterilmez: saat verisi belli
+saatlerde gelir, bu yüzden her kutuda verinin geldiği zaman yazar.
+"""
+from datetime import date, timedelta
+
+from .. import clock, config, db
+from ..agents import nutrition, recovery
+from ..clock import MONTHS
+from ..metrics import BY_KEY, METRICS, fmt
+from ..services import learning
+from ..ui import dashboard as dash
+from ..ui.widgets import cap
+
+HISTORY_DAYS = 14
+LOOKBACK_DAYS = 95            # bir veri türü bu kadar gün içinde hiç gelmediyse "eksik" sayılır
+WATER_GOAL_ML = 2500
+WATER_STEP_ML = 250
+SLEEP_SHORT = 7               # Toparlanma ajanı 7 saatin altını kısa uyku sayar
+EXERCISE_WEEK = 150           # DSÖ: haftada en az 150 dakika orta şiddette hareket
+
+# Kutu renkleri (C. Canlı tasarımı; açık zeminde renk körlüğü testinden geçti): (ana renk, açık ton).
+COLOR = {"sleep_hours": ("#6A4CE2", "#B4A6F0"), "hrv_ms": ("#C2417F", "#E0A0BF"),
+         "resting_hr": ("#E36414", "#F1B28A"), "steps": ("#0F9A63", "#87CCB1"),
+         "water": ("#257DE0", "#92BEF0"), "food": ("#C27C0E", "#E0BE86")}
+NEUTRAL = ("#574F68", "#C9C3D6")
+SPARK_TINT = {"sleep_hours": "#D2CAF4"}
+LEFT = ["sleep_hours", "hrv_ms", "resting_hr"]                     # hazır olmayı belirleyen saat verileri
+FILL = ["exercise_min", "active_kcal", "distance_km", "vo2max", "weight_kg"]
+MEAL_SLOTS = ["breakfast", "lunch", "dinner", "snack"]
+SHORT_NAMES = {"resting_hr": "Dinlenik nabız", "vo2max": "VO2max"}
+
+# "Nasıl karar verdim?" oynatılırken her ajanın adımında hangi kutular yanar.
+AGENT_TILES = {2: LEFT, 4: ["exercise_min"], 5: ["water", "food"]}
+TAKVIM, TOPARLANMA = 3, 2
+
+# Geri alırken sorulan nedenler (tasarımdaki üç seçenek) ve öğrenme koduyla eşleşmesi.
+UNDO_REASONS = [("iyi_hissediyorum", "İyi hissediyorum"), ("saat_uymuyor", "Saat uymuyor"), ("diger", "Başka")]
+
+
+# --- küçük yardımcılar ----------------------------------------------------------------------------
+
+_LAST_WORD = {0: "sıfır", 1: "bir", 2: "iki", 3: "üç", 4: "dört", 5: "beş", 6: "altı", 7: "yedi", 8: "sekiz",
+              9: "dokuz", 10: "on", 20: "yirmi", 30: "otuz", 40: "kırk", 50: "elli"}
+
+
+def de(hhmm: str) -> str:
+    """Saate Türkçe bulunma eki: '16:30' -> "16:30'da", '18:00' -> "18:00'de", '17:45' -> "17:45'te"."""
+    h, m = int(hhmm[:2]), int(hhmm[3:5])
+    n = h if m == 0 else m
+    word = _LAST_WORD[n % 10] if n % 10 else _LAST_WORD[n % 100 if n < 60 else 0]
+    back = [ch for ch in word if ch in "aeıioöuü"][-1] in "aıou"
+    hard = word[-1] in "fstkçşhp"
+    return f"{hhmm}'{'t' if hard else 'd'}{'a' if back else 'e'}"
+
+
+def short_date(d) -> str:
+    """'2026-12-12' -> '12 Ara'"""
+    d = date.fromisoformat(d[:10]) if isinstance(d, str) else d
+    return f"{d.day} {MONTHS[d.month - 1][:3]}"
+
+
+def long_date(d) -> str:
+    """'2026-12-12' -> '12 Aralık'"""
+    d = date.fromisoformat(d[:10]) if isinstance(d, str) else d
+    return f"{d.day} {MONTHS[d.month - 1]}"
+
+
+def day_word(day: str, today: date) -> str:
+    """'bugün', 'dün' ya da '12 Aralık'."""
+    d = date.fromisoformat(day[:10])
+    return "bugün" if d == today else "dün" if d == today - timedelta(days=1) else long_date(d)
+
+
+def sync_time() -> str | None:
+    """Telefonun en son veri gönderdiği an ('2026-12-15T10:30:12') ya da hiç göndermediyse None."""
+    from ..integrations.shortcuts_sync import last_phone_time
+    return last_phone_time()
+
+
+def chip(day: str, today: date, sync: str | None) -> str:
+    """Kutudaki küçük zaman etiketi: bugün geldiyse telefonun gönderdiği saat, yoksa 'Dün' ya da tarih."""
+    if day == today.isoformat():
+        return sync[11:16] if sync and sync[:10] == day else "Bugün"
+    return "Dün" if day == (today - timedelta(days=1)).isoformat() else short_date(day)
+
+
+def when_text(day: str, today: date, sync: str | None, prefix: str = "Son veri") -> str:
+    if day == today.isoformat() and sync and sync[:10] == day:
+        return f"{prefix}: bugün {sync[11:16]}"
+    return f"{prefix}: {day_word(day, today)}"
+
+
+def weight_change(rows: list[dict], today: date) -> float | None:
+    """Son 14 gündeki kilo değişimi: pencerenin ilk tartısından son tartısına (en az iki tartı gerekir)."""
+    start = (today - timedelta(days=HISTORY_DAYS - 1)).isoformat()
+    known = [r["weight_kg"] for r in rows if r.get("weight_kg") is not None and start <= r["date"] <= today.isoformat()]
+    return known[-1] - known[0] if len(known) >= 2 else None
+
+
+def hm(hours: float) -> tuple[int, int]:
+    total = round(hours * 60)
+    return divmod(total, 60)
+
+
+def hours_text(hours: float) -> str:
+    h, m = hm(hours)
+    return f"{h} sa {m} dk" if h else f"{m} dk"
+
+
+# --- veri türleri ---------------------------------------------------------------------------------
+
+def available(rows: list[dict]) -> set[str]:
+    """Kullanıcının son LOOKBACK_DAYS günde en az bir kez gönderdiği veri türleri."""
+    return {m.key for m in METRICS if any(r.get(m.key) is not None for r in rows)}
+
+
+def layout(avail: set[str]) -> dict:
+    """Ana ekranın yerleşimi. Solda hazır olmayı belirleyen saat verileri (uyku, HRV, dinlenik nabız; biri yoksa
+    yerine sıradaki veri), sağda adım, su ve yemek (su ve yemek uygulamada girilir, hep vardır). Kalan veriler
+    alttaki satırda, hiç gelmeyenler "Eksik veriler"de."""
+    pool = [k for k in FILL if k in avail]
+    left = [k for k in LEFT if k in avail]
+    while len(left) < 3 and pool:
+        left.append(pool.pop(0))
+    first = "steps" if "steps" in avail else (pool.pop(0) if pool else None)
+    right = [k for k in (first, "water", "food") if k]
+    missing = [m.key for m in METRICS if m.key not in avail]
+    return {"left": left, "right": right, "more": pool, "missing": missing}
+
+
+def color(key: str) -> tuple[str, str]:
+    return COLOR.get(key, NEUTRAL)
+
+
+def _vals(series):
+    return [v for _, v in series]
+
+
+def _ring(pct: float) -> dict:
+    pct = max(0.0, min(100.0, pct))
+    return {"kind": "ring", "pct": round(pct, 1), "label": f"%{round(pct)}"}
+
+
+def metric_tile(key: str, rows: list[dict], today: date, sync: str | None, hero: bool) -> dict:
+    """Bir saat verisinin kutusu: değer, zaman etiketi, kısa bilgi ve küçük grafik."""
+    m = BY_KEY[key]
+    c, t = color(key) if hero else NEUTRAL
+    tile = {"key": key, "label": SHORT_NAMES.get(key, m.name), "color": c, "tint": SPARK_TINT.get(key, t)}
+    if key == "sleep_hours":
+        night = dash.last_night(rows, today)
+        d = date.fromisoformat(night["date"])
+        h, mi = hm(night["sleep_hours"])
+        stages = night.get("sleep_stages") or {}
+        sub = (f"Derin {round(stages['derin'] * 60)} dk" if stages.get("derin")
+               else f"7 gün ort. {hours_text(dash.average(rows, key, today, 7)[0])}")
+        when = ("Dün gece" if d == today else "Önceki gece" if d == today - timedelta(days=1)
+                else f"{short_date(d - timedelta(days=1))} gecesi")
+        week = dash.series(rows, key, today, 7)
+        return {**tile, "value": [[str(h), "sa"], [f"{mi:02d}", "dk"]], "when": when, "sub": sub,
+                "spark": {"kind": "bars", "vals": _vals(week), "max": 9, "hot": d == today}}
+    if key in ("steps", "exercise_min", "active_kcal", "distance_km"):
+        by_day = dash.by_day(rows)
+        v = (by_day.get(today.isoformat()) or {}).get(key)
+        day = today.isoformat()
+        if v is None:
+            day, v = dash.latest(rows, key, today)
+        num = fmt(v, m.decimals)
+        unit = "" if key == "steps" else m.unit
+        tile.update({"value": [[num, unit]], "when": chip(day, today, sync)})
+        if key == "steps":
+            tile.update(sub=f"Hedef {fmt(m.goal)}", spark=_ring(100 * v / m.goal))
+        elif key == "active_kcal":
+            tile.update(sub=f"Hedef {fmt(m.goal)} kcal", spark=_ring(100 * v / m.goal))
+        else:
+            week = dash.series(rows, key, today, 7)
+            yday = (by_day.get((today - timedelta(days=1)).isoformat()) or {}).get(key)
+            sub = (f"Hedef {fmt(m.goal)} {m.unit}" if m.goal else
+                   f"Dün {fmt(yday, m.decimals)} {m.unit}" if yday is not None else "Yürüme ve koşu")
+            tile.update(sub=sub, spark={"kind": "bars", "vals": _vals(week), "hot": day == today.isoformat(),
+                                        "goal": m.goal})
+        return tile
+    # anlık ya da seyrek ölçümler: HRV, dinlenik nabız, VO2max, kilo
+    day, v = dash.latest(rows, key, today)
+    tile.update({"value": [[fmt(v, m.decimals), m.unit]], "when": chip(day, today, sync)})
+    if key in ("hrv_ms", "resting_hr"):
+        band = dash.normal_band(rows, key, day)
+        tile["sub"] = f"Normal {fmt(band[0])}–{fmt(band[1])}" if band else "Normalin birkaç günde çıkar"
+        tile["spark"] = {"kind": "line", "vals": [x for x in _vals(dash.series(rows, key, date.fromisoformat(day), 7))
+                                                  if x is not None]}
+    else:
+        points = [r[key] for r in rows if r.get(key) is not None and r["date"] <= day]
+        ch = dash.change(rows, key, today)
+        if key == "weight_kg":
+            diff = weight_change(rows, today)
+            tile["sub"] = (f"2 haftada {'+' if diff > 0 else '−' if diff < 0 else ''}{fmt(abs(diff), 1)} kg"
+                           if diff is not None and round(abs(diff), 1) else
+                           "2 haftadır aynı" if diff is not None else "Tartıdan gelir")
+        else:
+            tile["sub"] = (f"Önceki ölçüm {fmt(v - ch[0], 1)}" if ch else "Saat ölçer")
+        tile["spark"] = {"kind": "line", "vals": points[-7:]}
+    return tile
+
+
+def water_tile(today: date, water_ml: float, last_ts: str | None) -> dict:
+    left = max(0, WATER_GOAL_ML - water_ml)
+    c, t = COLOR["water"]
+    return {"key": "water", "label": "Su", "color": c, "tint": t, "value": [[fmt(water_ml), "ml"]],
+            "when": last_ts[11:16] if last_ts else "", "ml": water_ml, "goal": WATER_GOAL_ML,
+            "sub": f"Kalan {fmt(left / 1000, 2).rstrip('0').rstrip(',')} L" if left else "Hedef tamam",
+            "spark": {"kind": "glass", "pct": round(min(100, 100 * water_ml / WATER_GOAL_ML), 1)}}
+
+
+def food_tile(meals: list[dict], target: dict) -> dict:
+    c, t = COLOR["food"]
+    kcal = sum(m.get("kcal") or 0 for m in meals)
+    protein = sum(m.get("protein_g") or 0 for m in meals)
+    last = max((m.get("created_at") or "" for m in meals), default="")
+    return {"key": "food", "label": "Yemek", "color": c, "tint": t, "value": [[fmt(kcal), "kcal"]],
+            "when": last[11:16] if meals else "",
+            "sub": f"Protein {fmt(protein)} g" if meals else f"Hedef {fmt(target['kcal'])} kcal",
+            "spark": {"kind": "meals", "slots": [any(m.get("meal") == s for m in meals) for s in MEAL_SLOTS]}}
+
+
+# --- 14 günlük geçmiş (kutuya basınca açılan çekmece) ----------------------------------------------
+
+def _tip(key: str, v) -> str:
+    if v is None:
+        return "Kayıt yok"
+    if key == "sleep_hours":
+        return hours_text(v)
+    if key == "water":
+        return f"{fmt(v / 1000, 2).rstrip('0').rstrip(',')} L"
+    if key == "food":
+        return f"{fmt(v)} kcal"
+    if key == "steps":
+        return f"{fmt(v)} adım"
+    m = BY_KEY[key]
+    return f"{fmt(v, m.decimals)} {m.unit}"
+
+
+def _sentence(key: str, vals: list, last, band, extra: dict) -> str:
+    """Çekmecedeki tek cümlelik yorum. Kodla hesaplanır (dil modeli değil); sayılar ölçümlerden gelir."""
+    known = [v for v in vals if v is not None]
+    lowest = len(known) >= 5 and last is not None and last <= min(known)
+    highest = len(known) >= 5 and last is not None and last >= max(known)
+    if key == "sleep_hours":
+        if last is None:
+            return "Dün gecenin uykusu henüz gelmedi."
+        first = f"{len(vals)} günün en kısa uykusu. " if lowest else f"{len(vals)} günün en uzun uykusu. " if highest else ""
+        rest = (f"{SLEEP_SHORT} saatin altında kaldı; bu hazır olmanı düşürür." if last < SLEEP_SHORT
+                else "Toparlanman için yeterli bir uyku.")
+        return first + rest
+    if key in ("hrv_ms", "resting_hr"):
+        if not band:
+            return "Normalini bulmak için birkaç günlük veri daha gerekiyor."
+        lo, hi, mu, _ = band
+        if key == "hrv_ms":
+            if last < lo:
+                return ("14 günün en düşüğü. " if lowest else "") + "Normalinin altında; vücudun henüz toparlanmadı."
+            return "Normalinin üstünde; iyi toparlanmışsın." if last > hi else "Normal aralığında."
+        diff = round(last - mu)
+        if last > hi:
+            return f"Normalinden {diff} atım yüksek; bu bir yorgunluk işareti olabilir."
+        return "Normalinin altında; dinlenmiş görünüyorsun." if last < lo else "Normal aralığında."
+    if key == "steps":
+        goal = BY_KEY["steps"].goal
+        if last is None:
+            return "Bugünün adımları henüz gelmedi."
+        if last >= goal:
+            return "Bugünkü adım hedefine ulaştın."
+        return f"Hedefe {fmt(goal - last)} adım kaldı. 30 dakikalık yürüyüş yaklaşık 3.000 adım ekler."
+    if key == "water":
+        left = WATER_GOAL_ML - (last or 0)
+        return f"Hedefe {fmt(left)} ml kaldı. Bardağa basınca 250 ml eklenir." if left > 0 else "Bugünkü su hedefine ulaştın."
+    if key == "food":
+        target = extra["target"]["kcal"]
+        if not last:
+            return "Bugün henüz öğün kaydetmedin. Ne yediğini koça yazman yeter."
+        left = target - last
+        return (f"Bugün {fmt(last)} kcal yedin; hedefine {fmt(left)} kcal kaldı." if left > 0
+                else f"Bugün {fmt(last)} kcal yedin; hedefine ulaştın.")
+    if key == "exercise_min":
+        week = sum(v or 0 for v in vals[-7:])
+        return (f"Son 7 günde {fmt(week)} dakika: haftalık {EXERCISE_WEEK} dakika hedefini geçtin." if week >= EXERCISE_WEEK
+                else f"Son 7 günde {fmt(week)} dakika; haftalık hedefe {fmt(EXERCISE_WEEK - week)} dakika kaldı.")
+    if key == "active_kcal":
+        goal = BY_KEY["active_kcal"].goal
+        if last is None:
+            return "Bugünün aktif kalorisi henüz gelmedi."
+        return "Bugünkü hedefe ulaştın." if last >= goal else f"Hedefe {fmt(goal - last)} kcal kaldı."
+    if key == "distance_km":
+        week = sum(v or 0 for v in vals[-7:])
+        return f"Son 7 günde toplam {fmt(week, 1)} km yürüdün ya da koştun."
+    if key == "weight_kg":
+        diff = extra["weight_change"]
+        if diff is None:
+            return "Gelişimi görmek için birkaç tartı daha gerekiyor."
+        if round(abs(diff), 1) < 0.2:
+            return "Kilon iki haftadır neredeyse aynı."
+        return f"İki haftada {fmt(abs(diff), 1)} kg {'verdin' if diff < 0 else 'aldın'}."
+    if key == "vo2max":
+        return "Saat bunu dışarıdaki tempolu yürüyüş ve koşularda ayda birkaç kez ölçer."
+    return ""
+
+
+REFS = {"sleep_hours": f"Kısa uyku sınırı: {SLEEP_SHORT} saat", "steps": "Hedef: 8.000 adım",
+        "water": "Hedef: 2,5 L", "exercise_min": "Hedef: günde 30 dk", "active_kcal": "Hedef: 500 kcal",
+        "distance_km": "Yürüme ve koşu mesafesi", "weight_kg": "Tartıdan ya da elle girilir",
+        "vo2max": "Kondisyon seviyen (ml/kg/dk)"}
+
+
+def history(key: str, rows: list[dict], today: date, sync: str | None, extra: dict) -> dict:
+    """Bir verinin son 14 günü: sütun ya da nokta grafiği, hedef çizgisi, normal aralık ve tek cümle yorum."""
+    days = [(today - timedelta(days=HISTORY_DAYS - 1 - i)).isoformat() for i in range(HISTORY_DAYS)]
+    c, t = color(key) if key in extra["hero"] else NEUTRAL
+    out = {"key": key, "color": c, "tint": t,
+           "range": f"Son {HISTORY_DAYS} gün: {long_date(days[0])} – {long_date(days[-1])}"}
+    band = None
+    if key == "water":
+        by = extra["water_days"]
+        vals = [by.get(d) for d in days]
+        vals[-1] = extra["water_today"]
+        out.update(title="Su", kind="bar", max=max([WATER_GOAL_ML * 1.2] + [v or 0 for v in vals]), goal=WATER_GOAL_ML,
+                   big=[fmt(extra["water_today"]), "ml"],
+                   when=f"Son kayıt: bugün {extra['water_last'][11:16]}" if extra["water_last"] else "Bugün kayıt yok",
+                   ref=REFS["water"])
+    elif key == "food":
+        by = extra["food_days"]
+        vals = [by.get(d) for d in days]
+        vals[-1] = vals[-1] or 0
+        target = extra["target"]["kcal"]
+        first = min(by) if by else None
+        out.update(title="Yemek", kind="bar", max=max([target * 1.25] + [v or 0 for v in vals]), goal=target,
+                   big=[fmt(vals[-1]), "kcal"], ref=f"Hedef: {fmt(target)} kcal",
+                   when=(f"Son kayıt: bugün {extra['food_last'][11:16]}" if extra["food_last"]
+                         else "Bugün kayıt yok"))
+        if first and first > days[0]:
+            out["note"] = f"{long_date(first)} öncesinde kayıt yok"
+    else:
+        m = BY_KEY[key]
+        ser = dash.series(rows, key, today, HISTORY_DAYS)
+        vals = [v for _, v in ser]
+        last_day, last_v = dash.latest(rows, key, today)
+        out.update(title=m.name, when=when_text(last_day, today, sync), big=_big(key, last_v))
+        if key in ("hrv_ms", "resting_hr", "weight_kg", "vo2max"):
+            known = [v for v in vals if v is not None]
+            band = dash.normal_band(rows, key, last_day) if key in ("hrv_ms", "resting_hr") else None
+            lo = min(known + ([band[0]] if band else [])) if known else 0
+            hi = max(known + ([band[1]] if band else [])) if known else 1
+            pad = max((hi - lo) * 0.2, 1 if key != "weight_kg" else 0.3)
+            out.update(kind="dot", lo=lo - pad, hi=hi + pad, sparse=key in ("weight_kg", "vo2max"))
+            if band:
+                out["band"] = [round(band[0], 1), round(band[1], 1)]
+                out["ref"] = f"Normal aralık: {fmt(band[0])}–{fmt(band[1])} {m.unit}"
+            else:
+                out["ref"] = REFS.get(key, "")
+        else:
+            top = max([v for v in vals if v is not None] + [m.goal or 0])
+            out.update(kind="bar", max=(top * 1.12) if key != "sleep_hours" else max(9, top * 1.05),
+                       goal=SLEEP_SHORT if key == "sleep_hours" else m.goal, ref=REFS.get(key, ""))
+    out["cols"] = [{"v": v, "tip": _tip(key, v), "label": "Bugün" if i == HISTORY_DAYS - 1 else str(int(d[8:]))}
+                   for i, (d, v) in enumerate(zip(days, vals))]
+    last_for_text = vals[-1] if key in ("steps", "water", "food", "active_kcal", "sleep_hours") else (
+        next((v for v in reversed(vals) if v is not None), None))
+    out["ai"] = _sentence(key, vals, last_for_text, band, extra)
+    return out
+
+
+def _big(key: str, v) -> list[str]:
+    if v is None:
+        return ["–", ""]
+    if key == "sleep_hours":
+        return [hours_text(v), ""]
+    m = BY_KEY[key]
+    return [fmt(v, m.decimals), "adım" if key == "steps" else m.unit]
+
+
+# --- koçun bugünkü kararı --------------------------------------------------------------------------
+
+def _short_title(title: str) -> str:
+    """'WellCrew · Hafif seans: yürüyüş ve esneme' -> 'Hafif seans'"""
+    return title.split("·", 1)[-1].split(":", 1)[0].strip()
+
+
+def _when_phrase(ts: str, today: date) -> str:
+    """'2026-12-16T16:30' -> "yarın 16:30'da" """
+    d = date.fromisoformat(ts[:10])
+    word = ("bugün" if d == today else "yarın" if d == today + timedelta(days=1)
+            else clock.WEEKDAYS[d.weekday()] if 0 < (d - today).days < 7 else long_date(d))
+    return f"{word} {de(ts[11:16])}"
+
+
+def pill_text(a: dict, today: date, undone: bool = False) -> str:
+    """Koçun eyleminin kısa hâli: 'Alt vücut A yarın 16:30'da'. undone=True ise eski hâli."""
+    p, kind = a["payload"], a["action_type"]
+    if kind == "move_event":
+        return f"{_short_title(p['title'])} {_when_phrase(p['old_start'] if undone else p['new_start'], today)}"
+    if kind == "create_event":
+        ev = p["event"]
+        return ("Eklenen seans kaldırıldı" if undone
+                else f"{_short_title(ev['title'])} {_when_phrase(ev['start'], today)}")
+    if kind == "create_tasks":
+        return "Alışveriş listesi kaldırıldı" if undone else "Alışveriş listesi hazır"
+    return "Plan eski hâline döndü" if undone else cap(dash.relative(a["summary"], today))
+
+
+def undone_text(a: dict, today: date) -> str:
+    """Kullanıcı koçun kararını geri aldıktan sonraki mesaj."""
+    if a["action_type"] == "move_event":
+        p = a["payload"]
+        return (f"Geri aldın: {_short_title(p['title'])} yine {_when_phrase(p['old_start'], today)}. "
+                "Nedenini not ettim; bir dahakine buna göre karar veririm.")
+    return "Geri aldın; planın eski hâline döndü. Nedenini not ettim; bir dahakine buna göre karar veririm."
+
+
+def coach(today: date, ready: dict) -> dict:
+    """Koçun bugünkü mesajı ve (varsa) geri alınabilir ana eylemi.
+    state: 'run' (bugünkü kontrol yapılmadı), 'none' (değişiklik gerekmedi), 'moved' (değişiklik yaptı,
+    geri alınabilir), 'undone' (kullanıcı geri aldı)."""
+    notes = db.list_notifications(1)
+    note = notes[0] if notes else None
+    dec = dash.decision(note, [db.get_action(i) for i in (note or {}).get("action_ids", [])])
+    fresh = db.get_setting("last_morning") == today.isoformat()
+    if dec is None or not fresh or dec["routine"] == "pazar":
+        text = "Bugünkü kontrol henüz yapılmadı. Her sabah 07:00'den sonra verine bakarım; gerekirse antrenmanını taşırım."
+        if dec and dec["routine"] == "pazar":
+            text = "Haftalık planın hazır. " + text
+        return {"state": "run", "text": text}
+    if dec["state"] == "none":
+        if ready["score"] is None:
+            text = "Bugün için ölçüm gelmedi, planın aynı kalıyor."
+        else:
+            word = "düşük" if ready["low"] else "orta" if ready["score"] < 65 else "iyi"
+            text = f"Hazır olman {word}. Bugün planında değişiklik gerekmedi."
+        return {"state": "none", "text": text}
+    p = dec["primary"]
+    if dec["state"] == "undone":
+        return {"state": "undone", "text": undone_text(p, today), "pill": pill_text(p, today, undone=True),
+                "actionId": p["id"]}
+    lead = dash.lead(ready)
+    parts = ([lead[1]] if lead else []) + [cap(dash.relative(p["summary"], today)) + "."]
+    parts += [cap(dash.relative(a["summary"], today)) + "." for a in dec["others"][:2]]
+    return {"state": "moved", "text": " ".join(parts), "pill": pill_text(p, today), "actionId": p["id"],
+            "undonePill": pill_text(p, today, undone=True), "kind": p["action_type"],
+            "reasons": [{"code": c, "label": lab} for c, lab in UNDO_REASONS]}
+
+
+def replay(today: date, hero: list[str]) -> dict:
+    """Bugünkü sabah kontrolünün adımları ("Nasıl karar verdim?")."""
+    run = db.get_setting("last_morning_run") or {}
+    if run.get("day") != today.isoformat():
+        return {"time": "", "steps": []}
+    steps = []
+    for line in run.get("trace", []):
+        i, rest = dash.agent_of(line)
+        i = 0 if i is None else i
+        steps.append({"agent": i, "name": dash.AGENTS[i][0], "text": cap(rest),
+                      "hl": [k for k in AGENT_TILES.get(i, []) if k in hero], "pill": i == TAKVIM,
+                      "arc": i == TOPARLANMA})
+    return {"time": run.get("time", ""), "steps": steps}
+
+
+def model_note(llm) -> str:
+    if llm.is_fake:
+        return "Yapay zekâ şu an kapalı; koç kural tabanlı yedekle cevap veriyor."
+    if config.LLM_PROVIDER == "api" and "evren" in config.API_BASE_URL:
+        return f"Yapay zekâ: EVREN ({llm.model}), yerli altyapı"
+    return f"Yapay zekâ: {llm.model}"
+
+
+# --- sayfanın bütünü -------------------------------------------------------------------------------
+
+def ready_view(ready: dict) -> dict:
+    score = ready["score"]
+    if score is None:
+        word, state = "Veri yok", "none"
+    elif ready["low"]:
+        word, state = "Dinlen", "low"
+    elif score < 65:
+        word, state = "Hafif çalış", "mid"
+    else:
+        word, state = "Hazırsın", "good"
+    return {"score": score, "threshold": ready["threshold"], "word": word, "state": state}
+
+
+def ana(tb, llm) -> dict:
+    today = clock.today()
+    start = (today - timedelta(days=LOOKBACK_DAYS)).isoformat()
+    rows = tb.call("health", "get_metrics", start=start, end=today.isoformat())["items"]
+    sync = sync_time()
+    avail = available(rows)
+    lay = layout(avail)
+    hero = lay["left"] + lay["right"]
+    cons = learning.constraints()
+    ready = recovery.readiness(today, tb, cons["readiness_offset"])
+    target = nutrition.targets(db.get_profile())
+
+    h0 = (today - timedelta(days=HISTORY_DAYS - 1)).isoformat()
+    meals = tb.call("health", "get_meals", start=h0, end=today.isoformat())["items"]
+    meals_today = [m for m in meals if m["date"] == today.isoformat()]
+    food_days = {}
+    for m in meals:
+        food_days[m["date"]] = food_days.get(m["date"], 0) + (m.get("kcal") or 0)
+    water_days = db.water_by_day(h0, today.isoformat())
+    water_today = water_days.get(today.isoformat(), 0)
+    water_last = db.water_last(today.isoformat())
+    food_last = max((m.get("created_at") or "" for m in meals_today), default="") or None
+
+    def tile(key, is_hero=True):
+        if key == "water":
+            return water_tile(today, water_today, water_last)
+        if key == "food":
+            return food_tile(meals_today, target)
+        return metric_tile(key, rows, today, sync, is_hero)
+
+    extra = {"hero": hero, "target": target, "water_days": water_days, "water_today": water_today,
+             "water_last": water_last, "food_days": food_days, "food_last": food_last,
+             "weight_change": weight_change(rows, today)}
+    keys = hero + lay["more"]
+    state = coach(today, ready)
+    return {
+        "today": today.isoformat(),
+        "demo": db.demo_mode(),
+        "sync": (f"{'' if sync[:10] == today.isoformat() else short_date(sync) + ' '}{sync[11:16]}"
+                 if sync else None),
+        "ready": ready_view(ready),
+        "coach": state,
+        "chips": chips(state["state"]),
+        "replay": replay(today, hero),
+        "agents": [name for name, _, _ in dash.AGENTS],
+        "left": [tile(k) for k in lay["left"]],
+        "right": [tile(k) for k in lay["right"]],
+        "more": [tile(k, False) for k in lay["more"]],
+        "missing": [{"label": BY_KEY[k].name, "hint": BY_KEY[k].phone_tip} for k in lay["missing"]],
+        "history": {k: history(k, rows, today, sync, extra) for k in keys},
+        "model": model_note(llm),
+        "waterStep": WATER_STEP_ML,
+    }
+
+
+def chips(state: str) -> list[str]:
+    """Sohbet kutusunun altındaki üç hazır soru. Koç bir şeyi taşıdıysa ilki 'Neden taşıdın?'."""
+    first = ["Neden taşıdın?"] if state == "moved" else []
+    return (first + ["Bugün ne yesem?", "Bugün nasılım?", "Dün kaç adım attım?"])[:3]

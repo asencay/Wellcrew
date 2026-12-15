@@ -27,14 +27,14 @@ USER_EVENTS = [  # (gün, başlangıç, bitiş, başlık): kullanıcının kendi
 TRIAL_TABLES = ["events", "task_items", "actions", "feedback", "memory_rules", "plans", "notifications", "chat",
                 "checkins", "ratings"]
 DEMO_SETTINGS = ["demo_today", "last_morning", "last_weekly", "deload_week", "pending_log", "last_data_query",
-                 "last_run"]
+                 "last_run", "last_morning_run"]
 
 
 def leftovers() -> int:
     """Veritabanında kalan örnek kayıt sayısı (ölçüm, antrenman ve öğün)."""
     with db.connect() as c:
         return sum(c.execute(f"SELECT COUNT(*) FROM {t} WHERE source='demo'").fetchone()[0]
-                   for t in ("daily_metrics", "workouts", "meals"))
+                   for t in ("daily_metrics", "workouts", "meals", "water"))
 
 
 def clear() -> dict:
@@ -45,7 +45,7 @@ def clear() -> dict:
     copy = db.backup()
     counts = {}
     with db.connect() as c:
-        for t in ("daily_metrics", "workouts", "meals"):
+        for t in ("daily_metrics", "workouts", "meals", "water"):
             counts[t] = c.execute(f"DELETE FROM {t} WHERE source='demo'").rowcount
         for t in TRIAL_TABLES:
             if backend_name() == "google" and t in ("events", "task_items", "actions", "plans"):

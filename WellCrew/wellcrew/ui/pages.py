@@ -158,12 +158,7 @@ def first_visit(name: str) -> bool:
     return first
 
 
-def _relative(text: str, today: date) -> str:
-    """Koçun cümlesindeki bugünün ve yarının tarihini 'bugün' ve 'yarın' yapar ('25 Kasım Çarşamba 16:30' ->
-    'yarın 16:30'); kartta cümle kısa dursun."""
-    for d, word in ((today, "bugün"), (today + timedelta(days=1), "yarın")):
-        text = text.replace(nice_date(d), word)
-    return text
+_relative = dash.relative          # 'bugün' ve 'yarın' (web arayüzü de kullanır)
 
 
 def banners():

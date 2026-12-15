@@ -623,8 +623,13 @@ def morning(day: date | None = None, toolbox=None, llm=None, force=False) -> dic
     if not force and db.get_setting("last_morning") == day.isoformat():
         return {"skipped": True, "notification": "Bugünün sabah kontrolü zaten yapıldı.", "action_ids": [], "trace": []}
     tb, llm = toolbox or get_toolbox(), llm or get_llm()
-    return build_morning_graph(tb, llm).invoke({"day": day.isoformat(), "trace": [], "action_ids": [], "done": [],
-                                                "warnings": []})
+    result = build_morning_graph(tb, llm).invoke({"day": day.isoformat(), "trace": [], "action_ids": [], "done": [],
+                                                  "warnings": []})
+    # Ana sayfadaki "Nasıl karar verdim?" bu adımları sırayla oynatır (zamanlayıcı çalıştırsa da saklanır).
+    db.set_setting("last_morning_run", {"day": day.isoformat(), "time": clock.now().strftime("%H:%M"),
+                                        "trace": list(result.get("trace") or []),
+                                        "action_ids": list(result.get("action_ids") or [])})
+    return result
 
 
 # =============================================================================================

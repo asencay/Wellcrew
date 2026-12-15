@@ -53,6 +53,16 @@ EVREN'in, Savunma Sanayii Başkanlığı'nın yerli yapay zekâ altyapısının 
 3. `.venv/bin/python -m wellcrew status` modelin hazır olup olmadığını gösterir.
 4. `.venv/bin/python -m streamlit run app.py` ile aç: http://localhost:8501
 
+## Yeni arayüz ("Canlı", deneme)
+
+Hareketli yeni arayüz ayrı bir web sunucusudur (FastAPI + Alpine.js, derleme adımı yok). Streamlit arayüzü yedek
+olarak kalır; ikisi aynı veritabanını ve aynı ajanları kullanır.
+
+- Başlat: `.venv/bin/python -m wellcrew.web` ve aç: http://127.0.0.1:8600
+- Kod: `wellcrew/web/` (sunucu `server.py`, sayfa verisi `views.py`, sayfa `pages/ana.html`, hareketler `static/ana.js`)
+- Şimdilik yalnız ana sayfa var; Takvim ve Ayarlar sırada. Sunucu yalnız bu bilgisayardan açılır (127.0.0.1);
+  internete açmadan önce giriş (hesap) eklenecek.
+
 ## Ne yapar
 
 | Ajan | Görevi |

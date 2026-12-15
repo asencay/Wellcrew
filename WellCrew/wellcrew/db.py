@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY, ts TEXT, text TEXT, action_ids TEXT, seen INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS chat (
     id INTEGER PRIMARY KEY, ts TEXT, role TEXT, content TEXT);
+CREATE TABLE IF NOT EXISTS water (
+    id INTEGER PRIMARY KEY, date TEXT, ml REAL, source TEXT, created_at TEXT);
 """
 
 
@@ -396,6 +398,31 @@ def list_notifications(limit=20):
     return rows
 
 
+# --- su (uygulamadaki bardak düğmesiyle girilir) ------------------------------------
+
+def add_water(date, ml, source="app") -> int:
+    with connect() as c:
+        cur = c.execute("INSERT INTO water (date,ml,source,created_at) VALUES (?,?,?,?)", (date, ml, source, now()))
+        return cur.lastrowid
+
+
+def water_by_day(start, end) -> dict:
+    """Günlük su toplamı (ml): {'2026-12-15': 750.0, ...}. Örnek veri modu kapalıyken örnek kayıtlar sayılmaz."""
+    demo = "" if demo_mode() else " AND COALESCE(source,'') != 'demo'"
+    with connect() as c:
+        rows = c.execute(f"SELECT date, SUM(ml) AS ml FROM water WHERE date BETWEEN ? AND ?{demo} GROUP BY date",
+                         (start, end)).fetchall()
+    return {r["date"]: r["ml"] for r in rows}
+
+
+def water_last(date) -> str | None:
+    """O günün son su kaydının zamanı ('2026-12-15T09:40:00') ya da None."""
+    demo = "" if demo_mode() else " AND COALESCE(source,'') != 'demo'"
+    with connect() as c:
+        r = c.execute(f"SELECT MAX(created_at) AS ts FROM water WHERE date=?{demo}", (date,)).fetchone()
+    return r["ts"] if r else None
+
+
 def add_chat(role, content):
     with connect() as c:
         c.execute("INSERT INTO chat (ts,role,content) VALUES (?,?,?)", (now(), role, content))
@@ -425,5 +452,5 @@ def reset_all():
     """Bütün veriyi siler (Ayarlar'daki 'Tüm verimi sil' düğmesi)."""
     with connect() as c:
         for t in ["workouts", "meals", "daily_metrics", "checkins", "ratings", "events", "task_items",
-                  "actions", "feedback", "memory_rules", "plans", "notifications", "chat", "profile"]:
+                  "actions", "feedback", "memory_rules", "plans", "notifications", "chat", "profile", "water"]:
             c.execute(f"DELETE FROM {t}")

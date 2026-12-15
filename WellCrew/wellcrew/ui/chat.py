@@ -6,25 +6,19 @@ kullanıcının bunu bilmesi gerekmiyor); merak eden Ayarlar > Ajanlar'da son i�
 """
 import threading
 import time
-from datetime import datetime
 
 import streamlit as st
 
 from .. import db
 from ..agents import head_coach
 from . import widgets as w
+from .dashboard import AGENTS, agent_of, remember  # noqa: F401  (remember: pages.py buradan çağırır)
 
 SUGGESTIONS = ["Bugün nasılım?", "Dün kaç adım attım?", "Haftamı planla"]
 WELCOME = ("Merhaba, ben koçun. Yaptığın antrenmanı ya da yediğini yaz, **Kayıtlar**'a kaydedeyim "
            "(*squat 80 kg 5x5 yaptım*). Verilerini sorabilir (*dün kaç adım attım?*) ya da nasıl hissettiğini "
            "anlatabilirsin (*bacaklarım çok ağrıyor*).")
 COACH_AVATAR, USER_AVATAR = ":material/auto_awesome:", ":material/person:"     # emoji yerine Material ikonları
-
-# Ajanların adı (izdeki satırlar bu adla başlar), Ayarlar > Ajanlar'daki kısa adı ve ikonu.
-AGENTS = [("Baş Koç", "Baş Koç", "sparkles"), ("Kayıt ajanı", "Kayıt", "notebook-pen"),
-          ("Toparlanma ajanı", "Toparlanma", "heart-pulse"), ("Takvim ajanı", "Takvim", "calendar"),
-          ("Antrenman ajanı", "Antrenman", "dumbbell"), ("Beslenme ajanı", "Beslenme", "salad"),
-          ("Veri ajanı", "Veri", "chart-line"), ("Güvenlik denetçisi", "Güvenlik", "shield-check")]
 
 
 def _show(body: str):
@@ -58,12 +52,6 @@ def warm_up(llm):
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
     return thread
-
-
-def remember(what: str, trace: list[str], text: str = ""):
-    """Ajanların son işini saklar; Ayarlar > Ajanlar bunu gösterir (sayfa yenilense de kalır)."""
-    db.set_setting("last_run", {"what": what, "text": text[:90], "time": datetime.now().strftime("%H:%M"),
-                                "trace": list(trace or [])})
 
 
 def _messages():
@@ -101,19 +89,11 @@ def panel(tb, llm):
                 remember("Sohbet", state.get("trace", []), text)
 
 
-def _split(line: str) -> tuple[int | None, str]:
-    """İzdeki satırın hangi ajana ait olduğunu bulur: (AGENTS içindeki sırası, satırın geri kalanı)."""
-    for i, (name, _, _) in enumerate(AGENTS):
-        if line.startswith(name):
-            return i, line[len(name):].lstrip(" :")
-    return None, line
-
-
 def agents_view():
     """Ayarlar > Ajanlar: ekip (son işte çalışanlar koyu) ve son işin adımları (sohbet mesajı, sabah kontrolü ya
     da haftalık plan). Ana ekranda yok; kullanıcı yalnız koçu görür."""
     run = db.get_setting("last_run") or {}
-    steps = [_split(line) for line in run.get("trace", [])]
+    steps = [agent_of(line) for line in run.get("trace", [])]
     active = {i for i, _ in steps if i is not None}
     team = "".join(f'<span class="wc-agent{" on" if i in active else ""}">{w.ic(icon)}{w.esc(short)}</span>'
                    for i, (_, short, icon) in enumerate(AGENTS))

@@ -1,13 +1,43 @@
 """Bugün sayfasının verisi: ölçüm listesinden kartlarda gösterilecek sayıları hesaplar. Çizim yapmaz; bu yüzden
 arayüz açılmadan test edilebilir. Ölçümler sağlık MCP sunucusundan gelir (örnek veri modu kapalıyken örnek
 kayıtlar zaten gelmez)."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from statistics import mean, pstdev
 
+from .. import db
 from ..agents.recovery import HRV_SD_FLOOR, MIN_HISTORY, RHR_SD_FLOOR, WEIGHTS
+from ..clock import nice_date
 from ..metrics import BY_KEY
 
 DAY_NAMES = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+
+# Ajanların adı (izdeki satırlar bu adla başlar), Ayarlar > Ajanlar'daki kısa adı ve ikonu.
+AGENTS = [("Baş Koç", "Baş Koç", "sparkles"), ("Kayıt ajanı", "Kayıt", "notebook-pen"),
+          ("Toparlanma ajanı", "Toparlanma", "heart-pulse"), ("Takvim ajanı", "Takvim", "calendar"),
+          ("Antrenman ajanı", "Antrenman", "dumbbell"), ("Beslenme ajanı", "Beslenme", "salad"),
+          ("Veri ajanı", "Veri", "chart-line"), ("Güvenlik denetçisi", "Güvenlik", "shield-check")]
+
+
+def agent_of(line: str) -> tuple[int | None, str]:
+    """İzdeki satırın hangi ajana ait olduğunu bulur: (AGENTS içindeki sırası, satırın geri kalanı)."""
+    for i, (name, _, _) in enumerate(AGENTS):
+        if line.startswith(name):
+            return i, line[len(name):].lstrip(" :")
+    return None, line
+
+
+def remember(what: str, trace: list[str], text: str = ""):
+    """Ajanların son işini saklar; Ayarlar > Ajanlar bunu gösterir (sayfa yenilense de kalır)."""
+    db.set_setting("last_run", {"what": what, "text": text[:90], "time": datetime.now().strftime("%H:%M"),
+                                "trace": list(trace or [])})
+
+
+def relative(text: str, today: date) -> str:
+    """Koçun cümlesindeki bugünün ve yarının tarihini 'bugün' ve 'yarın' yapar ('25 Kasım Çarşamba 16:30' ->
+    'yarın 16:30'); kartta cümle kısa dursun."""
+    for d, word in ((today, "bugün"), (today + timedelta(days=1), "yarın")):
+        text = text.replace(nice_date(d), word)
+    return text
 
 
 def by_day(rows: list[dict]) -> dict:
