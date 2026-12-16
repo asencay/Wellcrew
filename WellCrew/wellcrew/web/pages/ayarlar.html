@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>WellCrew · Ayarlar</title>
-<link rel="icon" type="image/svg+xml" href="/static/img/mark.svg">
+<!--ICONS-->
 <link rel="stylesheet" href="/static/fonts/fonts.css?v=__V__">
 <link rel="stylesheet" href="/static/base.css?v=__V__">
 <link rel="stylesheet" href="/static/ayarlar.css?v=__V__">
@@ -19,7 +19,7 @@
 
 <header class="wrap top rise">
   <div class="top-l">
-    <a class="brand" href="/" aria-label="WellCrew ana sayfa"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2A1F3D"></circle><path d="M8.5 12l3.4 8.5 4.1-9.6 4.1 9.6 3.4-8.5" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"></path></svg><b>WellCrew</b></a>
+    <a class="brand" href="/" aria-label="WellCrew ana sayfa"><!--MARK--><b>WellCrew</b></a>
     <nav class="navs" aria-label="Sayfalar"><a class="nv" href="/">Ana sayfa</a><a class="nv" href="/takvim">Takvim</a><a class="nv cur" aria-current="page" href="/ayarlar">Ayarlar</a></nav>
   </div>
   <div class="top-r"><span class="smp" x-show="d.demo">Örnek veri</span><!--ME--></div>
@@ -43,19 +43,19 @@
       <div class="obw" aria-hidden="true">
         <div class="ob">
           <svg width="200" height="200" viewBox="0 0 200 200" style="position: absolute; inset: 0; overflow: visible">
-            <circle class="halo" cx="100" cy="100" r="96" fill="none" stroke="#6A4CE2" stroke-width="2"></circle>
-            <circle class="halo h2" cx="100" cy="100" r="96" fill="none" stroke="#6A4CE2" stroke-width="2"></circle>
-            <circle cx="100" cy="100" r="94" fill="#2A1F3D"></circle>
-            <circle cx="100" cy="100" r="70" fill="none" stroke="#5C4E78" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="0.5 7"></circle>
+            <circle class="halo" cx="100" cy="100" r="96" fill="none" stroke="#E5446D" stroke-width="2"></circle>
+            <circle class="halo h2" cx="100" cy="100" r="96" fill="none" stroke="#FA8A6A" stroke-width="2"></circle>
+            <circle cx="100" cy="100" r="94" fill="#211A2C"></circle>
+            <circle cx="100" cy="100" r="70" fill="none" stroke="#4F4656" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="0.5 7"></circle>
             <g class="obg">
-              <circle class="or" :class="ringCls(0)" cx="100" cy="30" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(0)" cx="100" cy="30" r="6" style="animation-delay: 520ms"></circle>
-              <circle class="or" :class="ringCls(1)" cx="149.5" cy="50.5" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(1)" cx="149.5" cy="50.5" r="6" style="animation-delay: 580ms"></circle>
-              <circle class="or" :class="ringCls(2)" cx="170" cy="100" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(2)" cx="170" cy="100" r="6" style="animation-delay: 640ms"></circle>
-              <circle class="or" :class="ringCls(3)" cx="149.5" cy="149.5" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(3)" cx="149.5" cy="149.5" r="6" style="animation-delay: 700ms"></circle>
-              <circle class="or" :class="ringCls(4)" cx="100" cy="170" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(4)" cx="100" cy="170" r="6" style="animation-delay: 760ms"></circle>
-              <circle class="or" :class="ringCls(5)" cx="50.5" cy="149.5" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(5)" cx="50.5" cy="149.5" r="6" style="animation-delay: 820ms"></circle>
-              <circle class="or" :class="ringCls(6)" cx="30" cy="100" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(6)" cx="30" cy="100" r="6" style="animation-delay: 880ms"></circle>
-              <circle class="or" :class="ringCls(7)" cx="50.5" cy="50.5" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(7)" cx="50.5" cy="50.5" r="6" style="animation-delay: 940ms"></circle>
+              <circle class="or" :class="ringCls(0)" cx="100" cy="30" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(0)" cx="100" cy="30" r="6" style="animation-delay: 520ms; --c: var(--a0)"></circle>
+              <circle class="or" :class="ringCls(1)" cx="149.5" cy="50.5" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(1)" cx="149.5" cy="50.5" r="6" style="animation-delay: 580ms; --c: var(--a1)"></circle>
+              <circle class="or" :class="ringCls(2)" cx="170" cy="100" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(2)" cx="170" cy="100" r="6" style="animation-delay: 640ms; --c: var(--a2)"></circle>
+              <circle class="or" :class="ringCls(3)" cx="149.5" cy="149.5" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(3)" cx="149.5" cy="149.5" r="6" style="animation-delay: 700ms; --c: var(--a3)"></circle>
+              <circle class="or" :class="ringCls(4)" cx="100" cy="170" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(4)" cx="100" cy="170" r="6" style="animation-delay: 760ms; --c: var(--a4)"></circle>
+              <circle class="or" :class="ringCls(5)" cx="50.5" cy="149.5" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(5)" cx="50.5" cy="149.5" r="6" style="animation-delay: 820ms; --c: var(--a5)"></circle>
+              <circle class="or" :class="ringCls(6)" cx="30" cy="100" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(6)" cx="30" cy="100" r="6" style="animation-delay: 880ms; --c: var(--a6)"></circle>
+              <circle class="or" :class="ringCls(7)" cx="50.5" cy="50.5" r="6" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="od" :class="dotCls(7)" cx="50.5" cy="50.5" r="6" style="animation-delay: 940ms; --c: var(--a7)"></circle>
             </g>
           </svg>
           <div class="oc"><b class="disp num" :class="ck % 2 ? 'cA' : 'cB'" x-text="onCount"></b><span>ajan açık</span></div>
@@ -75,7 +75,7 @@
           <div>
             <template x-for="(a, i) in d.agents" :key="a.name">
               <div class="ar" :class="(a.on ? '' : 'off') + (flown ? '' : ' fly')">
-                <span class="ai" :style="flySt(i)"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path :d="a.icon" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+                <span class="ai" :style="flySt(i) + '; --c: var(--a' + i + ')'"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path :d="a.icon" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
                 <span class="an" :style="txSt(i)"><b x-text="a.name"></b><span x-text="a.role"></span></span>
                 <template x-if="a.lock"><span class="lk" :style="txSt(i)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11V8.5a4 4 0 0 1 8 0V11M7 11h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Hep açık</span></span></template>
                 <template x-if="!a.lock"><button class="sw" role="switch" :aria-checked="a.on ? 'true' : 'false'" :aria-label="a.name" :disabled="busy" @click="toggleAgent(i)" :style="txSt(i)"><span class="tk"></span><span class="kn"></span></button></template>
@@ -87,7 +87,7 @@
           <div class="dr" :class="logOpen ? '' : 'shut'" id="cs-log"><div>
             <div class="lgl" x-show="d.log.length">
               <template x-for="(e, i) in d.log" :key="i">
-                <p class="le" :style="'animation-delay: ' + (80 + i * 55) + 'ms'"><span class="tm num" x-text="e.time"></span><span class="li"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path :d="d.agents[e.agent].icon" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span><b x-text="e.name"></b><span class="tx" x-text="e.text"></span></span></p>
+                <p class="le" :style="'animation-delay: ' + (80 + i * 55) + 'ms'"><span class="tm num" x-text="e.time"></span><span class="li" :style="'--c: var(--a' + e.agent + ')'"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path :d="d.agents[e.agent].icon" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span><b x-text="e.name"></b><span class="tx" x-text="e.text"></span></span></p>
               </template>
             </div>
             <p class="emp" x-show="!d.log.length">Bugün henüz bir iş yok. Sabah kontrolünden sonra ajanların adımları burada görünür.</p>
@@ -196,7 +196,7 @@
           </div>
           <div class="svr"><button class="pr svb" :class="done ? 'done' : ''" :disabled="(!dirty && !done) || saving" @click="save()"><span class="a">Kaydet</span><span class="b"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Kaydedildi</span></span></button></div>
           <template x-if="reply">
-            <div class="cr" :class="rk % 2 ? 'cA' : 'cB'" role="status"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2A1F3D"></circle><path d="M8.5 12l3.4 8.5 4.1-9.6 4.1 9.6 3.4-8.5" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"></path></svg><p><b>Koç</b><span class="tx" x-text="reply"></span></p></div>
+            <div class="cr" :class="rk % 2 ? 'cA' : 'cB'" role="status"><span class="cav"><!--MARK:28--></span><p><b>Koç</b><span class="tx" x-text="reply"></span></p></div>
           </template>
         </div>
       </template>

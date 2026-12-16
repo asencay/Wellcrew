@@ -1,0 +1,14 @@
+{
+  "name": "WellCrew",
+  "short_name": "WellCrew",
+  "lang": "tr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#F7F6FA",
+  "theme_color": "#F7F6FA",
+  "icons": [
+    {"src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

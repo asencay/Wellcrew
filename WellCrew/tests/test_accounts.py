@@ -141,7 +141,12 @@ def test_pages_need_login(site):
     r = site.get("/giris")
     assert r.status_code == 200 and "Google ile giriş yap" in r.text
     assert "Content-Security-Policy" in r.headers
-    assert site.get("/yasal").status_code == 200
+    assert 'rel="apple-touch-icon"' in r.text and "<!--ICONS-->" not in r.text
+    assert "<!--ORBW-->" not in r.text and 'class="wl" pathLength="100"' in r.text     # kürede logo çizilir
+    for path in ("/favicon.ico", "/static/site.webmanifest", "/static/img/apple-touch-icon.png"):
+        assert site.get(path).status_code == 200                  # simgeler girişten önce de açılır
+    r = site.get("/yasal")
+    assert r.status_code == 200 and "<!--MARK-->" not in r.text and 'class="brand"' in r.text
 
 
 def test_sign_up_with_consent(site):

@@ -1,5 +1,5 @@
 /* WellCrew takvim sayfası (C. Canlı tasarımı, 15 Aralık 2026): haftanın saatli takvimi ve yan kart (Gün / Alışveriş).
-   Renkler: antrenman #F9E0D0, yürüyüş #CFEBE0, kullanıcının etkinliği #ECE8F3, koçun işi mürdüm #2A1F3D,
+   Renkler: antrenman #F9E0D0, yürüyüş #CFEBE0, kullanıcının etkinliği açık mavi #E4ECFA, koçun işi ahududu (--ac),
    taşınan antrenmanın eski yeri turuncu kesikli. Koçun taşıdığı antrenmanın kayışı static/takvim.js'de (WAAPI). */
 
 .cn .tk { padding-top: 36px }
@@ -21,9 +21,9 @@
 .cn .dh span { font-size: 13.5px; color: #574F68; transition: color 180ms ease }
 .cn .dh b { font-family: 'Funnel Display', 'Funnel Sans', sans-serif; font-size: 22px; font-weight: 600; line-height: 1.1 }
 .cn .dh.past:not(.sel) b { color: #6E6782 }
-.cn .dh.today b::after { content: ""; display: block; width: 5px; height: 5px; border-radius: 50%; background: #6A4CE2; margin: 3px auto 0 }
-.cn .dh.sel { background: #2A1F3D; color: #FFFFFF }
-.cn .dh.sel span { color: #CFC6E3 }
+.cn .dh.today b::after { content: ""; display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--br); margin: 3px auto 0 }
+.cn .dh.sel { background: var(--ink); color: #FFFFFF }
+.cn .dh.sel span { color: #C9C1CF }
 .cn .dh.today.sel b::after { background: #FFFFFF }
 
 /* Saat ızgarası: 1 saat 36 piksel, her saatte ince bir çizgi */
@@ -36,7 +36,7 @@
   transition: box-shadow 220ms ease; animation: colIn 600ms var(--eo) backwards }
 .cn .dc.past { background-color: #FCFBFD }
 @keyframes colIn { from { opacity: 0; transform: translateY(8px) } }
-.cn .dc.sel { box-shadow: inset 0 0 0 2px #2A1F3D }
+.cn .dc.sel { box-shadow: inset 0 0 0 2px var(--ink) }
 
 /* Etkinlikler */
 .cn .ev { position: absolute; left: 4px; right: 4px; z-index: 1; display: block; border-radius: 11px; padding: 4px 8px; overflow: hidden; box-sizing: border-box;
@@ -48,9 +48,9 @@
 .cn .ev.sm i { display: none }
 .cn .ev.k-w { background: #F9E0D0 }
 .cn .ev.k-k { background: #CFEBE0 }
-.cn .ev.k-c { background: #ECE8F3 }
-.cn .ev.k-a { background: #2A1F3D; color: #FFFFFF }
-.cn .ev.k-a i { color: #CFC6E3 }
+.cn .ev.k-c { background: #E4ECFA }
+.cn .ev.k-a { background: var(--ac); color: #FFFFFF }
+.cn .ev.k-a i { color: #FFFFFF }
 .cn .ev.x { opacity: .6 }
 .cn .ev.x b { text-decoration: line-through }
 /* Taşınan antrenmanın eski yeri: kesikli çerçeve, adı üstü çizili. Başında başka bir etkinlik varsa (ör. koçun
@@ -63,14 +63,14 @@
 /* Koçun taşıdığı antrenman: hareketi JS verir (eski yerinden yenisine kayar); giriş hareketi kapalı */
 .cn .ev.mvb { z-index: 2; overflow: visible; animation: none }
 .cn .bdg { position: absolute; right: -6px; top: -9px; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px;
-  background: #2A1F3D; color: #FFFFFF; font-size: 11.5px; font-weight: 600; animation: rise 420ms var(--eo) 2200ms backwards }
+  background: var(--ac); color: #FFFFFF; font-size: 11.5px; font-weight: 600; animation: rise 420ms var(--eo) 2200ms backwards }
 .cn .ev:not(.mvb) .bdg { position: static; display: none }
 .cn .ev.sm:not(.mvb) { padding-right: 8px }
 .cn .calm .ev, .cn .calm .bdg { animation: none }
 
-.cn .now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #2A1F3D; z-index: 3; pointer-events: none }
-.cn .now i { position: absolute; left: -4px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: #2A1F3D }
-.cn .now i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #2A1F3D; animation: pulse 2200ms ease-out 1200ms infinite }
+.cn .now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--br); z-index: 3; pointer-events: none }
+.cn .now i { position: absolute; left: -4px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--br) }
+.cn .now i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--br); animation: pulse 2200ms ease-out 1200ms infinite }
 @keyframes pulse { 0% { opacity: .6; transform: scale(1) } 100% { opacity: 0; transform: scale(3) } }
 
 /* Renk anahtarı ve yan karttaki noktalar */
@@ -79,13 +79,13 @@
 .cn .lg i { width: 16px; height: 12px; border-radius: 4px; display: inline-block }
 .cn .lk-w { background: #F9E0D0 }
 .cn .lk-k { background: #CFEBE0 }
-.cn .lk-c { background: #ECE8F3 }
-.cn .lk-a { background: #2A1F3D }
+.cn .lk-c { background: #E4ECFA }
+.cn .lk-a { background: var(--ac) }
 .cn .lk-g { box-shadow: inset 0 0 0 1.5px #E36414; background-image: repeating-linear-gradient(135deg, transparent 0 4px, #FBEDE4 4px 6px) }
 .cn .rw .dt.lk-w { background: #E36414 }
 .cn .rw .dt.lk-k { background: #0F9A63 }
-.cn .rw .dt.lk-c { background: #8C84A0 }
-.cn .rw .dt.lk-a { background: #2A1F3D }
+.cn .rw .dt.lk-c { background: #2F6FDB }
+.cn .rw .dt.lk-a { background: var(--ac) }
 .cn .rw .dt.lk-m { background: #C27C0E }
 
 /* Yan kart */
@@ -136,7 +136,7 @@
 .cn .rw .re { display: inline-flex; align-items: center; gap: 6px; color: #6E6782 }
 .cn .rw .chev { transition: transform 260ms var(--eo) }
 .cn .rw[aria-expanded="true"] .chev { transform: rotate(180deg) }
-.cn .tag { font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #2A1F3D; color: #FFFFFF }
+.cn .tag { font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--ac); color: #FFFFFF }
 .cn .xl { padding: 0 0 12px 84px; display: grid; gap: 2px }
 .cn .xr { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.4; padding: 3px 0 }
 .cn .xr .xd { color: #6E6782; white-space: nowrap }
@@ -157,7 +157,7 @@
 .cn .sh:active { transform: none; background: #F7F6FA }
 .cn .bx { width: 24px; height: 24px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px #8C84A0; display: grid; place-items: center; transition: background-color 200ms ease, box-shadow 200ms ease }
 .cn .bx path { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 260ms var(--eo) }
-.cn .sh.on .bx { background: #2A1F3D; box-shadow: inset 0 0 0 1.5px #2A1F3D }
+.cn .sh.on .bx { background: var(--ac); box-shadow: inset 0 0 0 1.5px var(--ac) }
 .cn .sh.on .bx path { stroke-dashoffset: 0 }
 .cn .sh .nm { transition: color 200ms ease }
 .cn .sh.on .nm { color: #6E6782; text-decoration: line-through }

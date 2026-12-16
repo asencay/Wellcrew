@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>WellCrew</title>
-<link rel="icon" type="image/svg+xml" href="/static/img/mark.svg">
+<!--ICONS-->
 <link rel="stylesheet" href="/static/fonts/fonts.css?v=__V__">
 <link rel="stylesheet" href="/static/base.css?v=__V__">
 <link rel="stylesheet" href="/static/ana.css?v=__V__">
@@ -19,7 +19,7 @@
 
 <header class="wrap top rise">
   <div class="top-l">
-    <a class="brand" href="/" aria-label="WellCrew ana sayfa"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2A1F3D"></circle><path d="M8.5 12l3.4 8.5 4.1-9.6 4.1 9.6 3.4-8.5" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"></path></svg><b>WellCrew</b></a>
+    <a class="brand" href="/" aria-label="WellCrew ana sayfa"><!--MARK--><b>WellCrew</b></a>
     <nav class="navs" aria-label="Sayfalar"><a class="nv cur" aria-current="page" href="/">Ana sayfa</a><a class="nv" href="/takvim">Takvim</a><a class="nv" href="/ayarlar">Ayarlar</a></nav>
   </div>
   <div class="top-r"><span class="smp" x-show="d.demo">Örnek veri</span><!--ME--></div>
@@ -44,22 +44,23 @@
   <!-- Çekirdek: hazır olma skoru, ağır antrenman eşiği ve sekiz ajan -->
   <div class="core" :class="coreCls">
     <svg class="cs" width="320" height="320" viewBox="0 0 320 320" aria-hidden="true" style="position: absolute; inset: 0; overflow: visible">
-      <circle class="halo" cx="160" cy="160" r="156" fill="none" stroke="#6A4CE2" stroke-width="2"></circle>
-      <circle class="halo h2" cx="160" cy="160" r="156" fill="none" stroke="#6A4CE2" stroke-width="2"></circle>
-      <circle cx="160" cy="160" r="152" fill="#2A1F3D"></circle>
-      <circle cx="160" cy="160" r="134" fill="none" stroke="#43365A" stroke-width="10"></circle>
-      <circle class="arc" x-show="d.ready.score" cx="160" cy="160" r="134" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" pathLength="100" :stroke-dasharray="(d.ready.score || 0) + ' 100'" :style="'--s: ' + (d.ready.score || 0)" transform="rotate(-90 160 160)"></circle>
-      <circle class="arcp" x-show="d.ready.score" cx="160" cy="160" r="134" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" pathLength="100" :stroke-dasharray="(d.ready.score || 0) + ' 100'" transform="rotate(-90 160 160)"></circle>
-      <g class="thr" :style="'transform: rotate(' + (d.ready.threshold * 3.6) + 'deg)'"><line x1="160" y1="15" x2="160" y2="41" stroke="#F5A25D" stroke-width="3.5" stroke-linecap="round"></line></g>
+      <defs><linearGradient id="arcg" x1="160" y1="26" x2="160" y2="294" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FA8A6A"></stop><stop offset="1" stop-color="#F0557D"></stop></linearGradient></defs>
+      <circle class="halo" cx="160" cy="160" r="156" fill="none" stroke="#E5446D" stroke-width="2"></circle>
+      <circle class="halo h2" cx="160" cy="160" r="156" fill="none" stroke="#FA8A6A" stroke-width="2"></circle>
+      <circle cx="160" cy="160" r="152" fill="#211A2C"></circle>
+      <circle cx="160" cy="160" r="134" fill="none" stroke="#3A3142" stroke-width="10"></circle>
+      <circle class="arc" x-show="d.ready.score" cx="160" cy="160" r="134" fill="none" stroke="url(#arcg)" stroke-width="10" stroke-linecap="round" pathLength="100" :stroke-dasharray="(d.ready.score || 0) + ' 100'" :style="'--s: ' + (d.ready.score || 0)" transform="rotate(-90 160 160)"></circle>
+      <circle class="arcp" x-show="d.ready.score" cx="160" cy="160" r="134" fill="none" stroke="url(#arcg)" stroke-width="10" stroke-linecap="round" pathLength="100" :stroke-dasharray="(d.ready.score || 0) + ' 100'" transform="rotate(-90 160 160)"></circle>
+      <g class="thr" :style="'transform: rotate(' + (d.ready.threshold * 3.6) + 'deg)'"><line x1="160" y1="15" x2="160" y2="41" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"></line></g>
       <g class="orb">
-        <circle class="agr" :class="agCls(0)" cx="160" cy="54" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(0)" cx="160" cy="54" r="4.5" style="animation-delay: 720ms"></circle>
-        <circle class="agr" :class="agCls(1)" cx="234.95" cy="85.05" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(1)" cx="234.95" cy="85.05" r="4.5" style="animation-delay: 790ms"></circle>
-        <circle class="agr" :class="agCls(2)" cx="266" cy="160" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(2)" cx="266" cy="160" r="4.5" style="animation-delay: 860ms"></circle>
-        <circle class="agr" :class="agCls(3)" cx="234.95" cy="234.95" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(3)" cx="234.95" cy="234.95" r="4.5" style="animation-delay: 930ms"></circle>
-        <circle class="agr" :class="agCls(4)" cx="160" cy="266" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(4)" cx="160" cy="266" r="4.5" style="animation-delay: 1000ms"></circle>
-        <circle class="agr" :class="agCls(5)" cx="85.05" cy="234.95" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(5)" cx="85.05" cy="234.95" r="4.5" style="animation-delay: 1070ms"></circle>
-        <circle class="agr" :class="agCls(6)" cx="54" cy="160" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(6)" cx="54" cy="160" r="4.5" style="animation-delay: 1140ms"></circle>
-        <circle class="agr" :class="agCls(7)" cx="85.05" cy="85.05" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(7)" cx="85.05" cy="85.05" r="4.5" style="animation-delay: 1210ms"></circle>
+        <circle class="agr" :class="agCls(0)" cx="160" cy="54" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(0)" cx="160" cy="54" r="4.5" style="animation-delay: 720ms; --c: var(--a0)"></circle>
+        <circle class="agr" :class="agCls(1)" cx="234.95" cy="85.05" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(1)" cx="234.95" cy="85.05" r="4.5" style="animation-delay: 790ms; --c: var(--a1)"></circle>
+        <circle class="agr" :class="agCls(2)" cx="266" cy="160" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(2)" cx="266" cy="160" r="4.5" style="animation-delay: 860ms; --c: var(--a2)"></circle>
+        <circle class="agr" :class="agCls(3)" cx="234.95" cy="234.95" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(3)" cx="234.95" cy="234.95" r="4.5" style="animation-delay: 930ms; --c: var(--a3)"></circle>
+        <circle class="agr" :class="agCls(4)" cx="160" cy="266" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(4)" cx="160" cy="266" r="4.5" style="animation-delay: 1000ms; --c: var(--a4)"></circle>
+        <circle class="agr" :class="agCls(5)" cx="85.05" cy="234.95" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(5)" cx="85.05" cy="234.95" r="4.5" style="animation-delay: 1070ms; --c: var(--a5)"></circle>
+        <circle class="agr" :class="agCls(6)" cx="54" cy="160" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(6)" cx="54" cy="160" r="4.5" style="animation-delay: 1140ms; --c: var(--a6)"></circle>
+        <circle class="agr" :class="agCls(7)" cx="85.05" cy="85.05" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(7)" cx="85.05" cy="85.05" r="4.5" style="animation-delay: 1210ms; --c: var(--a7)"></circle>
       </g>
     </svg>
     <div class="ctx">
@@ -162,7 +163,7 @@
             <button class="xb" aria-label="Kapat" @click="sel = null"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
           </div>
           <div><div class="hbig disp num"><span x-text="h.big[0]"></span><i x-text="h.big[1]"></i></div><span style="display: block; margin-top: 8px; font-size: 14px; color: #574F68" x-text="h.when"></span></div>
-          <p class="hai"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="16" cy="16" r="16" fill="#2A1F3D"></circle><path d="M8.5 12l3.4 8.5 4.1-9.6 4.1 9.6 3.4-8.5" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg><span x-text="h.ai"></span></p>
+          <p class="hai"><span class="hav"><!--MARK:22--></span><span x-text="h.ai"></span></p>
           <div class="leg">
             <svg x-show="h.goal && h.kind === 'bar'" width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" stroke="#574F68" stroke-width="2" stroke-dasharray="5 4"></line></svg>
             <span x-show="h.band" aria-hidden="true" style="width: 28px; height: 14px; border-radius: 4px; background: #F1EEF6; box-shadow: inset 0 0 0 1px #D9D3E4"></span>

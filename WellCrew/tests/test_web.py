@@ -342,6 +342,36 @@ def test_ayarlar_page_html(low_day, client):
     assert client.get("/static/ayarlar.js").status_code == 200 and client.get("/static/ayarlar.css").status_code == 200
 
 
+def _png_size(body: bytes) -> str:
+    assert body[:8] == b"\x89PNG\r\n\x1a\n"
+    return f"{int.from_bytes(body[16:20], 'big')}x{int.from_bytes(body[20:24], 'big')}"
+
+
+def test_pages_show_the_logo_and_icons(low_day, client):
+    for path in ("/", "/takvim", "/ayarlar"):
+        html = client.get(path).text
+        assert "<!--ICONS-->" not in html and "<!--MARK-->" not in html and "mark.svg" not in html
+        assert 'rel="apple-touch-icon"' in html and 'rel="manifest"' in html and 'href="/favicon.ico"' in html
+        brand = re.search(r'class="brand"[^>]*>(<svg.*?</svg>)', html, re.S).group(1)
+        assert 'width="32"' in brand and 'aria-hidden="true"' in brand
+        assert "class=" not in brand and "xmlns" not in brand            # sayfanın CSS'indeki .wl ile çakışmaz
+        assert "<!--MARK" not in html and "M8.5 12l3.4" not in html       # eski mürdüm yuvarlak logo kalmadı
+        ids = re.findall(r'id="(wcg-\d+)"', html)                       # logonun renk geçişi her kopyada ayrı
+        assert ids and len(ids) == len(set(ids)) and f"url(#{ids[0]})" in brand
+
+
+def test_icons_are_served(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200 and r.content[:4] == b"\x00\x00\x01\x00"     # .ico dosyası
+    assert client.get("/static/img/favicon.svg").headers["content-type"].startswith("image/svg+xml")
+    assert _png_size(client.get("/static/img/apple-touch-icon.png").content) == "180x180"
+    man = client.get("/static/site.webmanifest").json()
+    assert man["name"] == "WellCrew" and man["start_url"] == "/"
+    for icon in man["icons"]:
+        r = client.get(icon["src"])
+        assert r.headers["content-type"] == "image/png" and _png_size(r.content) == icon["sizes"]
+
+
 def test_log_adds_last_chat_job(low_day, client):
     client.post("/api/chat", json={"text": "Dün kaç adım attım?"}, headers=H)
     from wellcrew.web import ayarlar

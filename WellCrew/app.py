@@ -9,12 +9,15 @@ Dört sayfa var (üstteki menü):
 
 Sayfaların kodu wellcrew/ui klasöründedir.
 """
+from pathlib import Path
+
 import streamlit as st
 
 from wellcrew import db
 from wellcrew.ui import pages, style
 
-st.set_page_config(page_title="WellCrew", page_icon="💪", layout="wide")
+ICON = Path(__file__).parent / "wellcrew" / "web" / "static" / "img" / "icon-192.png"   # yeni sitedeki logo
+st.set_page_config(page_title="WellCrew", page_icon=str(ICON), layout="wide")
 db.init_db()
 style.inject()
 

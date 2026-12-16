@@ -1,5 +1,7 @@
 /* WellCrew "Canlı" arayüzü: bütün sayfaların ortak parçaları (renkler, yazı, üst menü, düğmeler, çekmece).
-   Tasarım: C. Canlı (15 Aralık 2026). Açık zemin #F7F6FA, yazı #211A2C, koçun rengi mürdüm #2A1F3D.
+   Tasarım: C. Canlı (15 Aralık 2026). Açık zemin #F7F6FA, yazı ve seçili şeyler #211A2C (--ink).
+   Renkler (16 Aralık, Ahmet: "her tarafta aynı mor renk olmasın"): marka ahududu ve mercan logodan gelir;
+   düğmeler --ac (beyaz yazıyla okunur), bağlantılar --lk; her ajanın kendi rengi --a0...--a7 (Ayarlar'daki sırayla).
    Hareket kuralları: giriş ve çıkışlarda ease-out (--eo), ekranda yer değiştirmede ease-in-out (--eio),
    çekmecelerde iOS benzeri eğri (--dr). "Hareketi azalt" seçili cihazlarda hareketler kapanır. */
 
@@ -10,10 +12,13 @@ body { margin: 0; background: #F7F6FA }
   --eo: cubic-bezier(.23, 1, .32, 1);
   --eio: cubic-bezier(.77, 0, .175, 1);
   --dr: cubic-bezier(.32, .72, 0, 1);
+  --ink: #211A2C; --br: #E5446D; --co: #FA8A6A; --ac: #D12F62; --ac-h: #B8264F; --lk: #B42752; --tint: #FBDCE4;
+  /* ajanlar: Baş Koç, Kayıt, Toparlanma, Takvim, Antrenman, Beslenme, Veri, Güvenlik (beyaz simge okunur) */
+  --a0: #D12F62; --a1: #2F6FDB; --a2: #008F73; --a3: #5560D8; --a4: #D9581F; --a5: #278A44; --a6: #1F86A8; --a7: #7D5BE6;
   min-height: 100vh; background: #F7F6FA; color: #211A2C;
   font-family: 'Funnel Sans', 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; overflow-x: clip;
 }
-.cn ::selection { background: #DCD3F7 }
+.cn ::selection { background: var(--tint) }
 .cn button, .cn input, .cn select, .cn textarea { font: inherit; color: inherit }
 .cn button { cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: transform 140ms var(--eo), background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 220ms ease, opacity 180ms ease }
@@ -33,11 +38,11 @@ body { margin: 0; background: #F7F6FA }
 .cn .brand b { font-family: 'Funnel Display', 'Funnel Sans', sans-serif; font-weight: 600; font-size: 21px; letter-spacing: -0.01em }
 .cn .navs { display: flex; flex-wrap: wrap; gap: 4px }
 .cn .nv { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; color: #574F68; text-decoration: none; font-weight: 500; font-size: 15.5px; transition: background-color 180ms ease, color 180ms ease }
-.cn .nv.cur { background: #2A1F3D; color: #FFFFFF }
-.cn .smp { font-size: 14px; color: #574F68; background: #ECE8F3; border-radius: 999px; padding: 4px 12px }
+.cn .nv.cur { background: var(--ink); color: #FFFFFF }
+.cn .smp { font-size: 14px; color: #A23B17; background: #FFEAE2; border-radius: 999px; padding: 4px 12px }
 .cn .top-r { display: flex; align-items: center; gap: 12px }
 /* Hesap düğmesi (giriş açıkken): adının baş harfi */
-.cn .me { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #2A1F3D; color: #FFFFFF; font-family: 'Funnel Display', 'Funnel Sans', sans-serif; font-weight: 600; font-size: 17px; text-decoration: none; transition: transform 140ms var(--eo), box-shadow 220ms ease }
+.cn .me { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--ac); color: #FFFFFF; font-family: 'Funnel Display', 'Funnel Sans', sans-serif; font-weight: 600; font-size: 17px; text-decoration: none; transition: transform 140ms var(--eo), box-shadow 220ms ease }
 .cn .me:active { transform: scale(.95) }
 
 /* Açılıp kapanan bölüm (çekmece): yükseklik 0fr <-> 1fr */
@@ -52,10 +57,10 @@ body { margin: 0; background: #F7F6FA }
   transition: opacity 180ms var(--eo), filter 180ms var(--eo), transform 180ms var(--eo), visibility 0s linear 180ms }
 
 /* Düğmeler */
-.cn .pr { border: 0; background: #2A1F3D; color: #FFFFFF; font-weight: 600; min-height: 44px; padding: 0 20px; border-radius: 999px }
+.cn .pr { border: 0; background: var(--ac); color: #FFFFFF; font-weight: 600; min-height: 44px; padding: 0 20px; border-radius: 999px }
 .cn .gh { border: 1.5px solid #8C84A0; background: #FFFFFF; color: #211A2C; font-weight: 500; min-height: 44px; padding: 0 18px; border-radius: 999px }
 .cn .chip { border: 1.5px solid #8C84A0; background: #FFFFFF; color: #211A2C; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 15px }
-.cn .chip.on { background: #2A1F3D !important; border-color: #2A1F3D !important; color: #FFFFFF !important }
+.cn .chip.on { background: var(--ink) !important; border-color: var(--ink) !important; color: #FFFFFF !important }
 .cn .xb, .cn .xb2, .cn .yx { width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; display: grid; place-items: center; color: #574F68; flex: none }
 
 @keyframes rise { from { opacity: 0; transform: translateY(10px); filter: blur(4px) } }
@@ -73,10 +78,10 @@ body { margin: 0; background: #F7F6FA }
 
 @media (hover: hover) and (pointer: fine) {
   .cn a.nv:not(.cur):hover { background: #ECE8F3; color: #211A2C }
-  .cn .pr:hover { background: #3B2D52 !important }
+  .cn .pr:hover { background: var(--ac-h) !important }
   .cn .gh:hover, .cn .chip:not(.on):hover { border-color: #211A2C !important }
   .cn .xb:hover, .cn .xb2:hover, .cn .yx:hover { background: #ECE8F3; color: #211A2C }
-  .cn .me:hover { box-shadow: 0 0 0 4px #DCD3F7 }
+  .cn .me:hover { box-shadow: 0 0 0 4px var(--tint) }
 }
 @media (max-width: 760px) { .cn .wrap { padding-left: 20px; padding-right: 20px } }
 @media (prefers-reduced-motion: reduce) {
