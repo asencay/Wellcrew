@@ -15,7 +15,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -26,6 +26,7 @@ from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from ..ui import dashboard as dash
+from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
 from . import views
 
@@ -138,8 +139,8 @@ def takvim_page():
 
 @app.get("/ayarlar", response_class=HTMLResponse)
 def ayarlar_page(request: Request):
-    """Geçici: yeni Ayarlar sayfası hazır olana kadar eski arayüzün (Streamlit, 8501) Ayarlar'ına yönlendirir."""
-    return page("yakinda", {"old": f"http://{request.url.hostname}:8501/ayarlar"})
+    # Telefon bağlantısı, örnek veri ve veriyi silme gibi seyrek ayarlar şimdilik eski arayüzde (Streamlit, 8501)
+    return page("ayarlar", ayarlar_view.ayarlar(_status.get("ok"), f"http://{request.url.hostname}:8501/ayarlar"))
 
 
 @app.get("/healthz")
@@ -241,3 +242,59 @@ def api_weekly():
         raise HTTPException(503, "Haftalık plan şu an yapılamadı. Biraz sonra tekrar dene.") from e
     dash.remember("Haftalık plan", r.get("trace", []))
     return {"summary": r.get("summary", ""), "page": takvim_view.takvim(tb, model, 1)}
+
+
+# --- ayarlar sayfasının istekleri ------------------------------------------------------------------
+
+class AgentIn(BaseModel):
+    name: str
+    on: bool
+
+
+@app.post("/api/agents")
+def api_agents(body: AgentIn):
+    try:
+        head_coach.set_agent(body.name, body.on)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"agents": ayarlar_view.agents()}
+
+
+class SwitchIn(BaseModel):
+    on: bool
+
+
+@app.post("/api/memory")
+def api_memory(body: SwitchIn):
+    db.set_setting("memory_enabled", body.on)
+    return {"memory": learning.memory_enabled()}
+
+
+@app.post("/api/rules/{rule_id}/forget")
+def api_forget_rule(rule_id: int):
+    if rule_id not in {r["id"] for r in db.active_rules()}:
+        raise HTTPException(404, "Bu kural yok.")
+    db.set_rule_active(rule_id, False)
+    return {"rules": ayarlar_view.rules()}
+
+
+class ModelIn(BaseModel):
+    mode: str
+
+
+@app.post("/api/model")
+def api_model(body: ModelIn):
+    try:
+        ayarlar_view.set_model(body.mode)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return ayarlar_view.model_view(_status.get("ok"))
+
+
+@app.post("/api/profile")
+def api_profile(body: dict = Body(...)):
+    try:
+        reply = ayarlar_view.save_profile(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"reply": reply, "profile": ayarlar_view.profile_view(clock.today())}

@@ -11,7 +11,7 @@ saatlerde gelir, bu yüzden her kutuda verinin geldiği zaman yazar.
 from datetime import date, timedelta
 
 from .. import clock, config, db
-from ..agents import nutrition, recovery
+from ..agents import head_coach, nutrition, recovery
 from ..clock import MONTHS
 from ..metrics import BY_KEY, METRICS, fmt
 from ..services import learning
@@ -422,8 +422,8 @@ def undone_text(a: dict, today: date) -> str:
 
 def coach(today: date, ready: dict) -> dict:
     """Koçun bugünkü mesajı ve (varsa) geri alınabilir ana eylemi.
-    state: 'run' (bugünkü kontrol yapılmadı), 'none' (değişiklik gerekmedi), 'moved' (değişiklik yaptı,
-    geri alınabilir), 'undone' (kullanıcı geri aldı)."""
+    state: 'run' (bugünkü kontrol yapılmadı), 'none' (değişiklik gerekmedi), 'tip' (Takvim ajanı kapalı; değişikliği
+    yapmadı, önerdi), 'moved' (değişiklik yaptı, geri alınabilir), 'undone' (kullanıcı geri aldı)."""
     notes = db.list_notifications(1)
     note = notes[0] if notes else None
     dec = dash.decision(note, [db.get_action(i) for i in (note or {}).get("action_ids", [])])
@@ -434,8 +434,16 @@ def coach(today: date, ready: dict) -> dict:
             text = "Haftalık planın hazır. " + text
         return {"state": "run", "text": text}
     if dec["state"] == "none":
+        run = db.get_setting("last_morning_run") or {}
+        tips = run.get("tips") if run.get("day") == today.isoformat() else None
+        if tips:            # Takvim ajanı kapalı: koç değişikliği yapmadı, öneri olarak yazdı
+            lead = dash.lead(ready)
+            parts = ([lead[1]] if lead else []) + [cap(dash.relative(t, today)) + "." for t in tips]
+            return {"state": "tip", "text": " ".join(parts + [head_coach.TIPS_NOTE])}
         if ready["score"] is None:
             text = "Bugün için ölçüm gelmedi, planın aynı kalıyor."
+        elif ready["low"] and not head_coach.agent_on(head_coach.TOPARLANMA):
+            text = "Hazır olman düşük. Toparlanma ajanı kapalı olduğu için planını değiştirmedim."
         else:
             word = "düşük" if ready["low"] else "orta" if ready["score"] < 65 else "iyi"
             text = f"Hazır olman {word}. Bugün planında değişiklik gerekmedi."
@@ -535,6 +543,7 @@ def ana(tb, llm) -> dict:
         "chips": chips(state["state"], state.get("kind")),
         "replay": replay(today, hero),
         "agents": [name for name, _, _ in dash.AGENTS],
+        "agentsOff": [i for i, (name, _, _) in enumerate(dash.AGENTS) if not head_coach.agent_on(name)],
         "left": [tile(k) for k in lay["left"]],
         "right": [tile(k) for k in lay["right"]],
         "more": [tile(k, False) for k in lay["more"]],

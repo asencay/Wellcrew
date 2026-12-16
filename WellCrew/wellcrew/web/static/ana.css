@@ -96,6 +96,8 @@
 .cn .ag{fill:#BFB3DA;transform-box:fill-box;transform-origin:center;animation:agIn 520ms var(--eo) backwards;transition:fill 250ms ease,transform 320ms var(--eo)}
 @keyframes agIn{from{opacity:0;transform:scale(.4)}}
 .cn .ag.lit{fill:#FFFFFF;transform:scale(1.6)}
+.cn .ag.off{fill:#5C4E78}
+.cn .core.think .ag.off{animation:none}
 .cn .agr{opacity:0;transform-box:fill-box;transform-origin:center}
 .cn .agr.lit{animation:agR 1200ms var(--eo) infinite}
 @keyframes agR{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(3.4)}}

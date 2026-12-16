@@ -1,7 +1,7 @@
 """Bugün sayfasının verisi: ölçüm listesinden kartlarda gösterilecek sayıları hesaplar. Çizim yapmaz; bu yüzden
 arayüz açılmadan test edilebilir. Ölçümler sağlık MCP sunucusundan gelir (örnek veri modu kapalıyken örnek
 kayıtlar zaten gelmez)."""
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from statistics import mean, pstdev
 
 from .. import clock, db
@@ -26,9 +26,10 @@ def agent_of(line: str) -> tuple[int | None, str]:
 
 
 def remember(what: str, trace: list[str], text: str = ""):
-    """Ajanların son işini saklar; Ayarlar > Ajanlar bunu gösterir (sayfa yenilense de kalır)."""
-    db.set_setting("last_run", {"what": what, "text": text[:90], "time": datetime.now().strftime("%H:%M"),
-                                "trace": list(trace or [])})
+    """Ajanların son işini saklar; Ayarlar > Ajanlar bunu gösterir (sayfa yenilense de kalır). Gün ve saat
+    clock'tan gelir (örnek veri modunda örnek gün), böylece "Bugünün kaydı" sabah kontrolüyle aynı saati kullanır."""
+    db.set_setting("last_run", {"what": what, "text": text[:90], "day": clock.today().isoformat(),
+                                "time": clock.now().strftime("%H:%M"), "trace": list(trace or [])})
 
 
 relative = clock.relative     # "25 Kasım Çarşamba 16:30" -> "yarın 16:30" (web arayüzü dash.relative diye kullanır)

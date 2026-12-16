@@ -82,7 +82,10 @@ document.addEventListener("alpine:init", () => {
     get coreNumber() { return this.d.ready.score == null ? "–" : String(this.shown); },
     get coreWord() { return this.curStep ? this.curStep.name : this.d.ready.word; },
     get coreCls() { return (this.thinking ? "think" : "") + (this.curStep && this.curStep.arc ? " s1" : ""); },
-    agCls(i) { return this.curStep && this.curStep.agent === i ? "lit" : ""; },
+    agCls(i) {
+      if (this.curStep && this.curStep.agent === i) return "lit";
+      return (this.d.agentsOff || []).includes(i) ? "off" : "";   // Ayarlar'da kapatılan ajan sönük durur
+    },
     get actHl() { return !!(this.curStep && this.curStep.pill); },
 
     // --- mesaj: günün özeti, koçun cevabı ya da oynatılan adım ---------------------------------

@@ -485,9 +485,29 @@ class MorningState(TypedDict, total=False):
     ops: list
     action_ids: Annotated[list, operator.add]
     done: Annotated[list, operator.add]
+    tips: Annotated[list, operator.add]       # Takvim ajanı kapalıyken yapılmayıp önerilen değişiklikler
     warnings: Annotated[list, operator.add]
     trace: Annotated[list, operator.add]
     notification: str
+
+
+# Kullanıcının Ayarlar > Ajanlar'da kapatabildiği ajanlar. Diğerleri hep açık (onlarsız uygulama çalışmaz).
+# Toparlanma ajanı kapalıyken plan hazırlık skoruna göre değişmez; Takvim ajanı kapalıyken sabah kontrolü
+# takvime dokunmaz, yapacağı değişikliği öneri olarak yazar (kullanıcı kendisi karar verir).
+TOPARLANMA, TAKVIM = "Toparlanma ajanı", "Takvim ajanı"
+SWITCHABLE = (TOPARLANMA, TAKVIM)
+TIPS_NOTE = "Takvim ajanı kapalı olduğu için takvimine dokunmadım."
+
+
+def agent_on(name: str) -> bool:
+    return name not in (db.get_setting("agents_off") or [])
+
+
+def set_agent(name: str, on: bool):
+    if name not in SWITCHABLE:
+        raise ValueError(f"{name} kapatılamaz.")
+    off = [n for n in (db.get_setting("agents_off") or []) if n != name]
+    db.set_setting("agents_off", off if on else off + [name])
 
 
 def recovery_minutes(ev) -> int:
@@ -507,9 +527,10 @@ def build_morning_graph(tb, llm):
         r = recovery.readiness(day, tb, cons["readiness_offset"])
         streak = recovery.low_streak(day, tb, cons["readiness_offset"]) if r["low"] else 0
         cons_json = {k: sorted(v) if isinstance(v, set) else v for k, v in cons.items()}
+        off = "" if agent_on(TOPARLANMA) else " Ajan kapalı: skor plana etki etmez."
         return {"cons": cons_json, "readiness": r, "streak": streak,
                 "trace": [f"Toparlanma ajanı: hazırlık skoru {r['score']} (eşik {r['threshold']}), "
-                          f"üst üste düşük gün: {streak}."]}
+                          f"üst üste düşük gün: {streak}.{off}"]}
 
     def decide(s):
         day = date.fromisoformat(s["day"])
@@ -518,9 +539,10 @@ def build_morning_graph(tb, llm):
         cal = CalendarAgent(tb, "sabah", s["day"])
         deloaded = db.get_setting("deload_week") == week_start.isoformat()
         heavy_today = [e for e in cal.training_events(s["day"], s["day"]) if _heavy(e)]
-        if r["low"] and s["streak"] >= config.LOW_STREAK_FOR_DELOAD and not deloaded:
+        low = r["low"] and agent_on(TOPARLANMA)     # Toparlanma ajanı kapalıysa düşük skor planı değiştirmez
+        if low and s["streak"] >= config.LOW_STREAK_FOR_DELOAD and not deloaded:
             ops.append({"op": "deload"})
-        elif r["low"]:
+        elif low:
             ops += [{"op": "move_heavy", "event": e} for e in heavy_today]
         yesterday = day - timedelta(days=1)
         if yesterday >= week_start:
@@ -541,7 +563,8 @@ def build_morning_graph(tb, llm):
         pref = int(profile.get("preferred_hour", 18))
         week_end = clock.monday_of(day) + timedelta(days=6)
         why = " ".join(s["readiness"]["explain"])
-        ids, done, warnings = [], [], []
+        ids, done, tips, warnings = [], [], [], []
+        auto = agent_on(TAKVIM)        # kapalıysa takvime dokunmaz; yapacağı değişikliği öneri olarak yazar
 
         def free_day(start_day, minutes=60):
             """Kuvvet antrenmanı olmayan ilk gün ve o günün boş saati (yürüyüş olan gün de olur)."""
@@ -560,6 +583,10 @@ def build_morning_graph(tb, llm):
                        and e["intensity"] == "normal"]
                 changes = [(e, {"intensity": "hafif", "title": e["title"] + " (hafif)",
                                 "details": training.deload_details(e["details"])}) for e in evs]
+                if not auto:
+                    if changes:
+                        tips.append(f"haftanın kalan {len(changes)} antrenmanını hafif yapmanı öneririm")
+                    continue
                 if changes:
                     ids.append(cal.change_many(changes, f"Haftanın kalan {len(changes)} antrenmanını hafif haftaya "
                                                "çevirdim (set 3'ten 2'ye, ağırlık %10 az)",
@@ -570,6 +597,10 @@ def build_morning_graph(tb, llm):
                 ev = op["event"]
                 target = free_day(day + timedelta(days=1), recovery_minutes(ev))
                 title = ev["title"].replace("WellCrew · ", "")
+                if not auto:
+                    tips.append(f"{title} antrenmanını {nice_time(target)} saatine taşımanı öneririm" if target
+                                else f"{title} antrenmanını bugün hafif yapmanı öneririm")
+                    continue
                 if target:
                     move_id = cal.move(ev, target, f"{title} antrenmanını {nice_time(target)} saatine taşıdım",
                                        f"Hazırlık skorun düşük ({s['readiness']['score']}/100). {why}")
@@ -599,14 +630,17 @@ def build_morning_graph(tb, llm):
                 start_from = day + timedelta(days=1) if s["readiness"]["low"] else day
                 target = free_day(start_from, recovery_minutes(ev))
                 title = ev["title"].replace("WellCrew · ", "")
-                if target:
+                if target and not auto:
+                    tips.append(f"dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine koymanı öneririm")
+                elif target:
                     ids.append(cal.move(ev, target, f"Dün kaçırdığın {title} antrenmanını {nice_time(target)} "
                                         "saatine taşıdım", "Dün antrenman kaydı yok; haftanın boş bir gününe koydum."))
                     done.append(f"dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine taşıdım")
                 else:
                     warnings.append(f"Dün kaçırdığın {title} antrenmanı için bu hafta boş gün bulamadım.")
-        return {"action_ids": ids, "done": done, "warnings": warnings,
-                "trace": [f"Takvim ajanı: {len(ids)} değişiklik yaptı (MCP takvim araçlarıyla)."]}
+        line = (f"Takvim ajanı: {len(ids)} değişiklik yaptı (MCP takvim araçlarıyla)." if auto else
+                f"Takvim ajanı kapalı: takvime dokunmadı, {len(tips)} öneri yazdı.")
+        return {"action_ids": ids, "done": done, "tips": tips, "warnings": warnings, "trace": [line]}
 
     def check(s):
         day = date.fromisoformat(s["day"])
@@ -647,9 +681,15 @@ def build_morning_graph(tb, llm):
                 text += "\n\nYaptıklarım:\n" + "\n".join(f"- {_capitalize(d)}" for d in s["done"])
                 text += "\n\nBeğenmezsen 'Koçun yaptıkları' listesinden geri alabilirsin."
                 chat += " " + " ".join(f"{_capitalize(d)}." for d in s["done"])
-            else:
-                text += " Planın aynı kalıyor."
-                chat += " Planın aynı kalıyor."
+            if s.get("tips"):                 # Takvim ajanı kapalı: değişiklik yapılmadı, öneri olarak yazıldı
+                text += ("\n\nÖnerilerim:\n" + "\n".join(f"- {_capitalize(t)}" for t in s["tips"])
+                         + "\n\n" + TIPS_NOTE)
+                chat += " " + " ".join(f"{_capitalize(t)}." for t in s["tips"]) + " " + TIPS_NOTE
+            elif not s["done"]:
+                same = (" Toparlanma ajanı kapalı olduğu için planını değiştirmedim."
+                        if r["low"] and not agent_on(TOPARLANMA) else " Planın aynı kalıyor.")
+                text += same
+                chat += same
         if s["warnings"]:
             text += "\n\n" + " ".join(s["warnings"])
         db.add_notification(text, s.get("action_ids", []))
@@ -677,11 +717,13 @@ def morning(day: date | None = None, toolbox=None, llm=None, force=False) -> dic
         return {"skipped": True, "notification": "Bugünün sabah kontrolü zaten yapıldı.", "action_ids": [], "trace": []}
     tb, llm = toolbox or get_toolbox(), llm or get_llm()
     result = build_morning_graph(tb, llm).invoke({"day": day.isoformat(), "trace": [], "action_ids": [], "done": [],
-                                                  "warnings": []})
+                                                  "tips": [], "warnings": []})
     # Ana sayfadaki "Nasıl karar verdim?" bu adımları sırayla oynatır (zamanlayıcı çalıştırsa da saklanır).
+    # tips: Takvim ajanı kapalıyken yapılmayan, öneri olarak yazılan değişiklikler (ana sayfadaki koç kartı gösterir).
     db.set_setting("last_morning_run", {"day": day.isoformat(), "time": clock.now().strftime("%H:%M"),
                                         "trace": list(result.get("trace") or []),
-                                        "action_ids": list(result.get("action_ids") or [])})
+                                        "action_ids": list(result.get("action_ids") or []),
+                                        "tips": list(result.get("tips") or [])})
     return result
 
 

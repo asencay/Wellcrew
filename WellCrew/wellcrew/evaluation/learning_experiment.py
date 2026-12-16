@@ -12,6 +12,7 @@ kullanıcılarla yapılmış bir çalışma değildir.
 """
 import argparse
 import csv
+import json
 import os
 import random
 import tempfile
@@ -186,6 +187,10 @@ def save(rows, result, out_dir: Path):
               f"Wilcoxon işaretli sıra testi (kullanıcı başına oran): ortalama açık {wx['mean_rate_on']}, "
               f"kapalı {wx['mean_rate_off']}, p = {wx['p']:.3g}"]
     (out_dir / "learning_experiment.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # Web arayüzündeki Ayarlar > Öğrenme grafiği bu dosyayı okur (haftalık oranlar ve test sonuçları).
+    (out_dir / "learning_experiment.json").write_text(json.dumps(
+        {"users": wx["n_users"], "weeks": len(weeks), "weekly": result["weekly"], "chi2": c, "wilcoxon": wx},
+        ensure_ascii=False, indent=1, default=lambda o: o.item()), encoding="utf-8")   # numpy sayıları -> Python
 
 
 def main():

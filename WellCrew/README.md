@@ -59,10 +59,15 @@ Hareketli yeni arayüz ayrı bir web sunucusudur (FastAPI + Alpine.js, derleme a
 olarak kalır; ikisi aynı veritabanını ve aynı ajanları kullanır.
 
 - Başlat: `.venv/bin/python -m wellcrew.web` ve aç: http://127.0.0.1:8600
-- Kod: `wellcrew/web/` (sunucu `server.py`; sayfaların verisi `views.py` (ana sayfa) ve `takvim.py`; sayfalar
-  `pages/*.html`; hareketler `static/*.js`)
-- Ana sayfa ve Takvim hazır; Ayarlar şimdilik eski arayüzde açılır. Sunucu yalnız bu bilgisayardan açılır
+- Kod: `wellcrew/web/` (sunucu `server.py`; sayfaların verisi `views.py` (ana sayfa), `takvim.py` ve
+  `ayarlar.py`; sayfalar `pages/*.html`; hareketler `static/*.js`)
+- Ana sayfa, Takvim ve Ayarlar (Ajanlar, Öğrenme, Yapay zekâ, Profil) hazır. Telefon, örnek veri ve veri silme
+  şimdilik eski arayüzde ("Telefon ve diğer ayarlar" bağlantısı). Sunucu yalnız bu bilgisayardan açılır
   (127.0.0.1); internete açmadan önce giriş (hesap) eklenecek.
+- Ayarlar > Ajanlar: Takvim ajanı kapalıysa sabah kontrolü takvime dokunmaz, yapacağını öneri olarak yazar;
+  Toparlanma ajanı kapalıysa hazır olma skoru planı değiştirmez.
+- Ayarlar > Öğrenme'deki grafik, öğrenme deneyinin (simülasyon) sonucunu okur. Bir kez çalıştır:
+  `.venv/bin/python -m wellcrew.evaluation.learning_experiment` (sonuç `results/` klasörüne yazılır).
 
 ## Ne yapar
 

@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wellcrew import clock, db
-from wellcrew.agents import head_coach
+from wellcrew.agents import head_coach, recovery
 from wellcrew.services import demo_data
 from wellcrew.web import takvim, views
 
@@ -254,3 +254,131 @@ def test_takvim_hours_grow_for_early_events(tb, llm, client):
     assert d["labels"][0] == {"t": "06", "top": 0.0} and d["height"] == 16 * 36
     ev = next(e for e in d["days"][0]["ev"] if e["id"] == "erken")
     assert ev["top"] == 18.0 and ev["k"] == "c" and ev["sm"]
+
+
+# --- Ayarlar ---------------------------------------------------------------------------------------
+
+def _page_data(html: str) -> dict:
+    return json.loads(re.search(r'<script id="wc-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+
+
+def test_calendar_agent_off_only_suggests(tb, llm):
+    """Takvim ajanı kapalıyken sabah kontrolü takvime dokunmaz; taşımayı öneri olarak yazar."""
+    demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
+    today = clock.today().isoformat()
+    heavy = [e for e in db.events_between(today, today) if e["kind"] == "training"]
+    head_coach.set_agent(head_coach.TAKVIM, False)
+    r = head_coach.morning(clock.today(), tb, llm, force=True)
+    assert r["action_ids"] == [] and r["tips"]
+    assert [e["start"] for e in db.events_between(today, today) if e["kind"] == "training"] == [e["start"] for e in heavy]
+    note = db.list_notifications(1)[0]["text"]
+    assert "taşımanı öneririm" in note and head_coach.TIPS_NOTE in note
+    coach = views.coach(clock.today(), recovery.readiness(clock.today(), tb))
+    assert coach["state"] == "tip" and "yarın" in coach["text"] and coach["text"].endswith(head_coach.TIPS_NOTE)
+    assert "Takvim ajanı kapalı" in " ".join(db.get_setting("last_morning_run")["trace"])
+    # açınca yine kendisi taşır
+    head_coach.set_agent(head_coach.TAKVIM, True)
+    assert head_coach.morning(clock.today(), tb, llm, force=True)["action_ids"]
+
+
+def test_recovery_agent_off_keeps_plan(tb, llm):
+    demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
+    head_coach.set_agent(head_coach.TOPARLANMA, False)
+    r = head_coach.morning(clock.today(), tb, llm, force=True)
+    assert r["action_ids"] == [] and not r["tips"]
+    assert "Toparlanma ajanı kapalı" in db.list_notifications(1)[0]["text"]
+    coach = views.coach(clock.today(), recovery.readiness(clock.today(), tb))
+    assert coach["state"] == "none" and "Toparlanma ajanı kapalı" in coach["text"]
+
+
+def test_agent_switch_api(client):
+    r = client.post("/api/agents", json={"name": "Takvim ajanı", "on": False}, headers=H)
+    assert r.status_code == 200
+    takvim_row = next(a for a in r.json()["agents"] if a["name"] == "Takvim ajanı")
+    assert takvim_row["on"] is False and takvim_row["note"]
+    assert not head_coach.agent_on("Takvim ajanı")
+    ana = _page_data(client.get("/").text)                   # ana sayfadaki nokta da sönük durur
+    assert ana["agentsOff"] == [ana["agents"].index("Takvim ajanı")]
+    assert client.post("/api/agents", json={"name": "Takvim ajanı", "on": True}, headers=H).status_code == 200
+    assert head_coach.agent_on("Takvim ajanı") and db.get_setting("agents_off") == []
+    # Güvenlik denetçisi ve Baş Koç kapatılamaz
+    assert client.post("/api/agents", json={"name": "Güvenlik denetçisi", "on": False}, headers=H).status_code == 400
+    assert client.post("/api/agents", json={"name": "Takvim ajanı", "on": False}).status_code == 403    # başlıksız
+
+
+def test_ayarlar_page_html(low_day, client):
+    r = client.get("/ayarlar")
+    assert r.status_code == 200 and "Content-Security-Policy" in r.headers
+    d = _page_data(r.text)
+    assert len(d["agents"]) == 8 and all(a["on"] for a in d["agents"])
+    assert [a["name"] for a in d["agents"] if not a["lock"]] == ["Toparlanma ajanı", "Takvim ajanı"]
+    # bugünün kaydı: sabah kontrolünün adımları, sabah saatiyle
+    assert d["log"] and d["log"][0]["time"] == "07:30" and d["log"][0]["name"] == "Toparlanma ajanı"
+    assert d["sim"] is None and d["memory"] is True and d["rules"] == []
+    assert d["profile"]["phone"] == {"state": "demo", "text": "Örnek veri"}
+    assert d["old"].endswith(":8501/ayarlar")
+    assert client.get("/static/ayarlar.js").status_code == 200 and client.get("/static/ayarlar.css").status_code == 200
+
+
+def test_log_adds_last_chat_job(low_day, client):
+    client.post("/api/chat", json={"text": "Dün kaç adım attım?"}, headers=H)
+    from wellcrew.web import ayarlar
+    names = [e["name"] for e in ayarlar.log(clock.today())]
+    assert names[0] == "Toparlanma ajanı" and "Veri ajanı" in names
+
+
+def test_learning_chart_reads_simulation_results():
+    from wellcrew import config
+    from wellcrew.web import ayarlar
+    weekly = [{"week": i + 1, "undo_rate_acik": a, "undo_rate_kapali": b}
+              for i, (a, b) in enumerate([(0.431, 0.431), (0.175, 0.481), (0.0, 0.438)])]
+    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    (config.RESULTS_DIR / "learning_experiment.json").write_text(json.dumps({"users": 20, "weekly": weekly}))
+    sim = ayarlar.simulation()
+    assert "Hafıza açık" in sim["svg"] and "%43,1" in sim["svg"] and "%17,5" in sim["svg"]
+    assert 'class="lcv wid"' in sim["svg"] and 'class="lcv nar"' in sim["svg"]      # geniş ekran + telefon
+    assert sim["end"] == {"on": "%0", "off": "%43,8"}
+    assert sim["cap"].startswith("Simülasyon: 20 sanal kullanıcı, 3 hafta.") and "Gerçek kullanıcı verisi değil" in sim["cap"]
+    assert "<table" in sim["table"]
+
+
+def test_rules_and_memory(client):
+    rid = db.add_rule("exclude_food", {"food": "brokoli"}, "'brokoli' yemeğini menüye koyma")
+    db.add_rule("avoid_slot", {"slot": "morning"}, "Sabah saatlerine antrenman koyma")
+    d = _page_data(client.get("/ayarlar").text)
+    assert [r["label"] for r in d["rules"]] == ["Brokoli yok", "Sabah antrenman yok"]
+    r = client.post(f"/api/rules/{rid}/forget", headers=H)
+    assert r.status_code == 200 and [x["label"] for x in r.json()["rules"]] == ["Sabah antrenman yok"]
+    assert client.post(f"/api/rules/{rid}/forget", headers=H).status_code == 404
+    assert client.post("/api/memory", json={"on": False}, headers=H).json() == {"memory": False}
+    from wellcrew.services import learning
+    assert learning.constraints()["avoid_slots"] == set()          # hafıza kapalı: kurallar kullanılmaz
+
+
+def test_model_choice(client):
+    r = client.post("/api/model", json={"mode": "rules"}, headers=H)
+    assert r.status_code == 200 and r.json()["mode"] == "rules" and db.get_setting("force_fake_llm") is True
+    assert client.post("/api/model", json={"mode": "ai"}, headers=H).status_code == 200
+    assert db.get_setting("force_fake_llm") is False
+    assert client.post("/api/model", json={"mode": "x"}, headers=H).status_code == 400
+
+
+def test_profile_save(client):
+    body = {"age": 23, "height_cm": 180, "weight_kg": 76.5, "target_weight_kg": 70, "weeks_to_target": 12,
+            "training_days": 3, "session_minutes": 45, "preferred_hour": 19, "sex": "male", "goal": "kas",
+            "equipment": "dambil", "activity": "az"}
+    r = client.post("/api/profile", json=body, headers=H)
+    assert r.status_code == 200
+    reply = r.json()["reply"]
+    assert reply.startswith("Kaydettim.") and "kcal" in reply and "g protein" in reply
+    p = db.get_profile()
+    assert p["weight_kg"] == 76.5 and p["training_days"] == 3 and p["goal"] == "kas"
+    assert p["target_weight_kg"] is None            # hedef kilo yalnız "Kilo ver" hedefinde saklanır
+    assert db.get_setting("profile_confirmed") is True
+    bad = client.post("/api/profile", json=dict(body, age=200), headers=H)
+    assert bad.status_code == 400 and bad.json()["detail"] == "Yaş 14 ile 90 arasında olmalı."
+    heavier = client.post("/api/profile", json=dict(body, goal="kilo_ver", target_weight_kg=80), headers=H)
+    assert heavier.status_code == 400
+    assert client.post("/api/profile", json=dict(body, goal="uc"), headers=H).status_code == 400
+    ok = client.post("/api/profile", json=dict(body, goal="kilo_ver"), headers=H)
+    assert ok.status_code == 200 and db.get_profile()["target_weight_kg"] == 70
