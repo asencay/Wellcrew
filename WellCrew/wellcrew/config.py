@@ -5,6 +5,8 @@ Ayarların çoğu ortam değişkeniyle (environment variable) değiştirilebilir
 Aynı değerler WellCrew klasöründeki .env dosyasına da yazılabilir (örnek: .env.example).
 """
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +36,57 @@ CHROMA_DIR = DATA_DIR / "chroma"
 KNOWLEDGE_DIR = ROOT / "knowledge"
 CREDENTIALS_DIR = ROOT / "credentials"  # Google OAuth dosyaları burada durur
 RESULTS_DIR = ROOT / "results"
+
+# --- birden çok kullanıcı (web sürümü, 16 Aralık 2026) ------------------------------------------------------
+# Giriş açıkken (WELLCREW_AUTH=google) her kullanıcının verisi kendi klasöründe, kendi veritabanında durur:
+# data/users/<numara>/wellcrew.db. Web sunucusu her isteği, isteği yapan kullanıcının klasörüne yönlendirir
+# (as_user). Streamlit arayüzü ve testler tek kullanıcılı kalır: DB_PATH.
+_USER_DIR: ContextVar = ContextVar("wellcrew_user_dir", default=None)
+REQUIRE_USER = False     # web sunucusu giriş açıkken True yapar: kullanıcısı belli olmayan veritabanı erişimi hatadır
+
+
+def user_dir() -> Path | None:
+    """Şu anki işin (isteğin) kullanıcı klasörü; tek kullanıcılı çalışmada None."""
+    return _USER_DIR.get()
+
+
+def db_path() -> Path:
+    folder = _USER_DIR.get()
+    if folder is not None:
+        return folder / "wellcrew.db"
+    if REQUIRE_USER:
+        raise RuntimeError("Kullanıcısı belli olmayan veritabanı erişimi: giriş açıkken her iş bir kullanıcıya ait.")
+    return DB_PATH
+
+
+@contextmanager
+def as_user(folder):
+    """Bu blok içindeki bütün veritabanı işleri verilen kullanıcı klasöründe yapılır."""
+    token = _USER_DIR.set(Path(folder))
+    try:
+        yield
+    finally:
+        _USER_DIR.reset(token)
+
+
+def users_dir() -> Path:
+    return DATA_DIR / "users"
+
+
+def accounts_db() -> Path:
+    return DATA_DIR / "accounts.db"
+
+
+AUTH = os.getenv("WELLCREW_AUTH", "").strip().lower()        # "" = giriş yok (tek kullanıcı), "google"
+PUBLIC_URL = os.getenv("WELLCREW_PUBLIC_URL", "").strip().rstrip("/")   # sitenin internetteki https adresi
+GOOGLE_CLIENT_ID = os.getenv("WELLCREW_GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("WELLCREW_GOOGLE_CLIENT_SECRET", "").strip()
+ADMIN_EMAIL = os.getenv("WELLCREW_ADMIN_EMAIL", "").strip().lower()   # davet ekleyip çıkarabilen hesap
+MAX_USERS = int(os.getenv("WELLCREW_MAX_USERS", "6"))       # yönetici + 5 deneme kullanıcısı
+SESSION_DAYS = int(os.getenv("WELLCREW_SESSION_DAYS", "30"))
+# Yasal metinlerde (/yasal) görünen veri sorumlusu ve başvuru adresi. Adres boşsa "seni davet eden proje ekibi" yazar.
+CONTROLLER = os.getenv("WELLCREW_CONTROLLER", "WellCrew proje ekibi").strip()
+CONTACT_EMAIL = os.getenv("WELLCREW_CONTACT_EMAIL", "").strip()
 
 
 def clean_path(text) -> Path:

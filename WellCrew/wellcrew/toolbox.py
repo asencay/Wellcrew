@@ -15,6 +15,7 @@ import sys
 import threading
 
 from . import config
+from .mcp_servers import USER_KEY
 
 SERVERS = {"health": "wellcrew.mcp_servers.health_server",
            "calendar": "wellcrew.mcp_servers.calendar_server"}
@@ -69,6 +70,7 @@ class MCPToolbox:
             async with AsyncExitStack() as stack:
                 env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8",
                        "WELLCREW_DATA": str(config.DATA_DIR),     # sunucular aynı veritabanını kullansın
+                       "WELLCREW_REQUIRE_USER": "1" if config.REQUIRE_USER else "0",
                        "PYTHONPATH": str(config.ROOT) + os.pathsep + os.environ.get("PYTHONPATH", "")}
                 for name, module in SERVERS.items():
                     params = StdioServerParameters(command=sys.executable, args=["-m", module], env=env,
@@ -87,7 +89,11 @@ class MCPToolbox:
     def call(self, server: str, tool: str, **args):
         self.log.append((server, tool))
         args = {k: v for k, v in args.items() if v is not None}
-        fut = asyncio.run_coroutine_threadsafe(self.sessions[server].call_tool(tool, args), self.loop)
+        folder = config.user_dir()
+        if folder is None and config.REQUIRE_USER:
+            raise ToolError("Bu iş bir kullanıcıya ait değil.")
+        meta = {USER_KEY: str(folder)} if folder is not None else None    # sunucu çağrıyı bu kullanıcıda çalıştırır
+        fut = asyncio.run_coroutine_threadsafe(self.sessions[server].call_tool(tool, args, meta=meta), self.loop)
         result = fut.result(timeout=120)
         text = "".join(getattr(c, "text", "") for c in result.content)
         if result.isError:

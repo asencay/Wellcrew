@@ -1,13 +1,19 @@
 """Google Calendar ve Google Tasks bağlantısı (API).
 
-Kurulum (bir kez): Google Cloud Console'da "Masaüstü uygulaması" OAuth istemcisi oluşturup
-indirilen dosyayı credentials/credentials.json olarak kaydet. İlk bağlanmada tarayıcı açılır,
-izin verince credentials/token.json oluşur. Ayrıntılar: README.md, "Google bağlantısı".
+İki çalışma şekli var:
+- Tek kullanıcı (Streamlit ve giriş kapalı web): Google Cloud Console'da "Masaüstü uygulaması" OAuth istemcisi
+  oluşturup indirilen dosyayı credentials/credentials.json olarak kaydet. İlk bağlanmada tarayıcı açılır, izin
+  verince credentials/token.json oluşur. Ayrıntılar: README.md, "Google bağlantısı".
+- Birden çok kullanıcı (giriş açık web, WELLCREW_AUTH=google): her kullanıcı Ayarlar > Hesap'tan kendi Google
+  Takvim'ini bağlar (web/auth.py). İzin anahtarı o kullanıcının klasöründe durur (google_token.json, yalnız
+  sunucunun okuyabileceği izinle). İstemci kimliği ve gizli anahtarı .env'de durur, kullanıcı klasörlerinde değil.
 
 İzinler (scopes): sadece takvim etkinlikleri ve yapılacaklar listeleri.
 """
 import json
-from datetime import datetime
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .. import config
@@ -17,14 +23,101 @@ SCOPES = ["https://www.googleapis.com/auth/calendar.events",
 TZ = "Europe/Istanbul"
 CLIENT_FILE = config.CREDENTIALS_DIR / "credentials.json"
 TOKEN_FILE = config.CREDENTIALS_DIR / "token.json"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+USER_TOKEN = "google_token.json"
 
 
 def has_client_file() -> bool:
     return CLIENT_FILE.exists()
 
 
+# --- birden çok kullanıcı: kişiye özel izin anahtarı -----------------------------------------------------
+
+def user_token_file(folder=None) -> Path | None:
+    """Kullanıcının izin dosyası; tek kullanıcılı çalışmada None."""
+    folder = folder if folder is not None else config.user_dir()
+    return Path(folder) / USER_TOKEN if folder is not None else None
+
+
+def _write_private(path: Path, data: dict):
+    """Dosyayı yalnız sunucunun okuyabileceği izinle (600) yazar."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def save_web_tokens(folder, tokens: dict) -> list[str]:
+    """Google'ın token adresinden dönen cevabı kullanıcının klasörüne kaydeder; verilen izinleri döndürür.
+    Google yenileme anahtarını (refresh_token) yalnız ilk izinde verir; gelmezse eskisi korunur."""
+    path = user_token_file(folder)
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    refresh = tokens.get("refresh_token") or old.get("refresh_token")
+    if not refresh:
+        raise PermissionError("Google kalıcı izin vermedi. Ayarlar > Hesap'tan yeniden bağlan.")
+    scopes = (tokens.get("scope") or "").split() or old.get("scopes", [])
+    expiry = datetime.now(timezone.utc) + timedelta(seconds=int(tokens.get("expires_in", 3600)) - 60)
+    _write_private(path, {"refresh_token": refresh, "token": tokens.get("access_token"),
+                          "expiry": expiry.replace(tzinfo=None).isoformat(timespec="seconds"), "scopes": scopes})
+    return scopes
+
+
+def user_connected(folder=None) -> bool:
+    path = user_token_file(folder)
+    return path is not None and path.exists()
+
+
+def forget_user_token(folder=None, revoke=True):
+    """Kullanıcının Google bağlantısını keser: izni Google'da da geri alır (olmazsa yine de dosyayı siler)."""
+    path = user_token_file(folder)
+    if path is None or not path.exists():
+        return
+    if revoke:
+        try:
+            import requests
+            token = json.loads(path.read_text(encoding="utf-8")).get("refresh_token")
+            if token:
+                requests.post(REVOKE_URL, data={"token": token}, timeout=10)
+        except Exception:  # noqa: BLE001 - Google'a ulaşılamasa da bağlantı bu tarafta kesilir
+            pass
+    path.unlink(missing_ok=True)
+
+
+def _user_credentials(path: Path):
+    from google.auth.exceptions import RefreshError
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+
+    if not path.exists():
+        raise PermissionError("Google Takvim bağlı değil. Ayarlar > Hesap'tan bağlayabilirsin.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    creds = Credentials(token=data.get("token"), refresh_token=data.get("refresh_token"), token_uri=TOKEN_URL,
+                        client_id=config.GOOGLE_CLIENT_ID, client_secret=config.GOOGLE_CLIENT_SECRET,
+                        scopes=data.get("scopes") or SCOPES,
+                        expiry=datetime.fromisoformat(data["expiry"]) if data.get("expiry") else None)
+    if creds.valid:
+        return creds
+    try:
+        creds.refresh(Request())
+    except RefreshError as e:
+        # İzin geri alınmış ya da süresi dolmuş (Google "Testing" modunda 7 günde bir): kullanıcı yeniden bağlamalı
+        from .. import db
+        db.set_setting("google_reconnect", True)
+        raise PermissionError("Google Takvim izni yenilenmeli. Ayarlar > Hesap'tan yeniden bağlan.") from e
+    _write_private(path, {**data, "token": creds.token,
+                          "expiry": creds.expiry.isoformat(timespec="seconds") if creds.expiry else None})
+    return creds
+
+
 def credentials(interactive=False):
     """Kayıtlı izni yükler; süresi dolmuşsa yeniler. interactive=True ise tarayıcıda izin ister."""
+    path = user_token_file()
+    if path is not None:              # giriş açık web: bu kullanıcının kendi izni
+        return _user_credentials(path)
+
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow

@@ -35,6 +35,10 @@ body { margin: 0; background: #F7F6FA }
 .cn .nv { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; color: #574F68; text-decoration: none; font-weight: 500; font-size: 15.5px; transition: background-color 180ms ease, color 180ms ease }
 .cn .nv.cur { background: #2A1F3D; color: #FFFFFF }
 .cn .smp { font-size: 14px; color: #574F68; background: #ECE8F3; border-radius: 999px; padding: 4px 12px }
+.cn .top-r { display: flex; align-items: center; gap: 12px }
+/* Hesap düğmesi (giriş açıkken): adının baş harfi */
+.cn .me { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #2A1F3D; color: #FFFFFF; font-family: 'Funnel Display', 'Funnel Sans', sans-serif; font-weight: 600; font-size: 17px; text-decoration: none; transition: transform 140ms var(--eo), box-shadow 220ms ease }
+.cn .me:active { transform: scale(.95) }
 
 /* Açılıp kapanan bölüm (çekmece): yükseklik 0fr <-> 1fr */
 .cn .dr { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 480ms var(--dr) }
@@ -72,6 +76,7 @@ body { margin: 0; background: #F7F6FA }
   .cn .pr:hover { background: #3B2D52 !important }
   .cn .gh:hover, .cn .chip:not(.on):hover { border-color: #211A2C !important }
   .cn .xb:hover, .cn .xb2:hover, .cn .yx:hover { background: #ECE8F3; color: #211A2C }
+  .cn .me:hover { box-shadow: 0 0 0 4px #DCD3F7 }
 }
 @media (max-width: 760px) { .cn .wrap { padding-left: 20px; padding-right: 20px } }
 @media (prefers-reduced-motion: reduce) {

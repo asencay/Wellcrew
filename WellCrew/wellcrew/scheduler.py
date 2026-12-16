@@ -7,13 +7,17 @@
 Uygulama (Streamlit) açıkken arka planda çalışır. Ayrıca tek başına da çalıştırılabilir:
 python -m wellcrew.scheduler
 Demo tarihi seçiliyken çalışmaz (demo sırasında takvim kendi kendine değişmesin diye).
+
+Giriş açık web sürümünde (WELLCREW_AUTH=google) web sunucusu her dakika tick_all() çalıştırır: aynı işler her
+kullanıcı için, o kullanıcının kendi veritabanında yapılır. Telefon verisi orada klasörden okunmaz; telefon
+kişiye özel adrese kendisi gönderir (/api/saglik/...).
 """
 import threading
 import time
 import traceback
 from datetime import datetime
 
-from . import db
+from . import config, db
 
 MORNING_HOUR = 7
 PHONE_WAIT_UNTIL = 10         # telefondan bugünün verisi gelmediyse sabah kontrolü en geç bu saatte çalışır
@@ -46,17 +50,43 @@ def import_phone_data():
 def tick():
     if db.get_setting("demo_today"):
         return []
-    import_phone_data()
+    if config.user_dir() is None:        # tek kullanıcı: iCloud klasöründeki dosyalar
+        import_phone_data()
     if not db.get_setting("scheduler_enabled", True):
         return []
     from .agents import head_coach
     jobs = due(datetime.now())
     for job in jobs:
         if job == "morning":
-            head_coach.morning()
+            head_coach.morning(llm=model())
         elif job == "weekly":
-            head_coach.weekly()
+            head_coach.weekly(llm=model())
     return jobs
+
+
+def model():
+    """Kullanıcının Ayarlar > Yapay zekâ seçimi: "Yalnız kurallar" seçiliyse kendiliğinden yapılan işler de
+    kurallarla yapılır (sayfalardaki gibi)."""
+    from .llm import FakeLLM, get_llm
+    if config.FAKE_LLM or db.get_setting("force_fake_llm", False):
+        return FakeLLM()
+    return get_llm(db.get_setting("model") or None)
+
+
+def tick_all() -> dict:
+    """Giriş açık web: aydınlatma metnini onaylamış her kullanıcı için tick(). Bir kullanıcının hatası
+    ötekileri durdurmaz."""
+    from . import accounts
+    done = {}
+    for user in accounts.users():
+        if accounts.needs_consent(user):
+            continue
+        with config.as_user(accounts.folder(user)):
+            try:
+                done[user["id"]] = tick()
+            except Exception:
+                traceback.print_exc()
+    return done
 
 
 def _loop(interval):

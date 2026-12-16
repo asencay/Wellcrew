@@ -105,7 +105,33 @@ def backend_name() -> str:
 
 
 def get_calendar():
-    return GoogleCalendar() if backend_name() == "google" else LocalCalendar()
+    if backend_name() != "google":
+        return LocalCalendar()
+    if config.user_dir() is None:
+        return GoogleCalendar()
+    try:
+        return GoogleCalendar()
+    except PermissionError:
+        # Giriş açık web: bu kullanıcının Google izni geçersiz. Koç çalışmaya devam etsin diye plan yerel takvime
+        # yazılır; Ayarlar > Hesap "Yeniden bağlan" der (google_reconnect ayarı).
+        db.set_setting("google_reconnect", True)
+        return LocalCalendar()
+
+
+def push_local_events(days: int = 14) -> int:
+    """Google Takvim yeni bağlandığında: ajanın yerel takvimdeki önümüzdeki etkinliklerini Google'a da yazar.
+    Böylece bağlantıdan önce yapılan plan kaybolmaz (Google bağlıyken takvim Google'dan okunur)."""
+    from ..integrations import google_api
+    service = google_api.calendar_service()
+    start = clock.now()
+    n = 0
+    for ev in db.events_between(start.strftime("%Y-%m-%dT%H:%M"),
+                                (start + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M")):
+        if ev.get("created_by_agent") and not ev.get("external_id") and ev.get("intensity") != "iptal":
+            google_api.insert_event(service, ev)
+            db.update_event(ev["id"], external_id=ev["id"])
+            n += 1
+    return n
 
 
 # --- boş zaman bulma ------------------------------------------------------------------

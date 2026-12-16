@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>WellCrew · Kayıt</title>
+<link rel="icon" type="image/svg+xml" href="/static/img/mark.svg">
+<link rel="stylesheet" href="/static/fonts/fonts.css?v=__V__">
+<link rel="stylesheet" href="/static/base.css?v=__V__">
+<link rel="stylesheet" href="/static/giris.css?v=__V__">
+<script defer src="/static/giris.js?v=__V__"></script>
+<script defer src="/static/vendor/alpine-3.17.6.min.js"></script>
+</head>
+<body>
+<!--DATA-->
+<noscript><p style="font-family: sans-serif; padding: 24px">WellCrew'u kullanmak için tarayıcında JavaScript açık olmalı.</p></noscript>
+<div class="cn gt" x-data="kayit" x-cloak>
+
+<header class="kyh up" style="--d: 0ms">
+  <span class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2A1F3D"></circle><path d="M8.5 12l3.4 8.5 4.1-9.6 4.1 9.6 3.4-8.5" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"></path></svg><b>WellCrew</b></span>
+</header>
+
+<main class="ky">
+  <h1 class="disp up" style="--d: 80ms" x-text="d.update ? 'Metinler güncellendi' : 'Hoş geldin' + (first ? ', ' + first : '')"></h1>
+  <p class="who up" style="--d: 140ms" x-text="d.email"></p>
+  <p class="lead up" style="--d: 180ms" x-text="d.update ? 'Devam etmek için yeni metinleri okuyup onayla.' : 'Hesabını açmadan önce verilerinin nasıl kullanıldığını oku ve onay ver.'"></p>
+
+  <div class="cs" role="group" aria-label="Onaylar">
+    <template x-for="(c, i) in items" :key="c.k">
+      <label class="cr up" :class="v[c.k] ? 'on' : ''" :style="'--d: ' + (240 + i * 70) + 'ms'">
+        <input class="sr" type="checkbox" x-model="v[c.k]">
+        <span class="bx" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M5.5 12.5l4 4 9-9" pathLength="1" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+        <span class="ct"><b x-text="c.t"></b><span x-text="c.s"></span></span>
+        <span class="tg" x-show="!c.req">İsteğe bağlı</span>
+        <a class="rd" :href="'/yasal#' + c.a" target="_blank" rel="noopener" @click.stop>Oku</a>
+      </label>
+    </template>
+  </div>
+
+  <div class="ka up" style="--d: 560ms">
+    <button class="pr kb" :disabled="!ok || busy" @click="send()"><span x-text="d.update ? 'Onayla' : 'Hesabımı aç'"></span></button>
+    <button class="gh" :disabled="busy" @click="cancel()">Vazgeç</button>
+  </div>
+  <p class="fine up" style="--d: 620ms" x-show="!ok">Devam etmek için ilk üç kutuyu işaretle.</p>
+</main>
+
+<template x-if="toast"><div class="toast" role="status" x-text="toast"></div></template>
+</div>
+</body>
+</html>

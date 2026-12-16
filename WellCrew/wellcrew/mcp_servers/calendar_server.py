@@ -10,7 +10,7 @@ from datetime import date
 
 from mcp.server.fastmcp import FastMCP
 
-from wellcrew import db
+from wellcrew.mcp_servers import per_user, setup_process
 from wellcrew.services import calendar
 
 mcp = FastMCP("wellcrew-calendar", log_level="WARNING")
@@ -19,7 +19,8 @@ TOOLS = {}
 
 def tool(fn):
     TOOLS[fn.__name__] = fn
-    return mcp.tool()(fn)
+    mcp.tool()(per_user(fn))          # MCP üzerinden gelen çağrı, _meta'daki kullanıcının veritabanında çalışır
+    return fn
 
 
 def _own_event(cal, event_id):
@@ -105,7 +106,7 @@ def backend() -> dict:
 
 
 def main():
-    db.init_db()
+    setup_process()
     mcp.run()
 
 

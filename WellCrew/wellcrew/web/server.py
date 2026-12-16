@@ -3,36 +3,40 @@
 Streamlit arayüzü (app.py) yedek olarak kalır; ikisi aynı veritabanını ve aynı ajanları kullanır.
 Çalıştırmak: python -m wellcrew.web   (varsayılan adres http://127.0.0.1:8600, yalnız bu bilgisayardan açılır)
 
+İki çalışma şekli:
+- Giriş kapalı (varsayılan): tek kullanıcı, Streamlit ile aynı veritabanı (data/wellcrew.db).
+- Giriş açık (.env'de WELLCREW_AUTH=google): Gmail ile giriş ve kayıt, her kullanıcının verisi kendi klasöründe
+  (data/users/<numara>/). Ayrıntılar: auth.py ve README, "Hesaplar ve giriş".
+
 Güvenlik notları:
-- Sunucu varsayılan olarak yalnız 127.0.0.1'i dinler. İnternete açmadan önce giriş (hesap) eklenecek.
+- Sunucu varsayılan olarak yalnız 127.0.0.1'i dinler. İnternete yalnız giriş açıkken ve bir tünel (https)
+  arkasından açılır.
 - Veri değiştiren her istek (POST) "X-WellCrew: 1" başlığı ister. Başka bir site tarayıcıya bu başlıkla
   istek attıramaz (tarayıcı önce izin sorar, bu sunucu izin vermez); böylece başka siteden gizli istek gelmez.
 - Sayfalar sıkı bir içerik güvenlik politikasıyla (CSP) gönderilir: yalnız bu sunucudan dosya yüklenir.
 """
-import json
+import html
 import threading
 import time
+import traceback
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import clock, config, db
+from .. import accounts, clock, config, db, scheduler
 from ..agents import head_coach, recovery
 from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from ..ui import dashboard as dash
+from . import auth
 from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
 from . import views
-
-HERE = Path(__file__).parent
-STATIC = HERE / "static"
-PAGES = HERE / "pages"
+from .render import STATIC, page as render_page
 
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
@@ -41,16 +45,34 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'u
 # girmediği (yalnız 'self') için risk düşük. Satır içi <script> çalışmaz; sayfanın verisi JSON olarak gömülür.
 
 
-def static_version() -> str:
-    """Statik dosyaların en son değişme zamanı: adreslere ?v= olarak eklenir; güncellemeden sonra tarayıcı eski
-    CSS/JS'yi önbellekten kullanmaz."""
-    return str(int(max(p.stat().st_mtime for p in STATIC.rglob("*") if p.is_file())))
+def start_accounts():
+    """Giriş açıkken: kullanıcısı belli olmayan veritabanı erişimi hata olur (bir kullanıcının verisi başkasına ya da
+    ortak veritabanına karışmasın), hesap veritabanı ve her kullanıcının veritabanı hazırlanır."""
+    config.REQUIRE_USER = True
+    accounts.init()
+    for user in accounts.users():
+        with config.as_user(accounts.folder(user)):
+            db.init_db()
+
+
+def _schedule(stop: threading.Event):
+    """Giriş açıkken zamanlayıcı web sunucusunda çalışır: her dakika her kullanıcının sabah kontrolü ve pazar
+    planı zamanı geldi mi diye bakar (scheduler.tick_all)."""
+    while not stop.wait(60):
+        try:
+            scheduler.tick_all()
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
 
 
 @asynccontextmanager
 async def lifespan(_app):
-    db.init_db()            # yeni tablolar (ör. su) eski veritabanına da eklenir
     stop = threading.Event()
+    if config.AUTH:
+        start_accounts()
+        threading.Thread(target=_schedule, args=(stop,), name="zamanlayici", daemon=True).start()
+    else:
+        db.init_db()        # yeni tablolar (ör. su) eski veritabanına da eklenir
     if not config.FAKE_LLM:
         threading.Thread(target=_watch_model, args=(stop,), name="model-durumu", daemon=True).start()
     yield
@@ -59,7 +81,8 @@ async def lifespan(_app):
 
 app = FastAPI(title="WellCrew", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-VERSION = static_version()
+app.include_router(auth.router)
+app.add_middleware(auth.UserMiddleware)     # içte: isteği kullanıcısının klasöründe çalıştırır (giriş açıkken)
 STATUS_EVERY = 60           # saniye: modelin durumu arka planda bu aralıkla sorulur
 _status: dict = {}          # {"ok": model hazır mı, "t": en son ne zaman soruldu}
 _status_ready = threading.Event()
@@ -67,12 +90,16 @@ _status_ready = threading.Event()
 
 @app.middleware("http")
 async def _headers(request: Request, call_next):
-    if request.method == "POST" and request.headers.get("x-wellcrew") != "1":
+    # Telefonun veri gönderdiği adres bu başlığı istemez: çerez kullanmaz, adresteki kişiye özel anahtarla çalışır.
+    if (request.method == "POST" and request.headers.get("x-wellcrew") != "1"
+            and not request.url.path.startswith("/api/saglik/")):
         return JSONResponse({"detail": "İstek reddedildi."}, status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Frame-Options"] = "DENY"
+    if config.PUBLIC_URL.startswith("https://"):
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     if response.headers.get("content-type", "").startswith("text/html"):
         response.headers["Content-Security-Policy"] = CSP
         response.headers["Cache-Control"] = "no-store"
@@ -86,7 +113,9 @@ def toolbox():
 
 
 def _check_model():
-    status = get_llm(db.get_setting("model") or None).status()
+    # Giriş açıkken bu kontrol hiçbir kullanıcıya ait değil: Ayarlar'daki model adı yerine varsayılan model sorulur
+    # (EVREN'de model adı zaten .env'den gelir).
+    status = get_llm(None if config.REQUIRE_USER else db.get_setting("model") or None).status()
     _status.update(ok=bool((status.get("ollama") or status.get("api")) and status.get("model")), t=time.time())
     _status_ready.set()
 
@@ -116,31 +145,45 @@ def llm():
     return FakeLLM()
 
 
-def page(name: str, data: dict) -> HTMLResponse:
-    """pages/<name>.html'i verisiyle birlikte verir. Veri <script type="application/json"> içinde gider ('<'
-    karakteri kaçırılır, böylece veri içindeki bir metin HTML'i bozamaz)."""
-    html = (PAGES / f"{name}.html").read_text(encoding="utf-8")
-    blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-    html = html.replace("<!--DATA-->", f'<script id="wc-data" type="application/json">{blob}</script>')
-    return HTMLResponse(html.replace("__V__", VERSION))
+def page(request: Request, name: str, data: dict) -> HTMLResponse:
+    """Sayfayı verisiyle verir; giriş açıkken üst menüye hesap düğmesi eklenir."""
+    return render_page(name, data, fill={"<!--ME-->": auth.me_html(auth.current_user(request))
+                                         if config.AUTH else ""})
 
 
 # --- sayfalar --------------------------------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
-def ana_page():
-    return page("ana", views.ana(toolbox(), llm()))
+def ana_page(request: Request):
+    return page(request, "ana", views.ana(toolbox(), llm()))
 
 
 @app.get("/takvim", response_class=HTMLResponse)
-def takvim_page():
-    return page("takvim", takvim_view.takvim(toolbox(), llm(), 0))
+def takvim_page(request: Request):
+    return page(request, "takvim", takvim_view.takvim(toolbox(), llm(), 0))
 
 
 @app.get("/ayarlar", response_class=HTMLResponse)
 def ayarlar_page(request: Request):
+    if config.AUTH:
+        # Her kullanıcının kendi hesabı; eski arayüz (Streamlit) tek kullanıcılı olduğu için bağlantısı gösterilmez
+        data = ayarlar_view.ayarlar(_status.get("ok"), "")
+        data["account"] = auth.account_view(request, auth.current_user(request))
+        return page(request, "ayarlar", data)
     # Telefon bağlantısı, örnek veri ve veriyi silme gibi seyrek ayarlar şimdilik eski arayüzde (Streamlit, 8501)
-    return page("ayarlar", ayarlar_view.ayarlar(_status.get("ok"), f"http://{request.url.hostname}:8501/ayarlar"))
+    return page(request, "ayarlar", ayarlar_view.ayarlar(_status.get("ok"),
+                                                         f"http://{request.url.hostname}:8501/ayarlar"))
+
+
+@app.get("/yasal", response_class=HTMLResponse)
+def yasal_page():
+    """Aydınlatma metni, açık rıza, kullanım şartları ve çerezler (herkes açabilir; kayıt sayfası buraya bağlanır)."""
+    contact = html.escape(config.CONTACT_EMAIL) if config.CONTACT_EMAIL else ""
+    who = html.escape(config.CONTROLLER)
+    return render_page("yasal", {"contact": config.CONTACT_EMAIL},
+                       fill={"__SORUMLU__": who, "__ILETISIM__": (f'<a href="mailto:{contact}">{contact}</a>'
+                                                                 if contact else "seni davet eden proje ekibi"),
+                             "__SURUM__": html.escape(accounts.CONSENT_DATE)})
 
 
 @app.get("/healthz")

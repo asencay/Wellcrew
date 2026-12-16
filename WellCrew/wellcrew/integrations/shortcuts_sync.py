@@ -333,6 +333,33 @@ def cut_off_day(name: str, metrics: dict) -> str | None:
     return oldest if oldest < (newest - timedelta(days=2)).isoformat() else None
 
 
+def import_text(text: str, name: str, seen_counts: dict) -> dict:
+    """Kestirmenin yazdığı bir metni (dosya ya da web adresine gönderilen metin) veritabanına ekler.
+    name, dosyanın adıdır (saglik-2026-10-30.txt); yarım kalan en eski günü bulmak için kullanılır."""
+    data = parse_text(text)
+    partial = cut_off_day(name, data["metrics"])
+    days = set()
+    for day, fields in data["metrics"].items():
+        if day == partial:     # yarım gün: toplanan ölçümler eksik kalır; sadece anlık ölçümler (HRV, kilo) alınır
+            fields = {k: v for k, v in fields.items() if k not in KEEP_MAX and k != "sleep_stages"}
+            if not fields:
+                continue
+        _merge(day, fields, data["counts"], seen_counts)
+        days.add(day)
+    if data["weight"]:
+        when, kg = data["weight"]
+        last = db.get_setting("shortcuts_weight_at")
+        if last is None or when.isoformat() > last:
+            db.save_profile({"weight_kg": round(kg, 1)})
+            db.set_setting("shortcuts_weight_at", when.isoformat())
+    return {"days": days, "rows": data["rows"], "skipped": data["skipped"], "unknown": set(data["unknown"])}
+
+
+def _keep_recent(seen_counts: dict) -> dict:
+    oldest = (date.today() - timedelta(days=90)).isoformat()
+    return {k: v for k, v in seen_counts.items() if k[:10] >= oldest}
+
+
 def import_new(force: bool = False) -> dict:
     """Klasördeki yeni ya da değişmiş dosyaları içe aktarır. force=True ise hepsini yeniden okur."""
     if db.get_setting("demo_today"):
@@ -356,29 +383,15 @@ def import_new(force: bool = False) -> dict:
         except OSError as e:       # iCloud dosyayı henüz indirmediyse bir sonraki denemede okunur
             errors.append(f"{p.name}: {e}")
             continue
-        data = parse_text(text)
-        partial = cut_off_day(p.name, data["metrics"])
-        for day, fields in data["metrics"].items():
-            if day == partial:     # yarım gün: toplanan ölçümler eksik kalır; sadece anlık ölçümler (HRV, kilo) alınır
-                fields = {k: v for k, v in fields.items() if k not in KEEP_MAX and k != "sleep_stages"}
-                if not fields:
-                    continue
-            _merge(day, fields, data["counts"], seen_counts)
-            days.add(day)
-        if data["weight"]:
-            when, kg = data["weight"]
-            last = db.get_setting("shortcuts_weight_at")
-            if last is None or when.isoformat() > last:
-                db.save_profile({"weight_kg": round(kg, 1)})
-                db.set_setting("shortcuts_weight_at", when.isoformat())
+        r = import_text(text, p.name, seen_counts)
+        days |= r["days"]
         seen[p.name] = signature
         n_files += 1
-        rows += data["rows"]
-        skipped += data["skipped"]
-        unknown.update(data["unknown"])
+        rows += r["rows"]
+        skipped += r["skipped"]
+        unknown |= r["unknown"]
     if n_files:
-        oldest = (date.today() - timedelta(days=90)).isoformat()
-        db.set_setting("shortcuts_counts", {k: v for k, v in seen_counts.items() if k[:10] >= oldest})
+        db.set_setting("shortcuts_counts", _keep_recent(seen_counts))
         db.set_setting("shortcuts_files", seen)
         db.set_setting("shortcuts_last", {"ts": db.now(), "file_ts": _file_time(files[-1]), "files": n_files,
                                           "days": sorted(days), "rows": rows, "skipped": skipped})
@@ -388,6 +401,27 @@ def import_new(force: bool = False) -> dict:
             db.set_setting("shortcuts_last", {**last, "file_ts": _file_time(files[-1])})
     return {"status": "ok", "folder": str(folder), "files": n_files, "days": sorted(days), "rows": rows,
             "skipped": skipped, "unknown": sorted(unknown), "errors": errors}
+
+
+MAX_TEXT = 2_000_000       # karakter: son 3 günün verisi birkaç yüz KB tutar
+
+
+def receive(text: str) -> dict:
+    """Telefonun kişiye özel web adresine gönderdiği metni içe aktarır (giriş açık web sürümü).
+    Klasör yok: kestirme metni doğrudan sunucuya yollar (her sabah ve akşam, son 3 gün)."""
+    if db.get_setting("demo_today"):
+        return {"status": "demo", "days": [], "rows": 0, "skipped": 0, "unknown": []}
+    if len(text) > MAX_TEXT:
+        raise ValueError("Gönderilen veri çok büyük.")
+    now = datetime.now().replace(microsecond=0)
+    seen_counts = db.get_setting("shortcuts_counts") or {}
+    r = import_text(text.lstrip("\ufeff"), f"saglik-{now.date().isoformat()}.txt", seen_counts)
+    if r["rows"]:
+        db.set_setting("shortcuts_counts", _keep_recent(seen_counts))
+        db.set_setting("shortcuts_last", {"ts": db.now(), "file_ts": now.isoformat(), "files": 1, "via": "web",
+                                          "days": sorted(r["days"]), "rows": r["rows"], "skipped": r["skipped"]})
+    return {"status": "ok" if r["rows"] else "empty", "days": sorted(r["days"]), "rows": r["rows"],
+            "skipped": r["skipped"], "unknown": sorted(r["unknown"])}
 
 
 def _file_time(p: Path) -> str:

@@ -61,8 +61,9 @@ def now() -> str:
 
 @contextmanager
 def connect():
-    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(config.DB_PATH, timeout=30)
+    path = config.db_path()          # tek kullanıcıda DB_PATH; giriş açıkken isteği yapan kullanıcının veritabanı
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     try:
@@ -442,10 +443,11 @@ def chat_history(limit=50):
 
 def backup() -> Path:
     """Veritabanının o anki kopyasını data/yedek klasörüne alır (silme işlemlerinden önce)."""
-    folder = config.DATA_DIR / "yedek"
+    path = config.db_path()
+    folder = path.parent / "yedek"
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"wellcrew-{datetime.now():%Y%m%d-%H%M%S}.db"
-    src, dst = sqlite3.connect(config.DB_PATH), sqlite3.connect(target)
+    src, dst = sqlite3.connect(path), sqlite3.connect(target)
     try:
         src.backup(dst)
     finally:

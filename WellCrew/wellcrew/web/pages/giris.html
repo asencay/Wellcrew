@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>WellCrew · Giriş</title>
+<link rel="icon" type="image/svg+xml" href="/static/img/mark.svg">
+<link rel="stylesheet" href="/static/fonts/fonts.css?v=__V__">
+<link rel="stylesheet" href="/static/base.css?v=__V__">
+<link rel="stylesheet" href="/static/giris.css?v=__V__">
+<script defer src="/static/giris.js?v=__V__"></script>
+<script defer src="/static/vendor/alpine-3.17.6.min.js"></script>
+</head>
+<body>
+<!--DATA-->
+<div class="cn gt" x-data="giris">
+
+<main class="gi">
+  <div class="orb" aria-hidden="true">
+    <svg width="176" height="176" viewBox="0 0 200 200">
+      <circle class="halo" cx="100" cy="100" r="96" fill="none" stroke="#6A4CE2" stroke-width="2"></circle>
+      <circle class="halo h2" cx="100" cy="100" r="96" fill="none" stroke="#6A4CE2" stroke-width="2"></circle>
+      <circle class="disc" cx="100" cy="100" r="94" fill="#2A1F3D"></circle>
+      <circle cx="100" cy="100" r="70" fill="none" stroke="#5C4E78" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="0.5 7"></circle>
+      <path class="wl" pathLength="100" d="M70 85.2l13.6 34 16.4-38.4 16.4 38.4 13.6-34" fill="none" stroke="#FFFFFF" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round"></path>
+      <g class="crew" :class="going ? 'go' : ''"><g class="spin">
+        <circle class="ag" cx="100" cy="30" r="6" style="--d: 900ms"></circle>
+        <circle class="ag" cx="149.5" cy="50.5" r="6" style="--d: 960ms"></circle>
+        <circle class="ag" cx="170" cy="100" r="6" style="--d: 1020ms"></circle>
+        <circle class="ag" cx="149.5" cy="149.5" r="6" style="--d: 1080ms"></circle>
+        <circle class="ag" cx="100" cy="170" r="6" style="--d: 1140ms"></circle>
+        <circle class="ag" cx="50.5" cy="149.5" r="6" style="--d: 1200ms"></circle>
+        <circle class="ag" cx="30" cy="100" r="6" style="--d: 1260ms"></circle>
+        <circle class="ag" cx="50.5" cy="50.5" r="6" style="--d: 1320ms"></circle>
+      </g></g>
+    </svg>
+  </div>
+
+  <h1 class="disp up" style="--d: 200ms">WellCrew</h1>
+  <p class="lead up" style="--d: 280ms">Sekiz ajanlı antrenman, uyku ve beslenme koçun.</p>
+
+  <p class="note up" :class="d.bad ? 'bad' : 'ok'" x-show="d.note" x-cloak role="status" style="--d: 340ms"><i></i><span x-text="d.note"></span></p>
+
+  <a class="gbtn up" href="/auth/google" :class="(going ? 'go' : '') + (d.ready ? '' : ' off')" :aria-disabled="d.ready ? 'false' : 'true'" @click="start($event)" style="--d: 400ms">
+    <svg class="gg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path></svg>
+    <span class="la">Google ile giriş yap</span>
+    <span class="lb" aria-hidden="true">Google'a gidiliyor</span>
+  </a>
+  <p class="fine up" style="--d: 460ms">Deneme sürümü: yalnız davet edilen Gmail adresleri girebilir.</p>
+</main>
+
+<footer class="gf">
+  <a href="/yasal#aydinlatma">Aydınlatma metni</a>
+  <a href="/yasal#kullanim">Kullanım şartları</a>
+  <a href="/yasal#cerez">Çerezler</a>
+  <span>Bir ders projesidir.</span>
+</footer>
+
+</div>
+</body>
+</html>

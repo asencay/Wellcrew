@@ -8,7 +8,7 @@ Kural: sunucu veriyi dışarı göndermez; sadece bu bilgisayardaki veritabanın
 """
 from mcp.server.fastmcp import FastMCP
 
-from wellcrew import db
+from wellcrew.mcp_servers import per_user, setup_process
 from wellcrew.services import health
 
 mcp = FastMCP("wellcrew-health", log_level="WARNING")
@@ -17,7 +17,8 @@ TOOLS = {}          # aynı fonksiyonlar, MCP'siz doğrudan çağrı için (test
 
 def tool(fn):
     TOOLS[fn.__name__] = fn
-    return mcp.tool()(fn)
+    mcp.tool()(per_user(fn))          # MCP üzerinden gelen çağrı, _meta'daki kullanıcının veritabanında çalışır
+    return fn
 
 
 @tool
@@ -87,7 +88,7 @@ def get_profile() -> dict:
 
 
 def main():
-    db.init_db()
+    setup_process()
     mcp.run()          # stdio: standart giriş/çıkış üzerinden konuşur
 
 

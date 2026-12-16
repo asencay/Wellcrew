@@ -1,10 +1,17 @@
-/* WellCrew Ayarlar sayfası (C. Canlı): Ajanlar, Öğrenme, Yapay zekâ ve Profil.
+/* WellCrew Ayarlar sayfası (C. Canlı): Ajanlar, Öğrenme, Yapay zekâ, Profil ve (giriş açıkken) Hesap.
    Sunucu sayfanın verisini HTML'in içine gömer (<script id="wc-data">); Alpine.js bu veriyi ekrana bağlar.
    Düğmeler önce ekranı değiştirir, sonra sunucuya yazar; sunucu hata verirse ekran eski hâline döner. */
 
-const SECTIONS = ["ag", "le", "mo", "pr"];
-const NAMES = { ag: "Ajanlar", le: "Öğrenme", mo: "Yapay zekâ", pr: "Profil" };
-const HASH = { ag: "ajanlar", le: "ogrenme", mo: "yapay-zeka", pr: "profil" };
+const SECTIONS = ["ag", "le", "mo", "pr", "he"];
+const NAMES = { ag: "Ajanlar", le: "Öğrenme", mo: "Yapay zekâ", pr: "Profil", he: "Hesap" };
+const HASH = { ag: "ajanlar", le: "ogrenme", mo: "yapay-zeka", pr: "profil", he: "hesap" };
+// Google Takvim izninden dönüşte adresteki ?takvim=... sonucu
+const CAL_BACK = {
+  ok: "Google Takvim bağlandı. Antrenmanların artık orada da görünecek.",
+  iptal: "Google Takvim bağlanmadı.",
+  izin: "Takvim ve yapılacaklar izninin ikisi de gerekli. Yeniden bağlarken iki kutuyu da işaretle.",
+  hata: "Google'a şu an ulaşılamadı. Biraz sonra yeniden dene.",
+};
 const FORM_KEYS = ["age", "height_cm", "weight_kg", "target_weight_kg", "weeks_to_target", "training_days",
   "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity"];
 
@@ -22,12 +29,18 @@ document.addEventListener("alpine:init", () => {
     toast: "",
     // profil formu
     p: {}, saved: {}, vk: {}, done: false, saving: false, reply: "", rk: 0,
+    // hesap
+    copied: false, inv: "", delOpen: false, delText: "",
 
     init() {
       const want = Object.keys(HASH).find((k) => "#" + HASH[k] === location.hash);
-      if (want) { this.sec = want; this.flown = want !== "ag"; }
+      if (want && (want !== "he" || this.d.account)) { this.sec = want; this.flown = want !== "ag"; }
       this.resetForm(this.d.profile.v);
       this._fly = setTimeout(() => { this.flown = true; }, 2200);
+      const q = new URLSearchParams(location.search);
+      if (q.get("yeni")) this.say("Hoş geldin. Koçun seni tanısın diye önce profilini doldur.");
+      else if (CAL_BACK[q.get("takvim")]) this.say(CAL_BACK[q.get("takvim")]);
+      if (location.search) history.replaceState(null, "", location.pathname + location.hash);
     },
     say(text) {
       this.toast = text;
@@ -38,6 +51,7 @@ document.addEventListener("alpine:init", () => {
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-WellCrew": "1" }, body: JSON.stringify(body || {}) });
       let data = null;
       try { data = await res.json(); } catch (e) { /* cevap JSON değil */ }
+      if (res.status === 401 && this.d.account) { location.href = "/giris"; throw new Error("Oturumun kapandı."); }
       if (!res.ok) {
         const msg = data && typeof data.detail === "string" ? data.detail : "Sunucuya ulaşılamadı. Biraz sonra tekrar dene.";
         throw new Error(msg);
@@ -46,7 +60,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     // --- bölümler ---------------------------------------------------------------------------
-    get secIndex() { return Math.max(0, SECTIONS.indexOf(this.sec)); },
+    get secIndex() { return Math.max(0, SECTIONS.indexOf(this.sec)); },   // Hesap en sonda: giriş kapalıyken yok
     get secName() { return NAMES[this.sec]; },
     go(k) {
       if (k === this.sec) return;
@@ -172,6 +186,96 @@ document.addEventListener("alpine:init", () => {
       this.done = false;
     },
     get dirty() { return FORM_KEYS.some((k) => (k === "target_weight_kg" || k === "weeks_to_target") && this.p.goal !== "kilo_ver" ? false : this.p[k] !== this.saved[k]); },
+    // --- hesap (giriş açıkken) -------------------------------------------------------------------
+    get initial() { return ((this.d.account.name || this.d.account.email).trim().charAt(0) || "?").toLocaleUpperCase("tr"); },
+    get cal() { return this.d.account.calendar; },
+    get calTitle() {
+      if (!this.cal.ready) return "Henüz ayarlanmadı";
+      if (this.cal.reconnect) return "İzin yenilenmeli";
+      return this.cal.on ? "Bağlı" : "Bağlı değil";
+    },
+    get calText() {
+      if (!this.cal.ready) return "Yönetici Google bağlantısını kurunca açılır.";
+      if (this.cal.reconnect) return "Plan şimdilik yalnız WellCrew'da. Yeniden bağlayınca Google'a da yazılır.";
+      return this.cal.on ? "Koçun yaptığı değişiklikler Google Takvim'ine de yazılıyor." : "Plan yalnız WellCrew'da duruyor.";
+    },
+    get delOk() {
+      const t = this.delText.trim();
+      return t.toLocaleLowerCase("tr") === "sil" || t.toLocaleLowerCase("tr") === "sıl" || t.toLowerCase() === "sil";
+    },
+    async copy() {
+      try {
+        await navigator.clipboard.writeText(this.d.account.phone.url);
+        this.copied = true;
+        clearTimeout(this._cp);
+        this._cp = setTimeout(() => { this.copied = false; }, 2000);
+      } catch (e) {
+        this.say("Kopyalanamadı. Adresi basılı tutup kopyala.");
+      }
+    },
+    async newPhone() {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        this.d.account.phone.url = (await this.post("/api/hesap/telefon")).url;
+        this.say("Adres yenilendi. Kestirmedeki adresi de değiştir; eski adres artık çalışmaz.");
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    async calOff() {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        this.d.account.calendar = (await this.post("/api/hesap/takvim-kes")).calendar;
+        this.say("Google Takvim bağlantısı kesildi.");
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    async invite() {
+      const email = this.inv.trim();
+      if (!email || this.busy) return;
+      this.busy = true;
+      try {
+        this.d.account.invites = (await this.post("/api/hesap/davet", { email })).invites;
+        this.inv = "";
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    async uninvite(email) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        this.d.account.invites = (await this.post("/api/hesap/davet-sil", { email })).invites;
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    async logout() {
+      this.busy = true;
+      try { location.href = (await this.post("/api/cikis")).next; } catch (e) { location.href = "/giris"; }
+    },
+    async del() {
+      if (!this.delOk || this.busy) return;
+      this.busy = true;
+      try {
+        location.href = (await this.post("/api/hesap/sil", { onay: this.delText.trim() })).next;
+      } catch (e) {
+        this.say(e.message);
+        this.busy = false;
+      }
+    },
+
     async save() {
       if (!this.dirty || this.saving) return;
       const body = {};

@@ -69,6 +69,41 @@ olarak kalır; ikisi aynı veritabanını ve aynı ajanları kullanır.
 - Ayarlar > Öğrenme'deki grafik, öğrenme deneyinin (simülasyon) sonucunu okur. Bir kez çalıştır:
   `.venv/bin/python -m wellcrew.evaluation.learning_experiment` (sonuç `results/` klasörüne yazılır).
 
+## Hesaplar ve giriş (çok kullanıcılı web, deneme)
+
+Varsayılan olarak giriş kapalıdır: web arayüzü tek kullanıcılı çalışır (Streamlit ile aynı veritabanı). `.env`'de
+`WELLCREW_AUTH=google` yazınca:
+
+- Giriş Gmail ile yapılır (Google OAuth, parola yok). Yalnız davet edilen adresler hesap açabilir (yönetici + en
+  çok 5 kişi). Kayıtta aydınlatma metni, sağlık verisi için açık rıza ve kullanım şartları onaylanır (`/kayit`);
+  metinler `/yasal` sayfasında. Metinler değişirse `accounts.CONSENT_VERSION` artırılır, herkes yeniden onaylar.
+- Her kullanıcının verisi kendi klasöründe, kendi veritabanındadır: `data/users/<numara>/wellcrew.db`. Web
+  sunucusu her isteği oturum çerezine göre o kullanıcının klasörüne yönlendirir (`web/auth.py`, `UserMiddleware`,
+  `config.as_user`). Ajanların araçları (MCP sunucuları) her çağrıda kullanıcıyı `_meta` alanıyla alır. Giriş
+  açıkken kullanıcısı belli olmayan veritabanı erişimi hata verir (`config.REQUIRE_USER`).
+- Telefon: her kullanıcının kişiye özel adresi var (Ayarlar > Hesap): `POST /api/saglik/<anahtar>`. Apple Sağlık
+  kestirmesi son 3 günün verisini her sabah ve akşam bu adrese gönderir (düz metin, aynı satır biçimi).
+- Google Takvim: kullanıcı Ayarlar > Hesap'tan bağlar (takvim ve yapılacaklar izni). İzin anahtarı kullanıcının
+  klasöründe `google_token.json` (izin 600); istemcinin gizli anahtarı yalnız `.env`'de. İzin bozulursa plan yerel
+  takvime yazılır ve "Yeniden bağla" görünür.
+- Zamanlayıcı web sunucusunda çalışır: her dakika her kullanıcı için sabah kontrolü ve pazar planı (`scheduler.tick_all`).
+- Yönetici komutları: `.venv/bin/python -m wellcrew.accounts liste | davet <gmail> | davet-sil <gmail>`.
+
+`.env` satırları (gizli değerler yalnız sunucuda, GitHub'a gitmez):
+
+```
+WELLCREW_AUTH=google
+WELLCREW_PUBLIC_URL=https://...           # sitenin internetteki adresi (tünel)
+WELLCREW_GOOGLE_CLIENT_ID=...             # Google Cloud > Credentials > OAuth client ID (Web application)
+WELLCREW_GOOGLE_CLIENT_SECRET=...
+WELLCREW_ADMIN_EMAIL=...                  # davet ekleyebilen hesap
+WELLCREW_CONTACT_EMAIL=...                # /yasal sayfasındaki başvuru adresi (isteğe bağlı)
+```
+
+Google Cloud'da istemci türü **Web application**, "Authorized redirect URI" `<PUBLIC_URL>/auth/google/callback`
+(deneme için `http://localhost:8600/auth/google/callback`). Uygulama "Testing" durumundayken takvim izni 7 günde bir
+yenilenmelidir (Google kuralı); "In production" durumunda bu sınır yoktur.
+
 ## Ne yapar
 
 | Ajan | Görevi |

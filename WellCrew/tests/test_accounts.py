@@ -1,0 +1,339 @@
+"""Hesaplar ve giriş (web sürümü, WELLCREW_AUTH=google): davet, oturum, kayıt (açık rıza), her kullanıcının verisinin
+ayrı kalması, telefonun kişiye özel adresi, Google Takvim izni, hesabı silme.
+
+Google'a gerçekten gidilmez: Google'ın kodu izin anahtarına çevirdiği adım (auth.exchange_code) sahtesiyle
+değiştirilir; geri kalan her şey (çerezler, yönlendirmeler, veritabanları) gerçek çalışır."""
+import base64
+import json
+import os
+import stat
+import time
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+from fastapi.testclient import TestClient
+
+from wellcrew import accounts, config, db, scheduler
+from wellcrew.integrations import google_api
+from wellcrew.web import auth
+
+H = {"X-WellCrew": "1"}
+ADMIN = "yonetici@gmail.com"
+SAMPLE = """kod;baslangic;bitis;deger;birim;kaynak
+adim;2026-12-14 10:00;2026-12-14 11:00;4200;count;iPhone
+adim;2026-12-15 10:00;2026-12-15 11:00;6100;count;iPhone
+nabiz;2026-12-15 07:00;2026-12-15 07:00;58;count/min;Watch
+"""
+
+
+@pytest.fixture
+def site(monkeypatch):
+    """Giriş açık bir sunucu; Google'ın cevabı sahte. ACCOUNT['email'] değiştirilerek farklı kişiler giriş yapar."""
+    monkeypatch.setattr(config, "AUTH", "google")
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "test-istemci.apps.googleusercontent.com")
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_SECRET", "test-gizli")
+    monkeypatch.setattr(config, "ADMIN_EMAIL", ADMIN)
+    monkeypatch.setattr(config, "PUBLIC_URL", "")
+    monkeypatch.setattr(config, "REQUIRE_USER", False)        # sunucu açılınca True olur; test bitince geri alınır
+    auth._recent.clear()
+    google = {"email": ADMIN, "name": "Ahmet Deneme", "scope": "openid email profile", "refresh": None}
+
+    def fake_exchange(code, verifier, redirect):
+        assert code == "kod-123" and len(verifier) >= 43 and redirect.endswith("/auth/google/callback")
+        claims = {"iss": "https://accounts.google.com", "aud": config.GOOGLE_CLIENT_ID, "exp": time.time() + 300,
+                  "nonce": google["nonce"], "email": google["email"], "email_verified": True,
+                  "sub": "sub-" + google["email"], "name": google["name"]}
+        body = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+        out = {"id_token": f"eyJhbGciOiJSUzI1NiJ9.{body}.imza", "access_token": "erisim", "expires_in": 3599,
+               "scope": google["scope"]}
+        if google["refresh"]:
+            out["refresh_token"] = google["refresh"]
+        return out
+
+    monkeypatch.setattr(auth, "exchange_code", fake_exchange)
+    from wellcrew.web.server import app
+    with TestClient(app) as client:
+        client.google = google
+        yield client
+
+
+def login(client, email=ADMIN, name="Ahmet Deneme"):
+    """Google ile giriş: /auth/google -> (Google) -> /auth/google/callback. Son yönlendirmeyi döndürür."""
+    client.google.update(email=email, name=name, scope="openid email profile", refresh=None)
+    r = client.get("/auth/google", follow_redirects=False)
+    assert r.status_code == 303
+    q = parse_qs(urlparse(r.headers["location"]).query)
+    assert q["code_challenge_method"] == ["S256"] and q["scope"] == ["openid email profile"]
+    client.google["nonce"] = q["nonce"][0]
+    r = client.get(f"/auth/google/callback?state={q['state'][0]}&code=kod-123", follow_redirects=False)
+    assert r.status_code == 303
+    return r.headers["location"]
+
+
+def sign_up(client, email=ADMIN, name="Ahmet Deneme", takvim=False):
+    assert login(client, email, name) == "/kayit"
+    assert client.get("/kayit").status_code == 200
+    r = client.post("/api/kayit", headers=H, json={"aydinlatma": True, "saglik": True, "sartlar": True,
+                                                   "takvim": takvim})
+    assert r.status_code == 200, r.text
+    return r.json()["next"]
+
+
+# --- hesap modülü -----------------------------------------------------------------------------------
+
+def test_invites_sessions_and_tokens(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_EMAIL", ADMIN)
+    monkeypatch.setattr(config, "MAX_USERS", 3)
+    accounts.init()
+    assert accounts.is_invited(ADMIN) and not accounts.is_invited("a@gmail.com")
+    accounts.invite(" A@Gmail.com ")
+    accounts.invite("b@gmail.com")
+    with pytest.raises(accounts.AccountError):
+        accounts.invite("c@gmail.com")          # yönetici + 2 kişi
+    with pytest.raises(accounts.AccountError):
+        accounts.create_user("x@gmail.com", "sub-x")
+    u = accounts.create_user("a@gmail.com", "sub-a", "A")
+    assert (accounts.folder(u) / "wellcrew.db").exists()
+    with pytest.raises(accounts.AccountError):
+        accounts.create_user("a@gmail.com", "sub-a")
+    token = accounts.new_session(u["id"])
+    assert accounts.session_user(token)["email"] == "a@gmail.com"
+    with accounts.connect() as c:          # veritabanında anahtarın kendisi yok, yalnız özeti
+        assert c.execute("SELECT COUNT(*) FROM sessions WHERE token_hash=?", (token,)).fetchone()[0] == 0
+    accounts.end_session(token)
+    assert accounts.session_user(token) is None
+    phone = u["phone_token"]
+    assert accounts.user_by_phone_token(phone)["id"] == u["id"]
+    new = accounts.new_phone_token(u["id"])
+    assert accounts.user_by_phone_token(phone) is None and accounts.user_by_phone_token(new)
+    p = accounts.put_pending("signup", "veri")
+    assert accounts.take_pending("signup", p, keep=True) == "veri"
+    assert accounts.take_pending("oauth", p) is None          # türü farklı
+    assert accounts.take_pending("signup", p) == "veri" and accounts.take_pending("signup", p) is None
+    accounts.delete_user(u["id"])
+    assert accounts.get_user(u["id"]) is None and not accounts.folder(u).exists()
+
+
+def test_user_folders_keep_data_apart(tmp_path, monkeypatch):
+    a, b = tmp_path / "users" / "1", tmp_path / "users" / "2"
+    for f in (a, b):
+        with config.as_user(f):
+            db.init_db()
+    with config.as_user(a):
+        db.add_water("2026-12-15", 250, source="app")
+    with config.as_user(a):
+        assert db.water_by_day("2026-12-15", "2026-12-15") == {"2026-12-15": 250}
+    with config.as_user(b):
+        assert db.water_by_day("2026-12-15", "2026-12-15") == {}
+    assert db.water_by_day("2026-12-15", "2026-12-15") == {}            # ortak (tek kullanıcı) veritabanı
+    monkeypatch.setattr(config, "REQUIRE_USER", True)
+    with pytest.raises(RuntimeError):
+        db.get_setting("x")
+
+
+# --- giriş ve kayıt ---------------------------------------------------------------------------------
+
+def test_pages_need_login(site):
+    r = site.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/giris"
+    assert site.get("/api/ana").status_code == 401
+    r = site.get("/giris")
+    assert r.status_code == 200 and "Google ile giriş yap" in r.text
+    assert "Content-Security-Policy" in r.headers
+    assert site.get("/yasal").status_code == 200
+
+
+def test_sign_up_with_consent(site):
+    assert login(site) == "/kayit"
+    r = site.post("/api/kayit", headers=H, json={"aydinlatma": True, "saglik": False, "sartlar": True})
+    assert r.status_code == 400                                   # açık rıza olmadan hesap açılmaz
+    assert accounts.users() == []
+    r = site.post("/api/kayit", headers=H, json={"aydinlatma": True, "saglik": True, "sartlar": True})
+    assert r.status_code == 200 and r.json()["next"] == "/ayarlar?yeni=1#profil"
+    user = accounts.users()[0]
+    assert user["email"] == ADMIN and user["admin"] and not accounts.needs_consent(user)
+    r = site.get("/")
+    assert r.status_code == 200 and 'class="me"' in r.text
+    with config.as_user(accounts.folder(user)):
+        assert db.get_setting("consent")["takvim"] is False
+    page = site.get("/ayarlar").text
+    assert '"account"' in page and "/api/saglik/" + user["phone_token"] in page
+    # ikinci giriş: kayıt sayfası yok, doğrudan ana sayfa
+    site.post("/api/cikis", headers=H)
+    assert site.get("/", follow_redirects=False).status_code == 303
+    assert login(site) == "/"
+
+
+def test_not_invited_and_bad_state(site):
+    assert login(site, "yabanci@gmail.com", "Yabancı") == "/giris?hata=davet"
+    assert accounts.users() == []
+    r = site.get("/auth/google/callback?state=uydurma&code=kod-123", follow_redirects=False)
+    assert r.headers["location"] == "/giris?hata=sure"
+    assert "davetli değil" in site.get("/giris?hata=davet").text
+
+
+def test_each_user_sees_only_own_data(site):
+    sign_up(site)
+    accounts.invite("ayse@gmail.com")
+    assert site.post("/api/water", headers=H, json={"ml": 250}).status_code == 200
+    admin = accounts.find_user(ADMIN)
+    site.post("/api/cikis", headers=H)
+    sign_up(site, "ayse@gmail.com", "Ayşe")
+    ayse = accounts.find_user("ayse@gmail.com")
+    with config.as_user(accounts.folder(admin)):
+        assert sum(db.water_by_day("2000-01-01", "2100-01-01").values()) == 250
+    with config.as_user(accounts.folder(ayse)):
+        assert db.water_by_day("2000-01-01", "2100-01-01") == {}
+    # Ayşe yönetici değil: davet edemez
+    assert site.post("/api/hesap/davet", headers=H, json={"email": "x@gmail.com"}).status_code == 403
+    # ortak veritabanı (Streamlit'in) hiç kullanılmadı
+    with pytest.raises(RuntimeError):
+        db.get_setting("x")
+
+
+def test_consent_text_update_asks_again(site, monkeypatch):
+    sign_up(site)
+    monkeypatch.setattr(accounts, "CONSENT_VERSION", "2027-01-01")
+    r = site.get("/takvim", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/kayit"
+    assert site.post("/api/water", headers=H, json={"ml": 250}).status_code == 403
+    r = site.get("/kayit")
+    assert r.status_code == 200 and '"update": true' in r.text
+    r = site.post("/api/kayit", headers=H, json={"aydinlatma": True, "saglik": True, "sartlar": True})
+    assert r.json()["next"] == "/"
+    assert site.get("/takvim").status_code == 200
+
+
+# --- telefon, takvim, silme ---------------------------------------------------------------------------
+
+def test_phone_sends_health_data(site):
+    sign_up(site)
+    user = accounts.users()[0]
+    r = site.post(f"/api/saglik/{user['phone_token']}", content=SAMPLE.encode(),
+                  headers={"Content-Type": "text/plain"})
+    assert r.status_code == 200 and "günün verisi alındı" in r.text
+    with config.as_user(accounts.folder(user)):
+        rows = {m["date"]: m for m in db.metrics_between("2026-12-14", "2026-12-15")}
+        assert rows["2026-12-15"]["steps"] == 6100 and rows["2026-12-15"]["resting_hr"] == 58
+        assert db.get_setting("shortcuts_last")["via"] == "web"
+    # kestirme JSON da gönderebilir
+    r = site.post(f"/api/saglik/{user['phone_token']}", json={"text": SAMPLE})
+    assert r.status_code == 200
+    assert site.post("/api/saglik/yanlis-anahtar", content=b"x").status_code == 404
+    assert site.post(f"/api/saglik/{user['phone_token']}", content=b"bos").status_code == 422
+    for _ in range(auth.PER_HOUR):
+        last = site.post(f"/api/saglik/{user['phone_token']}", content=SAMPLE.encode())
+    assert last.status_code == 429
+    # adresi yenileyince eskisi çalışmaz
+    new = site.post("/api/hesap/telefon", headers=H).json()["url"]
+    assert user["phone_token"] not in new
+    assert site.post(f"/api/saglik/{user['phone_token']}", content=SAMPLE.encode()).status_code == 404
+
+
+def test_google_calendar_permission(site, monkeypatch):
+    pushed = []
+    from wellcrew.services import calendar
+    monkeypatch.setattr(calendar, "push_local_events", lambda days=14: pushed.append(config.user_dir()) or 0)
+    nxt = sign_up(site, takvim=True)
+    assert nxt == "/auth/google?amac=takvim&yeni=1"
+    r = site.get(nxt, follow_redirects=False)
+    q = parse_qs(urlparse(r.headers["location"]).query)
+    assert google_api.SCOPES[0] in q["scope"][0] and q["access_type"] == ["offline"]
+    site.google.update(scope="openid email " + " ".join(google_api.SCOPES), refresh="yenileme-anahtari",
+                       nonce=q["nonce"][0])
+    r = site.get(f"/auth/google/callback?state={q['state'][0]}&code=kod-123", follow_redirects=False)
+    assert r.headers["location"] == "/ayarlar?yeni=1#profil"
+    user = accounts.users()[0]
+    token = accounts.folder(user) / google_api.USER_TOKEN
+    assert json.loads(token.read_text())["refresh_token"] == "yenileme-anahtari"
+    assert "client_secret" not in token.read_text()
+    if os.name == "posix":
+        assert stat.S_IMODE(token.stat().st_mode) == 0o600
+    assert pushed == [accounts.folder(user)]
+    with config.as_user(accounts.folder(user)):
+        assert db.get_setting("calendar_backend") == "google"
+    # bağlantıyı kesmek: dosya silinir, takvim yerel
+    monkeypatch.setattr(google_api, "forget_user_token",
+                        lambda folder=None, revoke=True: google_api.user_token_file(folder).unlink())
+    assert site.post("/api/hesap/takvim-kes", headers=H).json()["calendar"]["on"] is False
+    assert not token.exists()
+
+
+def test_calendar_without_tasks_permission_is_refused(site):
+    sign_up(site)
+    r = site.get("/auth/google?amac=takvim", follow_redirects=False)
+    q = parse_qs(urlparse(r.headers["location"]).query)
+    site.google.update(scope="openid email " + google_api.SCOPES[0], refresh="r", nonce=q["nonce"][0])
+    r = site.get(f"/auth/google/callback?state={q['state'][0]}&code=kod-123", follow_redirects=False)
+    assert r.headers["location"] == "/ayarlar?takvim=izin#hesap"
+    assert not google_api.user_connected(accounts.folder(accounts.users()[0]))
+
+
+def test_delete_account(site):
+    sign_up(site)
+    user = accounts.users()[0]
+    assert site.post("/api/hesap/sil", headers=H, json={"onay": "evet"}).status_code == 400
+    r = site.post("/api/hesap/sil", headers=H, json={"onay": "SİL"})
+    assert r.status_code == 200 and r.json()["next"] == "/giris?durum=silindi"
+    assert accounts.users() == [] and not accounts.folder(user).exists()
+    assert site.get("/", follow_redirects=False).headers["location"] == "/giris"
+
+
+def test_admin_invites(site):
+    sign_up(site)
+    r = site.post("/api/hesap/davet", headers=H, json={"email": "Can@Gmail.com"})
+    assert r.status_code == 200 and r.json()["invites"] == [{"email": "can@gmail.com", "joined": False}]
+    assert site.post("/api/hesap/davet", headers=H, json={"email": "yanlis"}).status_code == 400
+    assert site.post("/api/hesap/davet-sil", headers=H, json={"email": "can@gmail.com"}).json()["invites"] == []
+
+
+def test_scheduler_runs_for_each_user(site, monkeypatch):
+    sign_up(site)
+    accounts.invite("ayse@gmail.com")
+    site.post("/api/cikis", headers=H)
+    sign_up(site, "ayse@gmail.com", "Ayşe")
+    seen = []
+    monkeypatch.setattr(scheduler, "tick", lambda: seen.append(config.user_dir()) or [])
+    scheduler.tick_all()
+    assert seen == [accounts.folder(u) for u in accounts.users()]
+
+
+def test_single_user_mode_unchanged():
+    """Giriş kapalıyken (OptiPlex'te şimdiki hâli) giriş sayfaları yok, ana sayfa doğrudan açılır."""
+    from wellcrew.web.server import app
+    with TestClient(app) as c:
+        assert c.get("/", follow_redirects=False).status_code == 200
+        assert c.get("/giris", follow_redirects=False).status_code == 404
+        assert c.get("/auth/google", follow_redirects=False).status_code == 404
+        assert c.post("/api/saglik/x", content=b"x").status_code == 404
+        assert 'class="me"' not in c.get("/").text
+
+
+def test_mcp_tools_run_in_the_callers_folder(tmp_path, monkeypatch):
+    """Ajanların araçları ayrı süreçlerde (MCP sunucuları) çalışır. Her çağrı, çağıranın kullanıcısıyla gider;
+    kullanıcısız çağrı reddedilir ve bu alan ajanların gördüğü araç tanımında yoktur."""
+    import asyncio
+
+    from wellcrew.toolbox import MCPToolbox, ToolError
+    a, b = tmp_path / "users" / "1", tmp_path / "users" / "2"
+    for f in (a, b):
+        with config.as_user(f):
+            db.init_db()
+    monkeypatch.setattr(config, "REQUIRE_USER", True)
+    os.remove(config.DB_PATH)                    # ortak veritabanı yok: sunucular onu açmamalı
+    tb = MCPToolbox()
+    try:
+        with config.as_user(a):
+            tb.call("health", "log_workout", date="2026-03-10", name="squat", weight_kg=80, sets=5, reps=5)
+            got = tb.call("health", "get_workouts", start="2026-03-10", end="2026-03-10")["items"]
+            assert [w["name"] for w in got] == ["squat"]
+        with config.as_user(b):
+            assert tb.call("health", "get_workouts", start="2026-03-10", end="2026-03-10")["items"] == []
+        with pytest.raises(ToolError):
+            tb.call("health", "get_workouts", start="2026-03-10", end="2026-03-10")
+        tools = asyncio.run_coroutine_threadsafe(tb.sessions["health"].list_tools(), tb.loop).result(10).tools
+        props = next(t for t in tools if t.name == "log_workout").inputSchema["properties"]
+        assert "wc_ctx" not in props and "name" in props
+        assert not config.DB_PATH.exists()
+    finally:
+        tb.close()
