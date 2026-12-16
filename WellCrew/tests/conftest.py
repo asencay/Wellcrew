@@ -6,6 +6,12 @@ from pathlib import Path
 os.environ["WELLCREW_FAKE_LLM"] = "1"
 os.environ["WELLCREW_MCP"] = "0"
 os.environ["WELLCREW_OFFLINE"] = "1"
+# Testler bilgisayardaki .env'nin giriş ayarlarından etkilenmesin (OptiPlex'te giriş açık: WELLCREW_AUTH=google).
+# config.load_env_file zaten tanımlı değişkenlere dokunmaz; boş değerler bu yüzden config'ten önce yazılır.
+# Girişi deneyen testler bu ayarları kendileri verir (test_accounts.py).
+for _key in ("WELLCREW_AUTH", "WELLCREW_PUBLIC_URL", "WELLCREW_GOOGLE_CLIENT_ID", "WELLCREW_GOOGLE_CLIENT_SECRET",
+             "WELLCREW_ADMIN_EMAIL", "WELLCREW_CONTACT_EMAIL", "WELLCREW_CONTROLLER"):
+    os.environ[_key] = ""
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402
