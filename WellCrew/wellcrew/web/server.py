@@ -250,7 +250,7 @@ def api_water(body: WaterIn):
     today = clock.today().isoformat()
     db.add_water(today, body.ml, source="demo" if db.demo_mode() else "app")
     data = views.ana(toolbox(), llm())
-    tile = next(t for t in data["right"] if t["key"] == "water")
+    tile = next(t for t in data["right"] + data["more"] if t["key"] == "water")
     return {"tile": tile, "history": data["history"]["water"]}
 
 

@@ -7,13 +7,15 @@ const fmtTR = (n, digits = 0) => Number(n).toLocaleString("tr-TR", { minimumFrac
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const SLOT_TOP = [48, 222, 396];
 const SLOT_DELAY = { L: [60, 140, 220], R: [100, 180, 260] };
+// Koçun durumuna göre mesajın altındaki düğme (pill)
+const PILLS = { data: "data", run: "run", moved: "moved", undone: "undone" };
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("ana", () => ({
     d: JSON.parse(document.getElementById("wc-data").textContent),
     sel: null,          // açık olan geçmiş (kutu anahtarı) ya da null
     hk: null,           // çekmecede gösterilen kutu (kapanırken içerik kaybolmasın diye ayrı tutulur)
-    pill: "none",       // run | moved | ask | undone | none
+    pill: "none",       // data (hiç veri yok) | run | moved | ask | undone | none
     busy: false,
     toast: "",
     shown: 0,           // çekirdekteki sayı (0'dan skora sayarak çıkar)
@@ -32,7 +34,7 @@ document.addEventListener("alpine:init", () => {
     _timers: [],
 
     init() {
-      this.pill = { run: "run", moved: "moved", undone: "undone" }[this.d.coach.state] || "none";
+      this.pill = PILLS[this.d.coach.state] || "none";
       const keys = Object.keys(this.d.history);
       this.hk = keys[0] || null;
       const w = this.waterTile();
@@ -213,7 +215,8 @@ document.addEventListener("alpine:init", () => {
     toggleMiss() { this.missOpen = !this.missOpen; if (this.missOpen) this.missK++; },
 
     // --- su ------------------------------------------------------------------------------------
-    waterTile() { return this.d.right.find((t) => t.key === "water") || null; },
+    // Su kutusu alttaki satırda (eskiden yuvarlağın sağındaydı); ikisine de bakılır
+    waterTile() { return this.d.right.concat(this.d.more).find((t) => t.key === "water") || null; },
     get wLevel() {
       const w = this.waterTile();
       if (!w) return "";
@@ -335,7 +338,7 @@ document.addEventListener("alpine:init", () => {
       for (const k of ["ready", "missing", "chips", "replay", "sync"]) if (!same(this.d[k], fresh[k])) this.d[k] = fresh[k];
       if (!same(this.d.coach, fresh.coach)) {
         this.d.coach = fresh.coach;
-        if (this.pill !== "ask") this.pill = { run: "run", moved: "moved", undone: "undone" }[fresh.coach.state] || "none";
+        if (this.pill !== "ask") this.pill = PILLS[fresh.coach.state] || "none";
       }
       if (this.d.ready.score != null) this.shown = this.d.ready.score;
     },

@@ -40,6 +40,7 @@ COLOR = {"sleep_hours": ("#6A4CE2", "#B4A6F0"), "hrv_ms": ("#C2417F", "#E0A0BF")
 NEUTRAL = ("#574F68", "#C9C3D6")
 SPARK_TINT = {"sleep_hours": "#D2CAF4"}
 LEFT = ["sleep_hours", "hrv_ms", "resting_hr"]                     # hazır olmayı belirleyen saat verileri
+RIGHT = ["steps", "active_kcal", "exercise_min"]                   # gün içindeki hareket (saat ve telefon)
 FILL = ["exercise_min", "active_kcal", "distance_km", "vo2max", "weight_kg", "walking_hr", "resp_rate",
         "cardio_recovery", "body_fat", "flights", "stand_min", "mindful_min"]
 # Toplanan türlerin kutusunda hedef ya da dünkü değer yoksa yazan kısa bilgi
@@ -49,7 +50,7 @@ MEAL_SLOTS = ["breakfast", "lunch", "dinner", "snack"]
 SHORT_NAMES = {"resting_hr": "Dinlenik nabız", "vo2max": "VO2max"}
 
 # "Nasıl karar verdim?" oynatılırken her ajanın adımında hangi kutular yanar.
-AGENT_TILES = {2: LEFT, 4: ["exercise_min"], 5: ["water", "food"]}
+AGENT_TILES = {2: LEFT, 4: ["exercise_min"], 5: ["active_kcal"]}
 TAKVIM, TOPARLANMA = 3, 2
 
 # Geri alırken sorulan nedenler (tasarımdaki üç seçenek) ve öğrenme koduyla eşleşmesi.
@@ -133,18 +134,22 @@ def available(rows: list[dict]) -> set[str]:
     return {m.key for m in METRICS if any(r.get(m.key) is not None for r in rows)}
 
 
-def layout(avail: set[str]) -> dict:
-    """Ana ekranın yerleşimi. Solda hazır olmayı belirleyen saat verileri (uyku, HRV, dinlenik nabız; biri yoksa
-    yerine sıradaki veri), sağda adım, su ve yemek (su ve yemek uygulamada girilir, hep vardır). Kalan veriler
-    alttaki satırda, hiç gelmeyenler "Eksik veriler"de."""
-    pool = [k for k in FILL if k in avail]
+def layout(avail: set[str], has_food: bool = False) -> dict:
+    """Ana ekranın yerleşimi. Yuvarlağın yanında yalnız kendiliğinden gelen en önemli veriler durur (Ahmet, 16 Aralık:
+    elle girilen yemek kutusu orada anlamsız). Solda hazır olmayı belirleyen saat verileri (uyku, HRV, dinlenik nabız),
+    sağda gün içindeki hareket (adım, aktif kalori, egzersiz); biri yoksa yerine sıradaki veri geçer. Kalan veriler
+    alttaki satırda; en sonda isteğe bağlı olanlar: su (bir dokunuşla eklenir) ve yemek (yalnız son 14 günde
+    sohbette öğün yazıldıysa; öğün yazmak zorunlu değil). Hiç gelmeyenler "Eksik veriler"de."""
+    pool = [k for k in FILL if k in avail and k not in RIGHT]
     left = [k for k in LEFT if k in avail]
+    right = [k for k in RIGHT if k in avail]
     while len(left) < 3 and pool:
         left.append(pool.pop(0))
-    first = "steps" if "steps" in avail else (pool.pop(0) if pool else None)
-    right = [k for k in (first, "water", "food") if k]
+    while len(right) < 3 and pool:
+        right.append(pool.pop(0))
+    more = pool + ["water"] + (["food"] if has_food else [])
     missing = [m.key for m in METRICS if m.key not in avail]
-    return {"left": left, "right": right, "more": pool, "missing": missing}
+    return {"left": left, "right": right, "more": more, "missing": missing}
 
 
 def color(key: str) -> tuple[str, str]:
@@ -469,6 +474,10 @@ def undone_text(a: dict, today: date) -> str:
     return "Geri aldın; planın eski hâline döndü. Nedenini not ettim; bir dahakine buna göre karar veririm."
 
 
+NO_DATA = ("Henüz sağlık verin yok. Ayarlar > Hesap'tan Sağlık uygulamandaki verileri yükle ya da iPhone'unu bağla; "
+           "sonra her sabah verine bakarım.")
+
+
 def coach(today: date, ready: dict) -> dict:
     """Koçun bugünkü mesajı ve (varsa) geri alınabilir ana eylemi.
     state: 'run' (bugünkü kontrol yapılmadı), 'none' (değişiklik gerekmedi), 'tip' (Takvim ajanı kapalı; değişikliği
@@ -552,15 +561,15 @@ def ana(tb, llm) -> dict:
     start = (today - timedelta(days=LOOKBACK_DAYS)).isoformat()
     rows = tb.call("health", "get_metrics", start=start, end=today.isoformat())["items"]
     sync = sync_time()
+    h0 = (today - timedelta(days=HISTORY_DAYS - 1)).isoformat()
+    meals = tb.call("health", "get_meals", start=h0, end=today.isoformat())["items"]
     avail = available(rows)
-    lay = layout(avail)
+    lay = layout(avail, has_food=bool(meals))
     hero = lay["left"] + lay["right"]
     cons = learning.constraints()
     ready = recovery.readiness(today, tb, cons["readiness_offset"])
     target = nutrition.targets(db.get_profile())
 
-    h0 = (today - timedelta(days=HISTORY_DAYS - 1)).isoformat()
-    meals = tb.call("health", "get_meals", start=h0, end=today.isoformat())["items"]
     meals_today = [m for m in meals if m["date"] == today.isoformat()]
     food_days = {}
     for m in meals:
@@ -582,6 +591,8 @@ def ana(tb, llm) -> dict:
              "weight_change": weight_change(rows, today)}
     keys = hero + lay["more"]
     state = coach(today, ready)
+    if not avail and config.AUTH and not db.demo_mode():     # yeni hesap: önce verisini eklesin
+        state = {"state": "data", "text": NO_DATA}
     return {
         "today": today.isoformat(),
         "demo": db.demo_mode(),

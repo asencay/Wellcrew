@@ -1,4 +1,4 @@
-/* WellCrew takvim sayfası (C. Canlı tasarımı, 15 Aralık 2026): haftanın saatli takvimi ve yan kart (Gün / Alışveriş).
+/* WellCrew takvim sayfası (C. Canlı tasarımı, 15 Aralık 2026): haftanın saatli takvimi ve yan kart (seçilen gün).
    Renkler: antrenman #F9E0D0, yürüyüş #CFEBE0, kullanıcının etkinliği açık mavi #E4ECFA, koçun işi ahududu (--ac),
    taşınan antrenmanın eski yeri turuncu kesikli. Koçun taşıdığı antrenmanın kayışı static/takvim.js'de (WAAPI). */
 
@@ -98,7 +98,7 @@
 .cn .tabs button[aria-selected="true"] { color: #211A2C }
 .cn .tabs button:active { transform: none }
 .cn .tabs.seg { display: inline-grid; min-width: 270px }
-.cn .pane { display: grid; margin-top: 18px }
+.cn .pane { display: grid }
 .cn .pv { animation: pvA 380ms var(--eo) backwards }
 .cn .pv.k2 { animation-name: pvB }
 @keyframes pvA { from { opacity: 0; transform: translateY(6px); filter: blur(3px) } }
@@ -147,26 +147,10 @@
 .cn .mnh span:first-child { font-weight: 600; color: #211A2C }
 .cn .emp { margin: 4px 0 0; font-size: 15px; color: #574F68 }
 
-/* Alışveriş */
-.cn .shl { max-height: 560px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 0 8px 24px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent) }
-.cn .sg + .sg { margin-top: 10px }
-.cn .sgh { margin: 0 0 2px; font-size: 13.5px; font-weight: 600; color: #6E6782 }
-.cn .sh { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; min-height: 44px; border: 0; background: transparent;
-  text-align: left; font-size: 15px; border-radius: 12px; padding: 0 6px; color: #211A2C }
-.cn .sh:active { transform: none; background: #F7F6FA }
-.cn .bx { width: 24px; height: 24px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px #8C84A0; display: grid; place-items: center; transition: background-color 200ms ease, box-shadow 200ms ease }
-.cn .bx path { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 260ms var(--eo) }
-.cn .sh.on .bx { background: var(--ac); box-shadow: inset 0 0 0 1.5px var(--ac) }
-.cn .sh.on .bx path { stroke-dashoffset: 0 }
-.cn .sh .nm { transition: color 200ms ease }
-.cn .sh.on .nm { color: #6E6782; text-decoration: line-through }
-.cn .shn { margin: 14px 0 0; font-size: 14px; color: #574F68 }
-
 @media (hover: hover) and (pointer: fine) {
   .cn .dh:not(.sel):hover { background: #ECE8F3 }
   .cn .dc:not(.sel):hover { box-shadow: inset 0 0 0 2px #D9D3E4 }
-  .cn .sh:hover, .cn button.rw:hover { background: #F7F6FA }
+  .cn button.rw:hover { background: #F7F6FA }
   .cn .tabs button[aria-selected="false"]:hover { color: #211A2C }
 }
 @media (max-width: 1100px) { .cn .side { max-width: none; flex-basis: 100% } }

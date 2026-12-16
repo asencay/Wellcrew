@@ -69,14 +69,8 @@
 
     <aside class="side" :aria-label="day.full">
       <div class="card">
-        <div class="tabs" :class="tab === 'shop' ? 'r' : ''" role="tablist" aria-label="Gün ayrıntısı">
-          <span class="th" aria-hidden="true"></span>
-          <button role="tab" :aria-selected="tab === 'day' ? 'true' : 'false'" @click="setTab('day')">Gün</button>
-          <button role="tab" :aria-selected="tab === 'shop' ? 'true' : 'false'" @click="setTab('shop')">Alışveriş</button>
-        </div>
         <div class="pane">
-          <template x-if="tab === 'day'">
-            <div class="pv" :class="pk % 2 ? 'k2' : ''" role="tabpanel">
+            <div class="pv" :class="pk % 2 ? 'k2' : ''">
               <div class="ph"><h2 class="disp" x-text="day.full"></h2><span x-show="day.today">Bugün</span></div>
 
               <template x-for="ci in day.cards" :key="'c' + ci + d.cards[ci].state">
@@ -120,23 +114,6 @@
                 </div>
               </template>
             </div>
-          </template>
-
-          <template x-if="tab === 'shop'">
-            <div class="pv" :class="pk % 2 ? 'k2' : ''" role="tabpanel">
-              <div class="ph"><h2 class="disp">Haftanın listesi</h2><span class="num" x-show="d.shop.items.length" x-text="shopCount"></span></div>
-              <div class="shl" x-show="d.shop.items.length">
-                <template x-for="g in shopGroups" :key="g.name">
-                  <div class="sg">
-                    <p class="sgh" x-text="g.name"></p>
-                    <template x-for="it in g.items" :key="it.id"><button class="sh" :class="it.done ? 'on' : ''" role="checkbox" :aria-checked="it.done ? 'true' : 'false'" @click="toggleShop(it)"><span class="bx" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="nm" x-text="it.title"></span></button></template>
-                  </div>
-                </template>
-              </div>
-              <p class="emp" x-show="!d.shop.items.length">Bu hafta için alışveriş listesi yok.</p>
-              <p class="shn">Liste pazar akşamı haftanın menüsüne göre yenilenir.</p>
-            </div>
-          </template>
         </div>
       </div>
     </aside>

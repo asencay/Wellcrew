@@ -47,21 +47,25 @@ def test_layout_puts_missing_types_under_missing():
     avail = {"sleep_hours", "hrv_ms", "resting_hr", "steps", "active_kcal", "exercise_min", "distance_km", "weight_kg"}
     lay = views.layout(avail)
     assert lay["left"] == ["sleep_hours", "hrv_ms", "resting_hr"]
-    assert lay["right"] == ["steps", "water", "food"]
-    assert lay["more"] == ["exercise_min", "active_kcal", "distance_km", "weight_kg"]
+    # yuvarlağın sağında kendiliğinden gelen hareket verileri; elle girilen su ve yemek değil (Ahmet, 16 Aralık)
+    assert lay["right"] == ["steps", "active_kcal", "exercise_min"]
+    # su en sonda, isteğe bağlı; öğün yazılmadıysa yemek kutusu hiç yok
+    assert lay["more"] == ["distance_km", "weight_kg", "water"]
+    assert views.layout(avail, has_food=True)["more"] == ["distance_km", "weight_kg", "water", "food"]
     # VO2max ve onun telefonunun göndermediği ek türler "Eksik veriler"de (tasarımdaki gibi 8 tane)
     assert lay["missing"] == ["vo2max", "walking_hr", "resp_rate", "cardio_recovery", "body_fat", "flights",
                               "stand_min", "mindful_min"]
     # ek türleri gönderen biri: hepsi alttaki küçük kutularda, eksikte yok
     lay = views.layout(avail | {"walking_hr", "flights", "body_fat"})
-    assert lay["more"][-3:] == ["walking_hr", "body_fat", "flights"] and "flights" not in lay["missing"]
-    # HRV gelmeyen biri: solda yerini sıradaki veri alır, HRV eksiklerde
+    assert lay["more"][-4:] == ["walking_hr", "body_fat", "flights", "water"] and "flights" not in lay["missing"]
+    # HRV gelmeyen biri: solda yerini alttaki sıradaki veri alır, HRV eksiklerde; sağdaki hareket verisi yerinde kalır
     lay = views.layout({"sleep_hours", "resting_hr", "steps", "exercise_min", "weight_kg"})
-    assert lay["left"] == ["sleep_hours", "resting_hr", "exercise_min"]
-    assert "hrv_ms" in lay["missing"] and "exercise_min" not in lay["more"]
-    # hiç saat verisi yok: su ve yemek yine görünür
+    assert lay["left"] == ["sleep_hours", "resting_hr", "weight_kg"]
+    assert lay["right"] == ["steps", "exercise_min"]
+    assert "hrv_ms" in lay["missing"] and lay["more"] == ["water"]
+    # hiç veri yok: yuvarlağın yanı boş, yalnız su kutusu alttaki satırda
     lay = views.layout(set())
-    assert lay["left"] == [] and lay["right"] == ["water", "food"]
+    assert lay["left"] == [] and lay["right"] == [] and lay["more"] == ["water"]
 
 
 def test_page_data_low_day(low_day, tb, llm):
@@ -72,7 +76,8 @@ def test_page_data_low_day(low_day, tb, llm):
     assert re.search(r"yarın \d\d:\d\d'(da|de|ta|te)$", d["coach"]["pill"])
     assert d["chips"][0] == "Neden taşıdın?"
     assert [t["key"] for t in d["left"]] == ["sleep_hours", "hrv_ms", "resting_hr"]
-    assert [t["key"] for t in d["right"]] == ["steps", "water", "food"]
+    assert [t["key"] for t in d["right"]] == ["steps", "active_kcal", "exercise_min"]
+    assert [t["key"] for t in d["more"]][-2:] == ["water", "food"]        # örnek veride öğün var
     # nabız "canlı" gösterilmez: her kutuda verinin geldiği zaman yazar
     hr = d["left"][2]
     assert hr["label"] == "Dinlenik nabız" and hr["when"]
@@ -177,7 +182,8 @@ def test_why_chip_explains_the_move(low_day, client):
 def test_chat_logs_meal_and_food_tile_updates(low_day, client):
     client.post("/api/chat", json={"text": "kahvaltıda 2 yumurta yedim"}, headers=H)
     page = client.get("/api/ana").json()
-    food = next(t for t in page["right"] if t["key"] == "food")
+    assert all(t["key"] != "food" for t in page["left"] + page["right"])      # yemek yuvarlağın yanında değil
+    food = next(t for t in page["more"] if t["key"] == "food")
     assert food["spark"]["slots"][0] is True and food["value"][0][0] != "0"
 
 
@@ -194,9 +200,9 @@ def test_no_data_page_still_works(client):
     db.set_setting("demo_today", None)
     d = client.get("/api/ana").json()
     assert d["ready"]["score"] is None and d["ready"]["word"] == "Veri yok"
-    assert [t["key"] for t in d["right"]] == ["water", "food"]
+    assert d["left"] == [] and d["right"] == [] and [t["key"] for t in d["more"]] == ["water"]
     assert len(d["missing"]) == 16
-    assert d["coach"]["state"] == "run"
+    assert d["coach"]["state"] == "run"            # giriş kapalıyken (tek kullanıcı) eskisi gibi
     assert client.get("/").status_code == 200
 
 

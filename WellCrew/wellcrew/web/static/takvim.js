@@ -12,7 +12,6 @@ document.addEventListener("alpine:init", () => {
     week: 0,
     wk: 0,              // hafta her değişince artar: sütunlar ve etkinlikler giriş hareketiyle yeniden çizilir
     sel: 0,             // seçili gün (0 pazartesi)
-    tab: "day",         // day | shop
     pk: 0,              // yan kartın içeriği her değişince artar (kısa geçiş hareketi)
     open: null,         // hareketleri açık olan antrenman
     ask: null,          // "Neden?" sorusu açık olan taşıma kartı
@@ -57,12 +56,10 @@ document.addEventListener("alpine:init", () => {
     },
     // Takvimde bir antrenmana dokununca o gün seçilir ve hareketleri açılır
     pickEvent(i, e) {
-      this.tab = "day";
       this.pick(i);
       const row = this.d.days[i].rows.find((r) => r.id === e.id);
       if (row && row.ex.length) this.open = e.id;
     },
-    setTab(t) { if (t !== this.tab) { this.tab = t; this.pk++; } },
     toggle(id) { this.open = this.open === id ? null : id; },
     show(fresh, week) {
       this.calm = false; this.gone = [];
@@ -136,7 +133,6 @@ document.addEventListener("alpine:init", () => {
     replay() {
       const c = this.d.cards.find((x) => x.state === "done" && x.from != null && x.to != null);
       if (!c) return;
-      if (this.tab !== "day") this.setTab("day");
       this.pick(c.to);
       this.$nextTick(() => this.playMoves(false));
     },
@@ -177,30 +173,6 @@ document.addEventListener("alpine:init", () => {
       el.animate([{ transform: "none" }, { transform: "translate(" + o.x + "px, " + o.y + "px)" }],
         { duration: 900, easing: EIO, fill: "forwards" });
       return 920;
-    },
-
-    // --- alışveriş listesi -----------------------------------------------------------------------
-    get shopGroups() {
-      const groups = [];
-      for (const it of this.d.shop.items) {
-        let g = groups.find((x) => x.name === it.group);
-        if (!g) { g = { name: it.group, items: [] }; groups.push(g); }
-        g.items.push(it);
-      }
-      return groups;
-    },
-    get shopCount() {
-      const items = this.d.shop.items;
-      return items.filter((x) => x.done).length + "/" + items.length + " alındı";
-    },
-    async toggleShop(it) {
-      it.done = !it.done;
-      try {
-        await this.post("/api/shopping/" + it.id, { done: it.done });
-      } catch (e) {
-        it.done = !it.done;
-        this.say("Liste kaydedilemedi. " + e.message);
-      }
     },
   }));
 });

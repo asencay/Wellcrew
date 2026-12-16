@@ -460,6 +460,9 @@ def test_health_file_upload(site):
     accounts.invite("ayse@gmail.com")
     admin = accounts.find_user(ADMIN)
     assert page_data(site)["account"]["history"] == {"state": "yok"}
+    # yeni hesap: ana sayfa önce veri eklemeyi söyler (Ayarlar > Hesap'a giden düğme)
+    ana = site.get("/api/ana").json()
+    assert ana["coach"]["state"] == "data" and "Ayarlar > Hesap" in ana["coach"]["text"]
     raw = {**H, "Content-Type": "application/octet-stream"}
     # başlıksız istek (başka bir siteden) reddedilir
     assert site.post("/api/hesap/saglik-dosyasi", content=health_zip()).status_code == 403
@@ -474,6 +477,8 @@ def test_health_file_upload(site):
         assert [w["name"] for w in db.workouts_between(today, today)] == ["koşu"]
     assert not list(accounts.folder(admin).glob("saglik-yukleme-*"))      # dosya okununca silindi
     assert page_data(site)["account"]["history"]["state"] == "bitti"
+    ana = site.get("/api/ana").json()
+    assert ana["coach"]["state"] != "data" and [t["key"] for t in ana["right"]] == ["steps"]
     # aynı dosya yeniden yüklenirse antrenman çift olmaz
     assert site.post("/api/hesap/saglik-dosyasi", headers=raw, content=health_zip()).status_code == 202
     assert wait_history(site)["workouts"] == 1

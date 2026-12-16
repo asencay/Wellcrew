@@ -129,7 +129,7 @@
 .cn .dots i:nth-child(2){animation-delay:150ms}
 .cn .dots i:nth-child(3){animation-delay:300ms}
 @keyframes dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-5px)}}
-.cn .act{display:grid;justify-items:center;animation:rise 620ms var(--eo) 1900ms backwards}
+.cn .act{display:grid;justify-items:center;animation:rise 620ms var(--eo) 1700ms backwards}
 .cn .pill{display:inline-flex;align-items:center;gap:12px;min-height:52px;padding:4px 4px 4px 6px;border-radius:999px;background:#FFFFFF;box-shadow:0 0 0 1px #E2DDEB;transition:box-shadow 300ms ease}
 .cn .act.hl .pill{box-shadow:0 0 0 2.5px #E36414}
 .cn .pi{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none}
@@ -139,7 +139,7 @@
 .cn .lay:not(.off) .rs{animation:rise 420ms var(--eo) backwards}
 .cn .xb2,.cn .yx,.cn .xb{width:44px;height:44px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;color:#574F68;flex:none}
 @media (hover:hover) and (pointer:fine){.cn .tb:hover{background:#FFFFFF}.cn .rs:hover{border-color:#211A2C}.cn .wbtn:not(:disabled):hover .plus{transform:scale(1.12)}.cn .rp:not([aria-pressed="true"]):hover{background:#3A3142}.cn .pb:hover,.cn .snd:hover{background:var(--ac-h)}.cn .xb2:hover,.cn .yx:hover,.cn .xb:hover{background:#ECE8F3;color:#211A2C}.cn .mt:not(.on):not(.hl) .tb:hover{box-shadow:inset 0 0 0 1.5px #CFC8DC}.cn .mtg:hover{background:#ECE8F3;color:#211A2C}}
-.cn .askw{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:12px;animation:rise 620ms var(--eo) 1600ms backwards}
+.cn .askw{align-self:stretch;display:flex;flex-direction:column;gap:12px;margin-top:4px;animation:rise 620ms var(--eo) 1800ms backwards}
 .cn .you{align-self:center;display:inline-flex;align-items:center;gap:6px;font-size:15px;color:#574F68;background:#ECE8F3;border-radius:999px;padding:2px 2px 2px 18px;min-height:48px;max-width:100%;animation:rise 360ms var(--eo) backwards}
 .cn .you b{color:#211A2C;font-weight:600}
 .cn .inp{display:flex;align-items:center;gap:8px;background:#FFFFFF;border:1.5px solid #8C84A0;border-radius:999px;padding:5px 5px 5px 24px;transition:border-color 200ms ease,box-shadow 200ms ease}
@@ -218,3 +218,10 @@
 .cn .err{color:#B3261E}
 @media (max-width:1279px){.cn .hero{transition:none}.cn .tile{height:136px}.cn .tile .tb{background:#FFFFFF;border-radius:24px}}
 .cn .tile .wbtn{top:calc(50% - 42px)}
+/* Su kutusu alttaki satırda: şişe sağda, + düğmesi şişenin köşesinde */
+.cn .mt .wbtn{left:auto;right:20px;top:calc(50% - 42px)}
+.cn .mt .pop{left:auto;right:12px;top:0}
+.cn .pb.hl{display:inline-flex;align-items:center;text-decoration:none}
+/* Görünmeyen düğme katmanları yer kaplamasın (telefonda "Neden?" seçenekleri iki satır olup soru kutusunu aşağı itiyordu) */
+.cn .act{position:relative}
+.cn .act .lay.off{position:absolute;inset:0 0 auto 0}

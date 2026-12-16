@@ -75,13 +75,18 @@
     </div>
   </div>
 
-  <!-- Koçun mesajı ve yaptığı değişiklik (geri alınabilir) -->
+  <!-- Koçun mesajı, yaptığı değişiklik (geri alınabilir) ve koça soru. Soru kutusu mesajın hemen altında: veri
+       çoğalınca sayfanın en altında kalıyordu (Ahmet, 16 Aralık). -->
   <div class="mbk">
+    <template x-if="q && mode === 'ans'"><div class="you"><span><b>Sen:</b> <span x-text="q"></span></span><button class="yx" aria-label="Günün özetine dön" @click="toDay()"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></div></template>
     <div class="msg" :class="msgLong ? 'long' : ''" aria-live="polite">
       <template x-if="thinking"><span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="sr">Koç düşünüyor</span></span></template>
       <template x-for="ln in lines" :key="ln.k"><p class="ln" :class="ln.li ? 'li' : ''"><template x-for="w in ln.words" :key="w.k"><span class="wd" :style="w.st" x-text="w.t"></span></template></p></template>
     </div>
-    <div class="act" :class="actHl ? 'hl' : ''">
+    <div class="act" :class="actHl ? 'hl' : ''" x-show="pill !== 'none'">
+      <div class="lay" :class="pill === 'data' ? '' : 'off'" :aria-hidden="pill === 'data' ? 'false' : 'true'">
+        <div class="pill"><span class="pi" style="background: var(--tint)"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4.5M7.5 9L12 4.5 16.5 9M5 14v4.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V14" fill="none" stroke="#B42752" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt">Apple Sağlık</span><a class="pb hl" href="/ayarlar#hesap">Verini ekle</a></div>
+      </div>
       <div class="lay" :class="pill === 'run' ? '' : 'off'" :aria-hidden="pill === 'run' ? 'false' : 'true'">
         <div class="pill"><span class="pi" style="background: #ECE8F3"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M5.6 7.6l1.4 1.4M18.4 7.6L17 9M3 15h2.5M18.5 15H21M7.5 15a4.5 4.5 0 019 0M3 19h18" fill="none" stroke="#2A1F3D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt">Sabah kontrolü</span><button class="pb" @click="runMorning()" :disabled="busy"><span x-show="!busy">Şimdi yap</span><span class="dots" x-show="busy" aria-label="Koç çalışıyor"><i></i><i></i><i></i></span></button></div>
       </div>
@@ -97,6 +102,10 @@
       <div class="lay" :class="pill === 'undone' ? '' : 'off'" :aria-hidden="pill === 'undone' ? 'false' : 'true'">
         <div class="pill" style="padding-right: 20px"><span class="pi" style="background: #DDF1E9"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0B7A4E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="d.coach.undonePill || d.coach.pill"></span></div>
       </div>
+    </div>
+    <div class="askw">
+      <form class="inp" @submit.prevent="ask(input)"><label class="sr" for="cn-q">Koça sor</label><input id="cn-q" x-model="input" placeholder="Koça bir şey sor…" autocomplete="off" maxlength="500"><button class="snd" type="submit" aria-label="Gönder" :disabled="thinking"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></form>
+      <div class="chips"><template x-for="c in d.chips" :key="c"><button class="chip" :disabled="thinking" @click="ask(c)" x-text="c"></button></template></div>
     </div>
   </div>
 
@@ -128,9 +137,13 @@
   <template x-for="(t, i) in d.more" :key="t.key">
     <div class="mt" :class="tileCls(t.key)" :style="'--c: ' + t.color + '; animation-delay: ' + (300 + i * 70) + 'ms'">
       <button class="tb" :aria-pressed="sel === t.key ? 'true' : 'false'" aria-controls="cn-hist" @click="pick(t.key)">
-        <span class="tx"><span class="tl"><span x-text="t.label"></span></span><span class="tv disp num" x-html="valueHtml(t)"></span><span class="ts"><b x-text="t.when"></b><span x-text="t.sub"></span></span></span>
-        <span class="tz" :class="t.spark.kind === 'ring' ? 'ringw' : ''" aria-hidden="true" x-html="spark(t, false)"></span>
+        <span class="tx"><span class="tl"><span x-text="t.label"></span></span><span class="tv disp num" x-html="valueHtml(t)"></span><span class="ts"><b x-text="whenOf(t)"></b><span x-text="subOf(t)"></span></span></span>
+        <span class="tz" :class="t.spark.kind === 'ring' ? 'ringw' : ''" aria-hidden="true" :style="t.key === 'water' ? 'width: 56px; height: 84px' : ''" x-html="spark(t, false)"></span>
       </button>
+      <template x-if="t.key === 'water'">
+        <button class="wbtn" @click="addWater()" :aria-label="d.waterStep + ' ml su ekle'"><svg width="56" height="84" viewBox="0 0 56 84" style="overflow: visible"><defs><clipPath id="cn-wclip"><rect x="5" y="5" width="46" height="74" rx="14"></rect></clipPath></defs><rect x="3" y="3" width="50" height="78" rx="16" fill="#FFFFFF" stroke="#BED8F6" stroke-width="2"></rect><g clip-path="url(#cn-wclip)"><g class="wl" :style="wLevel"><g class="wv2"><path d="M-46 4 q11.5 -6 23 0 t23 0 t23 0 t23 0 t23 0 t23 0 V96 H-46 Z" fill="#257DE0" fill-opacity=".28"></path></g><g class="wv"><path d="M-46 4 q11.5 -6 23 0 t23 0 t23 0 t23 0 t23 0 t23 0 V96 H-46 Z" transform="translate(0 3)" fill="#257DE0"></path></g></g></g></svg><span class="plus" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1.5v9M1.5 6h9" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"></path></svg></span></button>
+      </template>
+      <template x-if="t.key === 'water' && adds > 0"><span class="pop" :class="adds % 2 ? 'pa2' : 'pb2'" aria-hidden="true" x-text="'+' + d.waterStep + ' ml'"></span></template>
     </div>
   </template>
 </section>
@@ -189,14 +202,6 @@
   </div>
 </section>
 
-<!-- Koça soru -->
-<section class="wrap" style="margin-top: 22px">
-  <div class="askw">
-    <template x-if="q && mode === 'ans'"><div class="you"><span><b>Sen:</b> <span x-text="q"></span></span><button class="yx" aria-label="Günün özetine dön" @click="toDay()"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></div></template>
-    <form class="inp" @submit.prevent="ask(input)"><label class="sr" for="cn-q">Koça sor</label><input id="cn-q" x-model="input" placeholder="Koça bir şey sor…" autocomplete="off" maxlength="500"><button class="snd" type="submit" aria-label="Gönder" :disabled="thinking"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></form>
-    <div class="chips"><template x-for="c in d.chips" :key="c"><button class="chip" :disabled="thinking" @click="ask(c)" x-text="c"></button></template></div>
-  </div>
-</section>
 </main>
 
 <footer class="wrap foot">
