@@ -229,22 +229,36 @@
               <li>
                 <span class="ksn disp" aria-hidden="true">1</span>
                 <div class="ksb">
-                  <b>Kestirmeyi ekle</b>
+                  <b>Adresini kopyala</b>
+                  <p>Kestirme verini doğrudan bu adrese gönderir. Adres yalnız senin, kimseyle paylaşma.</p>
+                  <div class="url">
+                    <code class="num" x-text="ph.url"></code>
+                    <span class="ub">
+                      <button class="gh cp" :class="copied === 'url' ? 'done' : ''" @click="copy('url')"><span class="a">Kopyala</span><span class="b">Kopyalandı</span></button>
+                      <button class="gh" :disabled="busy" @click="newPhone()">Yenile</button>
+                    </span>
+                  </div>
+                </div>
+              </li>
+              <li>
+                <span class="ksn disp" aria-hidden="true">2</span>
+                <div class="ksb">
+                  <b>Kestirmeyi ekle, adresini yapıştır</b>
                   <template x-if="ph.link">
                     <div>
-                      <p>iPhone'unda dokun ve kestirmeyi ekle. Adı <span x-text="ph.name"></span> kalsın.</p>
+                      <p>iPhone'unda dokun ve kestirmeyi ekle; adı <span x-text="ph.name"></span> kalsın. Sonra Kestirmeler'de kestirmenin üstündeki ⋯ düğmesine dokun, en üstteki “<span x-text="ph.placeholder"></span>” yazısını silip adresini yapıştır.</p>
                       <a class="pr hl" :href="ph.link" target="_blank" rel="noopener">Kestirmeyi ekle</a>
                     </div>
                   </template>
                   <template x-if="!ph.link">
                     <div>
-                      <p>Kestirmeler'de yeni kestirme aç, ne yapmasını istediğini yazdığın kutuya bu metni yapıştır.</p>
+                      <p>Kestirmeler'de yeni kestirme aç, ne yapmasını istediğini yazdığın kutuya bu metni yapıştır. Oluşan kestirmenin en üstündeki “<span x-text="ph.placeholder"></span>” yazısını silip adresini yapıştır.</p>
                       <button class="gh cp" :class="copied === 'recipe' ? 'done' : ''" @click="copy('recipe')"><span class="a">Metni kopyala</span><span class="b">Kopyalandı</span></button>
                     </div>
                   </template>
                   <template x-if="d.account.admin">
                     <div class="kad">
-                      <p class="ksf">Yönetici: kestirmeyi kendi iPhone'unda kurup sınadıktan sonra paylaş ve iCloud bağlantısını buraya yapıştır. Herkes onu bu adımda görür; kestirmede kimsenin adresi durmaz.</p>
+                      <p class="ksf">Yönetici: kestirmeyi kendi iPhone'unda kurup paylaş ve iCloud bağlantısını buraya yapıştır; herkes onu bu adımda görür. Paylaşırken en üstteki kutuda “<span x-text="ph.placeholder"></span>” yazsın; kendi adresini paylaştıktan sonra yapıştır.</p>
                       <form class="ia" @submit.prevent="saveLink()">
                         <label class="sr" for="cs-ks">Kestirmenin iCloud bağlantısı</label>
                         <input id="cs-ks" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.icloud.com/shortcuts/…" x-model="lnk" maxlength="300">
@@ -256,16 +270,16 @@
                 </div>
               </li>
               <li>
-                <span class="ksn disp" aria-hidden="true">2</span>
+                <span class="ksn disp" aria-hidden="true">3</span>
                 <div class="ksb">
-                  <b>Bu iPhone'u bağla</b>
-                  <p>Kestirme adresini kaydeder ve ilk veriyi gönderir. Sorduğu her izne “Her Zaman İzin Ver” de.</p>
-                  <a class="pr hl" x-show="ios" :href="ph.connect">Bu iPhone'u bağla</a>
-                  <p class="ksf" x-show="!ios">Bu sayfayı iPhone'unda aç ve buradaki düğmeye dokun.</p>
+                  <b>Bir kez dene</b>
+                  <p>Sorduğu her izne “Her Zaman İzin Ver” de. Sonunda “WellCrew: … günün verisi alındı” yazmalı.</p>
+                  <a class="pr hl" x-show="ios" :href="ph.run">Kestirmeyi çalıştır</a>
+                  <p class="ksf" x-show="!ios">Bu sayfayı iPhone'unda açıp düğmeye dokun ya da Kestirmeler'de WellCrew'a dokun.</p>
                 </div>
               </li>
               <li>
-                <span class="ksn disp" aria-hidden="true">3</span>
+                <span class="ksn disp" aria-hidden="true">4</span>
                 <div class="ksb">
                   <b>Sabah ve akşam kendisi göndersin</b>
                   <p>Kestirmeler'de Otomasyon sekmesinden yeni bir Günün Saati otomasyonu kur: her gün 09:00, Hemen Çalıştır, kestirme WellCrew. Bir tane de 21:00 için kur.</p>
@@ -273,14 +287,7 @@
                 </div>
               </li>
             </ol>
-            <div class="url">
-              <code class="num" x-text="ph.url"></code>
-              <span class="ub">
-                <button class="gh cp" :class="copied === 'url' ? 'done' : ''" @click="copy('url')"><span class="a">Kopyala</span><span class="b">Kopyalandı</span></button>
-                <button class="gh" :disabled="busy" @click="newPhone()">Yenile</button>
-              </span>
-            </div>
-            <p class="ksf kfo">Bu adres yalnız senin, kimseyle paylaşma. Yenilersen eski adres çalışmaz; 2. adımı yeniden yap.</p>
+            <p class="ksf kfo">iCloud ya da bilgisayar gerekmez: kestirme veriyi telefondan doğrudan bu siteye gönderir. Adresini yenilersen yenisini kestirmeye yeniden yapıştır.</p>
           </div></div>
 
           <div class="hr" style="animation-delay: 180ms">

@@ -9,7 +9,7 @@ import os
 import re
 import stat
 import time
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
@@ -247,17 +247,19 @@ def page_data(client, path="/ayarlar") -> dict:
 
 
 def test_phone_setup_steps(site):
-    """Ayarlar > Hesap: 'Bu iPhone'u bağla' kestirmeyi kişiye özel adresle açar; kestirme bağlantısını yalnız
-    yönetici kaydeder; yazarak oluşturma metninde kimsenin adresi yoktur."""
+    """Ayarlar > Hesap: adres kestirmenin en üstündeki kutuya yapıştırılır (telefonda dosya, iCloud Drive yok);
+    "Kestirmeyi çalıştır" bağlantısında adres yoktur; kestirme bağlantısını yalnız yönetici kaydeder; yazarak
+    oluşturma metninde kimsenin adresi yoktur."""
     sign_up(site)
     me = accounts.users()[0]
     phone = page_data(site)["account"]["phone"]
     assert phone["url"].endswith(f"/api/saglik/{me['phone_token']}")
-    assert phone["connect"] == ("shortcuts://run-shortcut?name=WellCrew&input=text&text="
-                                + quote(phone["url"], safe=""))
+    assert phone["run"] == "shortcuts://run-shortcut?name=WellCrew&input=text&text=dene"
+    assert phone["placeholder"] == "ADRESİNİ BURAYA YAPIŞTIR"
     assert phone["link"] == "" and phone["state"] == "none"
     recipe = phone["recipe"]
-    assert "URL İçeriğini Al" in recipe and "adres.txt" in recipe and me["phone_token"] not in recipe
+    assert "URL İçeriğini Al" in recipe and phone["placeholder"] in recipe and me["phone_token"] not in recipe
+    assert "adres.txt" not in recipe and "iCloud" not in recipe and "/api/saglik/" in recipe
     assert all(f"kod: {code}" in recipe for code in ("uyku", "hrv", "nabiz", "adim", "kalori", "egzersiz",
                                                      "mesafe", "vo2", "kilo"))
     # yöneticinin paylaştığı iCloud bağlantısı
@@ -268,9 +270,9 @@ def test_phone_setup_steps(site):
                 "https://www.icloud.com/shortcuts/<b>x</b>"):
         assert site.post("/api/hesap/kestirme", headers=H, json={"link": bad}).status_code == 422
     assert page_data(site)["account"]["phone"]["link"] == link.lower()
-    # yeni adres: bağlama bağlantısı da yenilenir
+    # yeni adres: eskisi çalışmaz (kullanıcı yenisini kestirmeye yapıştırır)
     r = site.post("/api/hesap/telefon", headers=H).json()
-    assert r["connect"].endswith(quote(r["url"], safe="")) and me["phone_token"] not in r["url"]
+    assert me["phone_token"] not in r["url"] and "/api/saglik/" in r["url"]
     # davetli kullanıcı: bağlantıyı görür, değiştiremez; bağlantı varken yazarak oluşturma metni ona gitmez
     accounts.invite("ayse@gmail.com")
     site.post("/api/cikis", headers=H)

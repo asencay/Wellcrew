@@ -83,8 +83,9 @@ Varsayılan olarak giriş kapalıdır: web arayüzü tek kullanıcılı çalış
   açıkken kullanıcısı belli olmayan veritabanı erişimi hata verir (`config.REQUIRE_USER`).
 - Telefon: her kullanıcının kişiye özel adresi var (Ayarlar > Hesap): `POST /api/saglik/<anahtar>`. Apple Sağlık
   kestirmesi son 3 günün verisini her sabah ve akşam bu adrese gönderir (düz metin, aynı satır biçimi). Herkes
-  aynı WellCrew kestirmesini kullanır; "Bu iPhone'u bağla" düğmesi adresi telefona kaydeder. Yönetici kestirmeyi
-  bir kez kurup iCloud bağlantısını Ayarlar > Hesap'a yapıştırır: [docs/KESTIRME_WEB.md](docs/KESTIRME_WEB.md).
+  aynı WellCrew kestirmesini kullanır; kullanıcı kendi adresini kestirmenin en üstündeki kutuya bir kez yapıştırır
+  (telefonda dosya ya da iCloud Drive gerekmez). Yönetici kestirmeyi bir kez kurup iCloud bağlantısını
+  Ayarlar > Hesap'a yapıştırır: [docs/KESTIRME_WEB.md](docs/KESTIRME_WEB.md).
 - Geçmiş veriler: Ayarlar > Hesap > Apple Sağlık > "Dosya yükle". iPhone'un Sağlık uygulamasından dışa aktarılan zip
   (Türkçe telefonda adı "dışa aktarılan.zip") telefondan ya da bilgisayardan yüklenir (`web/gecmis.py`,
   `POST /api/hesap/saglik-dosyasi`, en çok 1 GB). Dosya kullanıcının klasörüne geçici yazılır, arka planda okunur

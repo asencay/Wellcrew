@@ -156,8 +156,10 @@ def fmt_hours(hours) -> str:
     return f"{h} sa {mi:02d} dk" if h else f"{mi} dk"
 
 
-SHORTCUT_NAME = "WellCrew"           # web sürümündeki kestirmenin adı: "Bu iPhone'u bağla" düğmesi onu bu adla açar
-SHORTCUT_ADDRESS = "WellCrew/adres.txt"   # kestirmenin kişiye özel adresi sakladığı dosya (iCloud Drive > Kestirmeler)
+SHORTCUT_NAME = "WellCrew"           # web sürümündeki kestirmenin adı: "Dene" düğmesi onu bu adla açar
+# Web kestirmesinin en üstündeki Metin kutusu. Paylaşılan kestirmede bu yazı durur; her kullanıcı kendi adresini
+# (Ayarlar > Hesap) bir kez buraya yapıştırır. Adres telefonda dosyaya yazılmaz: iCloud Drive gerekmez.
+SHORTCUT_PLACEHOLDER = "ADRESİNİ BURAYA YAPIŞTIR"
 
 
 def _health_lines(metrics) -> str:
@@ -178,9 +180,10 @@ def shortcut_description(web: bool = False) -> str:
     """iPhone Kestirmeler'deki 'yazarak kestirme oluşturma' kutusuna yapıştırılacak metin.
 
     web=False: metni iCloud Drive'a dosya olarak yazar (tek kullanıcılı sürüm, bilgisayar klasörü okur).
-    web=True: metni kişiye özel web adresine gönderir (hesaplı sürüm). Adres metnin içinde durmaz: WellCrew'daki
-    "Bu iPhone'u bağla" düğmesi kestirmeyi adresle bir kez çalıştırır, kestirme adresi telefonda bir dosyaya
-    kaydeder. Böylece aynı kestirme iCloud bağlantısıyla herkesle paylaşılabilir, kimsenin adresi içinde gitmez."""
+    web=True: metni kişiye özel web adresine gönderir (hesaplı sürüm). Adres kestirmenin en üstündeki Metin
+    kutusunda durur; metinde kimsenin adresi yoktur, kutuda SHORTCUT_PLACEHOLDER yazar. Kullanıcı kendi adresini
+    oraya bir kez yapıştırır. Böylece aynı kestirme iCloud bağlantısıyla herkesle paylaşılabilir ve telefonda
+    hiçbir dosya (iCloud Drive) gerekmez."""
     # Tek kullanıcılı (dosyalı) sürüm koçun kullandığı dokuz türü ister; web sürümü ekranda görünen bütün türleri.
     find = ("Her veri türü için ayrı bir Sağlık Örneklerini Bul eylemi kullan; başlangıç tarihi son 3 gün içinde "
             "olsun:\n" + _health_lines(METRICS if web else CORE) + "\n" + _ROWS)
@@ -189,12 +192,12 @@ def shortcut_description(web: bool = False) -> str:
                 + find + " Bu metni iCloud Drive'da Kestirmeler klasörünün içindeki WellCrew klasörüne, adı saglik- "
                 "ve bugünün tarihi (yyyy-MM-dd) olan bir .txt dosyası olarak kaydet. Nereye kaydedileceğini sorma, "
                 "aynı adlı dosya varsa üzerine yaz. Sonunda sonuç gösterme.")
-    folder, name = SHORTCUT_ADDRESS.split("/")
     return (f"{SHORTCUT_NAME} adında, Sağlık uygulamasından son 3 günün verilerini okuyup bir sunucuya gönderen bir "
             "kestirme yap.\n"
-            "Önce: kestirmeye girdi olarak bir metin gelirse onu iCloud Drive'da Kestirmeler klasörünün içindeki "
-            f"{folder} klasörüne {name} adıyla kaydet; nereye kaydedileceğini sorma, aynı adlı dosya varsa üzerine "
-            f"yaz. Sonra bu {name} dosyasını al ve içindeki adresi sunucu adresi olarak kullan.\n"
-            + find + " Bu metni URL İçeriğini Al eylemiyle sunucu adresine gönder: yöntem POST, istek gövdesi "
+            f"En başta içinde yalnız \"{SHORTCUT_PLACEHOLDER}\" yazan bir Metin eylemi olsun; bu sunucu adresidir. "
+            "Bu metin \"/api/saglik/\" içermiyorsa \"Önce adresini yapıştır: Kestirmeler'de WellCrew'u aç ve en "
+            "üstteki kutuya WellCrew'daki Ayarlar > Hesap > Apple Sağlık adresini yapıştır.\" uyarısını göster ve "
+            "kestirmeyi durdur.\n"
+            + find + " Bu metni URL İçeriğini Al eylemiyle en baştaki adrese gönder: yöntem POST, istek gövdesi "
             "Dosya, dosya olarak birleştirilmiş metin. Kestirmeye girdi geldiyse sunucunun cevabını göster; "
             "gelmediyse hiçbir şey gösterme.")

@@ -223,7 +223,7 @@ document.addEventListener("alpine:init", () => {
     },
     get phoneText() {
       const s = this.ph.state;
-      if (s === "none") return "Kestirme her sabah ve akşam son 3 günü gönderir. Üç adımda kur.";
+      if (s === "none") return "Kestirme her sabah ve akşam son 3 günü doğrudan buraya gönderir. Dört adımda kur.";
       if (s === "old") return this.ph.text + ". Otomasyonları kontrol et.";
       return this.ph.text;
     },
@@ -317,8 +317,7 @@ document.addEventListener("alpine:init", () => {
       try {
         const r = await this.post("/api/hesap/telefon");
         this.ph.url = r.url;
-        this.ph.connect = r.connect;
-        this.say("Adres yenilendi. Eski adres artık çalışmaz; iPhone'unda 2. adımı yeniden yap.");
+        this.say("Adres yenilendi. Eski adres artık çalışmaz; yenisini kestirmenin en üstündeki kutuya yapıştır.");
       } catch (e) {
         this.say(e.message);
       } finally {

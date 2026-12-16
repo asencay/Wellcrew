@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 
 from .. import accounts, clock, config, db
 from ..integrations import google_api, shortcuts_sync
-from ..metrics import SHORTCUT_NAME, shortcut_description
+from ..metrics import SHORTCUT_NAME, SHORTCUT_PLACEHOLDER, shortcut_description
 from .render import page
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -369,10 +369,14 @@ def phone_url(request: Request, user: dict) -> str:
     return f"{base_url(request)}/api/saglik/{user['phone_token']}"
 
 
-def connect_url(url: str) -> str:
-    """iPhone'da dokunulunca WellCrew kestirmesini kişiye özel adresle bir kez çalıştıran bağlantı (Apple'ın
-    shortcuts://run-shortcut adresi). Kestirme adresi telefonda saklar, Sağlık izinlerini sorar ve ilk veriyi yollar."""
-    return f"shortcuts://run-shortcut?name={quote(SHORTCUT_NAME)}&input=text&text={quote(url, safe='')}"
+RUN_INPUT = "dene"
+
+
+def run_url() -> str:
+    """iPhone'da dokunulunca WellCrew kestirmesini bir kez çalıştıran bağlantı (Apple'ın shortcuts://run-shortcut
+    adresi). Kestirme Sağlık izinlerini sorar, veriyi gönderir ve girdi geldiği için sunucunun cevabını gösterir.
+    Adres bağlantıda yoktur: kullanıcı onu kestirmenin en üstündeki kutuya bir kez yapıştırır."""
+    return f"shortcuts://run-shortcut?name={quote(SHORTCUT_NAME)}&input=text&text={RUN_INPUT}"
 
 
 SHORTCUT_KEY = "kestirme_link"
@@ -396,9 +400,9 @@ def clean_shortcut_link(text: str) -> str:
 
 
 def phone_setup(request: Request, user: dict) -> dict:
-    url = phone_url(request, user)
     link = shortcut_link()
-    return {"url": url, "connect": connect_url(url), "link": link, "name": SHORTCUT_NAME,
+    return {"url": phone_url(request, user), "run": run_url(), "link": link, "name": SHORTCUT_NAME,
+            "placeholder": SHORTCUT_PLACEHOLDER,
             # kestirmeyi yazarak oluşturma metni: bağlantı yoksa herkese, varsa yalnız yöneticiye (yeniden kurmak için)
             "recipe": shortcut_description(web=True) if user["admin"] or not link else ""}
 
@@ -434,11 +438,10 @@ def _me(request: Request) -> dict:
 
 @router.post("/api/hesap/telefon")
 def api_new_phone(request: Request):
-    """Telefonun veri gönderdiği adresi değiştirir: eski adres o an çalışmaz olur."""
+    """Telefonun veri gönderdiği adresi değiştirir: eski adres o an çalışmaz olur (yenisi kestirmeye yapıştırılır)."""
     user = _me(request)
     accounts.new_phone_token(user["id"])
-    url = phone_url(request, accounts.get_user(user["id"]))
-    return {"url": url, "connect": connect_url(url)}
+    return {"url": phone_url(request, accounts.get_user(user["id"]))}
 
 
 class LinkIn(BaseModel):
