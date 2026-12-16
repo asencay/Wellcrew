@@ -1,5 +1,5 @@
 /* WellCrew giriş, kayıt ve yasal metin sayfaları. Renkler ve düğmeler base.css'ten.
-   Giriş: koçun küresi açılır, W çizilir, sekiz ajan yerine gelir; düğmeye basınca ajanlar ortada toplanır. */
+   Giriş: koçun küresi açılır, logodaki W çizgisi çizilir ve ucundaki nokta (bugün) belirir, sekiz ajan yerine gelir; düğmeye basınca ajanlar ortada toplanır. */
 
 .cn.gt { display: flex; flex-direction: column }
 @keyframes up { from { opacity: 0; transform: translateY(10px); filter: blur(4px) } }
@@ -13,6 +13,7 @@
 @keyframes coreIn { from { opacity: 0; transform: scale(.9) } }
 .cn .orb .wl { stroke-dasharray: 100; animation: draw 900ms var(--eio) 420ms backwards }
 @keyframes draw { from { stroke-dashoffset: 100 } }
+.cn .orb .wd { transform-box: fill-box; transform-origin: center; animation: agIn 420ms var(--eo) 1240ms backwards }
 .cn .orb .halo { opacity: 0; transform-box: view-box; transform-origin: 100px 100px; animation: halo 5600ms ease-out 1800ms infinite }
 .cn .orb .halo.h2 { animation-delay: 4600ms }
 @keyframes halo { 0% { opacity: .5; transform: scale(.98) } 100% { opacity: 0; transform: scale(1.16) } }

@@ -22,7 +22,7 @@ import traceback
 from contextlib import asynccontextmanager
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -81,6 +81,13 @@ async def lifespan(_app):
 
 app = FastAPI(title="WellCrew", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """Tarayıcıların kendiliğinden istediği sekme simgesi (sayfalar ayrıca favicon.svg'yi gösterir)."""
+    return FileResponse(STATIC / "img" / "favicon.ico", media_type="image/x-icon",
+                        headers={"Cache-Control": "public, max-age=86400"})
 app.include_router(auth.router)
 app.add_middleware(auth.UserMiddleware)     # içte: isteği kullanıcısının klasöründe çalıştırır (giriş açıkken)
 STATUS_EVERY = 60           # saniye: modelin durumu arka planda bu aralıkla sorulur
