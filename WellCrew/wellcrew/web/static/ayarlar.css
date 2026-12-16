@@ -282,7 +282,28 @@
 .cn .cp.done { border-color: #0B6B45 !important; color: #0B6B45 }
 .cn .cp.done .a { opacity: 0; filter: blur(3px) }
 .cn .cp.done .b { opacity: 1; filter: none }
-.cn .stt.hs { margin: 10px 0 0 }
+.cn .ktg { display: inline-flex; align-items: center; gap: 6px }
+.cn .ktg svg { transition: transform 360ms var(--eo) }
+.cn .ktg[aria-expanded="true"] svg { transform: rotate(180deg) }
+/* Apple Sağlık kurulumu: üç adım, numaraları ince bir çizgi birleştirir */
+.cn .ks { list-style: none; margin: 8px 0 0; padding: 0 }
+.cn .ks > li { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 14px; padding: 14px 0 }
+.cn .ks > li:not(:last-child)::before { content: ""; position: absolute; left: 17px; top: 56px; bottom: -8px; width: 2px; border-radius: 1px; background: #ECE8F3; transform-origin: top }
+.cn .dr:not(.shut) .ks > li { animation: rise 440ms var(--eo) backwards }
+.cn .dr:not(.shut) .ks > li::before { animation: lnD 560ms var(--eo) 180ms backwards }
+.cn .dr:not(.shut) .ks > li:nth-child(2) { animation-delay: 70ms }
+.cn .dr:not(.shut) .ks > li:nth-child(3) { animation-delay: 130ms }
+.cn .ksn { position: relative; z-index: 1; width: 36px; height: 36px; border-radius: 50%; background: #2A1F3D; color: #FFFFFF; display: grid; place-items: center; font-size: 16px; font-weight: 600 }
+.cn .ksb { min-width: 0; padding-top: 6px }
+.cn .ksb > b { display: block; font-size: 16px; font-weight: 600; line-height: 1.5 }
+.cn .ksb p { margin: 4px 0 0; max-width: 62ch; font-size: 15px; line-height: 1.5; color: #574F68 }
+.cn .ksb .pr, .cn .ksb .gh { margin-top: 12px }
+.cn .ksb .ia .pr, .cn .ksb .ia .gh { margin-top: 0 }
+.cn .ksf { font-size: 13.5px !important; line-height: 1.5; color: #6E6782 !important }
+.cn .kad { margin-top: 16px; padding-top: 14px; border-top: 1px solid #F0EDF5 }
+.cn .kad .ksf { margin: 0 }
+.cn .kad .ia { margin-top: 10px }
+.cn .kfo { margin: 10px 0 0 }
 .cn .iv { margin-top: 10px }
 .cn .ir { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid #F0EDF5; animation: fadeUp 360ms var(--eo) backwards }
 .cn .ir:first-child { border-top: 0 }

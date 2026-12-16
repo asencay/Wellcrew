@@ -17,12 +17,13 @@ import base64
 import hashlib
 import html
 import json
+import re
 import secrets
 import threading
 import time
 import traceback
 from collections import defaultdict, deque
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -32,6 +33,7 @@ from pydantic import BaseModel, Field
 
 from .. import accounts, clock, config, db
 from ..integrations import google_api, shortcuts_sync
+from ..metrics import SHORTCUT_NAME, shortcut_description
 from .render import page
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -367,6 +369,40 @@ def phone_url(request: Request, user: dict) -> str:
     return f"{base_url(request)}/api/saglik/{user['phone_token']}"
 
 
+def connect_url(url: str) -> str:
+    """iPhone'da dokunulunca WellCrew kestirmesini kişiye özel adresle bir kez çalıştıran bağlantı (Apple'ın
+    shortcuts://run-shortcut adresi). Kestirme adresi telefonda saklar, Sağlık izinlerini sorar ve ilk veriyi yollar."""
+    return f"shortcuts://run-shortcut?name={quote(SHORTCUT_NAME)}&input=text&text={quote(url, safe='')}"
+
+
+SHORTCUT_KEY = "kestirme_link"
+ICLOUD_RE = re.compile(r"^(?:https?://)?(?:www\.)?icloud\.com/shortcuts/([0-9a-z]{20,64})/?(?:[?#]\S*)?$", re.I)
+
+
+def shortcut_link() -> str:
+    """Yöneticinin kendi iPhone'unda kurup iCloud'da paylaştığı kestirmenin bağlantısı (yoksa boş)."""
+    return accounts.site_get(SHORTCUT_KEY)
+
+
+def clean_shortcut_link(text: str) -> str:
+    text = (text or "").strip()
+    if not text:
+        return ""
+    m = ICLOUD_RE.match(text)
+    if not m:
+        raise HTTPException(422, "Bu bir iCloud kestirme bağlantısı değil. Kestirmeler'de kestirmeyi paylaşıp "
+                                 "iCloud bağlantısını kopyala.")
+    return f"https://www.icloud.com/shortcuts/{m.group(1).lower()}"
+
+
+def phone_setup(request: Request, user: dict) -> dict:
+    url = phone_url(request, user)
+    link = shortcut_link()
+    return {"url": url, "connect": connect_url(url), "link": link, "name": SHORTCUT_NAME,
+            # kestirmeyi yazarak oluşturma metni: bağlantı yoksa herkese, varsa yalnız yöneticiye (yeniden kurmak için)
+            "recipe": shortcut_description(web=True) if user["admin"] or not link else ""}
+
+
 def account_view(request: Request, user: dict) -> dict:
     """Ayarlar sayfasının Hesap bölümü. Bu fonksiyon kullanıcının klasöründe (as_user) çağrılır."""
     from .ayarlar import phone_view
@@ -374,7 +410,7 @@ def account_view(request: Request, user: dict) -> dict:
         "name": user.get("name") or user["email"].split("@")[0], "email": user["email"], "admin": user["admin"],
         "calendar": {"ready": oauth_ready(), "on": google_api.user_connected(),
                      "reconnect": bool(db.get_setting("google_reconnect", False))},
-        "phone": {"url": phone_url(request, user), **phone_view(clock.today())},
+        "phone": {**phone_setup(request, user), **phone_view(clock.today())},
         "max": config.MAX_USERS - 1, "invites": None,
     }
     if user["admin"]:
@@ -399,7 +435,21 @@ def api_new_phone(request: Request):
     """Telefonun veri gönderdiği adresi değiştirir: eski adres o an çalışmaz olur."""
     user = _me(request)
     accounts.new_phone_token(user["id"])
-    return {"url": phone_url(request, accounts.get_user(user["id"]))}
+    url = phone_url(request, accounts.get_user(user["id"]))
+    return {"url": url, "connect": connect_url(url)}
+
+
+class LinkIn(BaseModel):
+    link: str = Field("", max_length=300)
+
+
+@router.post("/api/hesap/kestirme")
+def api_shortcut_link(request: Request, body: LinkIn):
+    """Yönetici, iCloud'da paylaştığı kestirmenin bağlantısını herkes için kaydeder (boş bırakırsa kaldırır)."""
+    _admin(request)
+    link = clean_shortcut_link(body.link)
+    accounts.site_set(SHORTCUT_KEY, link)
+    return {"link": link}
 
 
 @router.post("/api/hesap/takvim-kes")

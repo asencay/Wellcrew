@@ -53,6 +53,10 @@ CREATE TABLE IF NOT EXISTS pending (
     data TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS site (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -253,6 +257,23 @@ def new_phone_token(user_id: int) -> str:
     with connect() as c:
         c.execute("UPDATE users SET phone_token=? WHERE id=?", (token, user_id))
     return token
+
+
+# --- sitenin herkes için ortak ayarları (örneğin yöneticinin paylaştığı kestirme bağlantısı) ----------------
+
+def site_get(key: str, default: str = "") -> str:
+    with connect() as c:
+        row = c.execute("SELECT value FROM site WHERE key=?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def site_set(key: str, value: str):
+    with connect() as c:
+        if value:
+            c.execute("INSERT INTO site (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                      (key, value))
+        else:
+            c.execute("DELETE FROM site WHERE key=?", (key,))
 
 
 # --- kısa ömürlü kayıtlar (Google girişi sırasında) ----------------------------------------------------

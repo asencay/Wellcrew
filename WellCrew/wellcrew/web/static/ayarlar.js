@@ -30,12 +30,18 @@ document.addEventListener("alpine:init", () => {
     // profil formu
     p: {}, saved: {}, vk: {}, done: false, saving: false, reply: "", rk: 0,
     // hesap
-    copied: false, inv: "", delOpen: false, delText: "",
+    copied: "", inv: "", delOpen: false, delText: "",
+    setup: false,       // Apple Sağlık kurulum adımları açık mı (telefon hiç veri göndermediyse açık başlar)
+    lnk: "",            // yöneticinin kaydettiği kestirme bağlantısı (iCloud)
 
     init() {
       const want = Object.keys(HASH).find((k) => "#" + HASH[k] === location.hash);
       if (want && (want !== "he" || this.d.account)) { this.sec = want; this.flown = want !== "ag"; }
       this.resetForm(this.d.profile.v);
+      if (this.d.account) {
+        this.setup = this.d.account.phone.state !== "ok";
+        this.lnk = this.d.account.phone.link || "";
+      }
       this._fly = setTimeout(() => { this.flown = true; }, 2200);
       const q = new URLSearchParams(location.search);
       if (q.get("yeni")) this.say("Hoş geldin. Koçun seni tanısın diye önce profilini doldur.");
@@ -199,26 +205,73 @@ document.addEventListener("alpine:init", () => {
       if (this.cal.reconnect) return "Plan şimdilik yalnız WellCrew'da. Yeniden bağlayınca Google'a da yazılır.";
       return this.cal.on ? "Koçun yaptığı değişiklikler Google Takvim'ine de yazılıyor." : "Plan yalnız WellCrew'da duruyor.";
     },
+    get ph() { return this.d.account.phone; },
+    // iPhone ya da iPad mi? (iPadOS Safari kendini Mac gibi tanıtır; dokunmatik ekran farkı ele verir)
+    get ios() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); },
+    get phoneTitle() {
+      const s = this.ph.state;
+      if (s === "ok") return "Bağlı";
+      if (s === "old") return "Veri gecikti";
+      if (s === "demo") return "Örnek veri açık";
+      return "Henüz bağlı değil";
+    },
+    get phoneText() {
+      const s = this.ph.state;
+      if (s === "none") return "Kestirme her sabah ve akşam son 3 günü gönderir. Üç adımda kur.";
+      if (s === "old") return this.ph.text + ". Otomasyonları kontrol et.";
+      return this.ph.text;
+    },
     get delOk() {
       const t = this.delText.trim();
       return t.toLocaleLowerCase("tr") === "sil" || t.toLocaleLowerCase("tr") === "sıl" || t.toLowerCase() === "sil";
     },
-    async copy() {
+    // what: "url" (kişiye özel adres) ya da "recipe" (kestirmeyi yazarak oluşturma metni)
+    async copy(what) {
+      const text = what === "recipe" ? this.ph.recipe : this.ph.url;
       try {
-        await navigator.clipboard.writeText(this.d.account.phone.url);
-        this.copied = true;
+        if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
+        else this.copyOld(text);
+        this.copied = what;
         clearTimeout(this._cp);
-        this._cp = setTimeout(() => { this.copied = false; }, 2000);
+        this._cp = setTimeout(() => { this.copied = ""; }, 2000);
       } catch (e) {
-        this.say("Kopyalanamadı. Adresi basılı tutup kopyala.");
+        this.say(what === "recipe" ? "Kopyalanamadı. Biraz sonra yeniden dene." : "Kopyalanamadı. Adresi basılı tutup kopyala.");
       }
+    },
+    copyOld(text) {     // güvenli olmayan (http) sayfalarda panoya eski yolla yaz
+      const t = document.createElement("textarea");
+      t.value = text;
+      t.setAttribute("readonly", "");
+      t.style.position = "fixed";
+      t.style.opacity = "0";
+      document.body.appendChild(t);
+      t.select();
+      const ok = document.execCommand("copy");
+      t.remove();
+      if (!ok) throw new Error("copy");
     },
     async newPhone() {
       if (this.busy) return;
       this.busy = true;
       try {
-        this.d.account.phone.url = (await this.post("/api/hesap/telefon")).url;
-        this.say("Adres yenilendi. Kestirmedeki adresi de değiştir; eski adres artık çalışmaz.");
+        const r = await this.post("/api/hesap/telefon");
+        this.ph.url = r.url;
+        this.ph.connect = r.connect;
+        this.say("Adres yenilendi. Eski adres artık çalışmaz; iPhone'unda 2. adımı yeniden yap.");
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    async saveLink() {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const r = await this.post("/api/hesap/kestirme", { link: this.lnk.trim() });
+        this.ph.link = r.link;
+        this.lnk = r.link;
+        this.say(r.link ? "Kaydedildi. Herkes 1. adımda Kestirmeyi ekle düğmesini görecek." : "Kestirme bağlantısı kaldırıldı.");
       } catch (e) {
         this.say(e.message);
       } finally {

@@ -113,18 +113,44 @@ def fmt_hours(hours) -> str:
     return f"{h} sa {mi:02d} dk" if h else f"{mi} dk"
 
 
-def shortcut_description() -> str:
-    """iPhone Kestirmeler'deki 'yazarak kestirme oluşturma' kutusuna yapıştırılacak metin."""
+SHORTCUT_NAME = "WellCrew"           # web sürümündeki kestirmenin adı: "Bu iPhone'u bağla" düğmesi onu bu adla açar
+SHORTCUT_ADDRESS = "WellCrew/adres.txt"   # kestirmenin kişiye özel adresi sakladığı dosya (iCloud Drive > Kestirmeler)
+
+
+def _health_lines() -> str:
     lines = []
     for m in METRICS:
         grouping = ", günlere göre gruplanmış" if m.group_by_day else ""
         lines.append(f"- {m.health_name} ({m.health_en}){grouping}, kod: {m.code}")
-    return ("Sağlık uygulamasından son 3 günün verilerini okuyup bir metin dosyasına yazan bir kestirme yap.\n"
-            "Her veri türü için ayrı bir Sağlık Örneklerini Bul eylemi kullan; başlangıç tarihi son 3 gün içinde "
-            "olsun:\n" + "\n".join(lines) + "\n"
-            "Bulunan her örnek için şu biçimde bir metin satırı oluştur:\n"
-            "kod;başlangıç tarihi;bitiş tarihi;değer;birim;kaynak\n"
-            "Tarihleri saatiyle birlikte ISO 8601 biçiminde yaz. Bütün satırları yeni satırlarla tek bir metinde "
-            "birleştir. Bu metni iCloud Drive'da Kestirmeler klasörünün içindeki WellCrew klasörüne, adı saglik- ve "
-            "bugünün tarihi (yyyy-MM-dd) olan bir .txt dosyası olarak kaydet. Nereye kaydedileceğini sorma, aynı "
-            "adlı dosya varsa üzerine yaz. Sonunda sonuç gösterme.")
+    return "\n".join(lines)
+
+
+_ROWS = ("Bulunan her örnek için şu biçimde bir metin satırı oluştur:\n"
+         "kod;başlangıç tarihi;bitiş tarihi;değer;birim;kaynak\n"
+         "Tarihleri saatiyle birlikte ISO 8601 biçiminde yaz. Bütün satırları yeni satırlarla tek bir metinde "
+         "birleştir.")
+
+
+def shortcut_description(web: bool = False) -> str:
+    """iPhone Kestirmeler'deki 'yazarak kestirme oluşturma' kutusuna yapıştırılacak metin.
+
+    web=False: metni iCloud Drive'a dosya olarak yazar (tek kullanıcılı sürüm, bilgisayar klasörü okur).
+    web=True: metni kişiye özel web adresine gönderir (hesaplı sürüm). Adres metnin içinde durmaz: WellCrew'daki
+    "Bu iPhone'u bağla" düğmesi kestirmeyi adresle bir kez çalıştırır, kestirme adresi telefonda bir dosyaya
+    kaydeder. Böylece aynı kestirme iCloud bağlantısıyla herkesle paylaşılabilir, kimsenin adresi içinde gitmez."""
+    find = ("Her veri türü için ayrı bir Sağlık Örneklerini Bul eylemi kullan; başlangıç tarihi son 3 gün içinde "
+            "olsun:\n" + _health_lines() + "\n" + _ROWS)
+    if not web:
+        return ("Sağlık uygulamasından son 3 günün verilerini okuyup bir metin dosyasına yazan bir kestirme yap.\n"
+                + find + " Bu metni iCloud Drive'da Kestirmeler klasörünün içindeki WellCrew klasörüne, adı saglik- "
+                "ve bugünün tarihi (yyyy-MM-dd) olan bir .txt dosyası olarak kaydet. Nereye kaydedileceğini sorma, "
+                "aynı adlı dosya varsa üzerine yaz. Sonunda sonuç gösterme.")
+    folder, name = SHORTCUT_ADDRESS.split("/")
+    return (f"{SHORTCUT_NAME} adında, Sağlık uygulamasından son 3 günün verilerini okuyup bir sunucuya gönderen bir "
+            "kestirme yap.\n"
+            "Önce: kestirmeye girdi olarak bir metin gelirse onu iCloud Drive'da Kestirmeler klasörünün içindeki "
+            f"{folder} klasörüne {name} adıyla kaydet; nereye kaydedileceğini sorma, aynı adlı dosya varsa üzerine "
+            f"yaz. Sonra bu {name} dosyasını al ve içindeki adresi sunucu adresi olarak kullan.\n"
+            + find + " Bu metni URL İçeriğini Al eylemiyle sunucu adresine gönder: yöntem POST, istek gövdesi "
+            "Dosya, dosya olarak birleştirilmiş metin. Kestirmeye girdi geldiyse sunucunun cevabını göster; "
+            "gelmediyse hiçbir şey gösterme.")

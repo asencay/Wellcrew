@@ -82,7 +82,9 @@ Varsayılan olarak giriş kapalıdır: web arayüzü tek kullanıcılı çalış
   `config.as_user`). Ajanların araçları (MCP sunucuları) her çağrıda kullanıcıyı `_meta` alanıyla alır. Giriş
   açıkken kullanıcısı belli olmayan veritabanı erişimi hata verir (`config.REQUIRE_USER`).
 - Telefon: her kullanıcının kişiye özel adresi var (Ayarlar > Hesap): `POST /api/saglik/<anahtar>`. Apple Sağlık
-  kestirmesi son 3 günün verisini her sabah ve akşam bu adrese gönderir (düz metin, aynı satır biçimi).
+  kestirmesi son 3 günün verisini her sabah ve akşam bu adrese gönderir (düz metin, aynı satır biçimi). Herkes
+  aynı WellCrew kestirmesini kullanır; "Bu iPhone'u bağla" düğmesi adresi telefona kaydeder. Yönetici kestirmeyi
+  bir kez kurup iCloud bağlantısını Ayarlar > Hesap'a yapıştırır: [docs/KESTIRME_WEB.md](docs/KESTIRME_WEB.md).
 - Google Takvim: kullanıcı Ayarlar > Hesap'tan bağlar (takvim ve yapılacaklar izni). İzin anahtarı kullanıcının
   klasöründe `google_token.json` (izin 600); istemcinin gizli anahtarı yalnız `.env`'de. İzin bozulursa plan yerel
   takvime yazılır ve "Yeniden bağla" görünür.

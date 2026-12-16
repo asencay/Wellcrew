@@ -6,9 +6,10 @@ değiştirilir; geri kalan her şey (çerezler, yönlendirmeler, veritabanları)
 import base64
 import json
 import os
+import re
 import stat
 import time
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
@@ -216,8 +217,13 @@ def test_phone_sends_health_data(site):
         rows = {m["date"]: m for m in db.metrics_between("2026-12-14", "2026-12-15")}
         assert rows["2026-12-15"]["steps"] == 6100 and rows["2026-12-15"]["resting_hr"] == 58
         assert db.get_setting("shortcuts_last")["via"] == "web"
-    # kestirme JSON da gönderebilir
+    # kestirme JSON da, dosya (türü belirsiz ham gövde) da, form da gönderebilir
     r = site.post(f"/api/saglik/{user['phone_token']}", json={"text": SAMPLE})
+    assert r.status_code == 200
+    r = site.post(f"/api/saglik/{user['phone_token']}", content=SAMPLE.encode(),
+                  headers={"Content-Type": "application/octet-stream"})
+    assert r.status_code == 200
+    r = site.post(f"/api/saglik/{user['phone_token']}", files={"dosya": ("saglik.txt", SAMPLE.encode(), "text/plain")})
     assert r.status_code == 200
     assert site.post("/api/saglik/yanlis-anahtar", content=b"x").status_code == 404
     assert site.post(f"/api/saglik/{user['phone_token']}", content=b"bos").status_code == 422
@@ -228,6 +234,48 @@ def test_phone_sends_health_data(site):
     new = site.post("/api/hesap/telefon", headers=H).json()["url"]
     assert user["phone_token"] not in new
     assert site.post(f"/api/saglik/{user['phone_token']}", content=SAMPLE.encode()).status_code == 404
+
+
+def page_data(client, path="/ayarlar") -> dict:
+    html = client.get(path).text
+    return json.loads(re.search(r'<script id="wc-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+
+
+def test_phone_setup_steps(site):
+    """Ayarlar > Hesap: 'Bu iPhone'u bağla' kestirmeyi kişiye özel adresle açar; kestirme bağlantısını yalnız
+    yönetici kaydeder; yazarak oluşturma metninde kimsenin adresi yoktur."""
+    sign_up(site)
+    me = accounts.users()[0]
+    phone = page_data(site)["account"]["phone"]
+    assert phone["url"].endswith(f"/api/saglik/{me['phone_token']}")
+    assert phone["connect"] == ("shortcuts://run-shortcut?name=WellCrew&input=text&text="
+                                + quote(phone["url"], safe=""))
+    assert phone["link"] == "" and phone["state"] == "none"
+    recipe = phone["recipe"]
+    assert "URL İçeriğini Al" in recipe and "adres.txt" in recipe and me["phone_token"] not in recipe
+    assert all(f"kod: {code}" in recipe for code in ("uyku", "hrv", "nabiz", "adim", "kalori", "egzersiz",
+                                                     "mesafe", "vo2", "kilo"))
+    # yöneticinin paylaştığı iCloud bağlantısı
+    link = "https://www.icloud.com/shortcuts/0123456789ABCDEF0123456789abcdef"
+    r = site.post("/api/hesap/kestirme", headers=H, json={"link": " " + link + " "})
+    assert r.status_code == 200 and r.json()["link"] == link.lower()
+    for bad in ("https://kotu.example/shortcuts/0123456789abcdef0123456789abcdef", "javascript:alert(1)",
+                "https://www.icloud.com/shortcuts/<b>x</b>"):
+        assert site.post("/api/hesap/kestirme", headers=H, json={"link": bad}).status_code == 422
+    assert page_data(site)["account"]["phone"]["link"] == link.lower()
+    # yeni adres: bağlama bağlantısı da yenilenir
+    r = site.post("/api/hesap/telefon", headers=H).json()
+    assert r["connect"].endswith(quote(r["url"], safe="")) and me["phone_token"] not in r["url"]
+    # davetli kullanıcı: bağlantıyı görür, değiştiremez; bağlantı varken yazarak oluşturma metni ona gitmez
+    accounts.invite("ayse@gmail.com")
+    site.post("/api/cikis", headers=H)
+    sign_up(site, "ayse@gmail.com", "Ayşe")
+    phone = page_data(site)["account"]["phone"]
+    assert phone["link"] == link.lower() and phone["recipe"] == ""
+    assert site.post("/api/hesap/kestirme", headers=H, json={"link": ""}).status_code == 403
+    # yönetici bağlantıyı kaldırırsa herkes metni görür
+    accounts.site_set(auth.SHORTCUT_KEY, "")
+    assert page_data(site)["account"]["phone"]["recipe"]
 
 
 def test_google_calendar_permission(site, monkeypatch):

@@ -219,15 +219,69 @@
           </div>
 
           <h3>Apple Sağlık</h3>
-          <p class="emp">Telefonundaki kestirme, son 3 günün verisini her sabah ve akşam bu adrese gönderir. Adresi kimseyle paylaşma.</p>
-          <div class="url" style="animation-delay: 120ms">
-            <code class="num" x-text="d.account.phone.url"></code>
-            <span class="ub">
-              <button class="gh cp" :class="copied ? 'done' : ''" @click="copy()"><span class="a">Kopyala</span><span class="b">Kopyalandı</span></button>
-              <button class="gh" :disabled="busy" @click="newPhone()">Yenile</button>
-            </span>
+          <div class="hr" style="animation-delay: 120ms">
+            <span class="hi" :class="ph.state === 'ok' ? 'ok' : ''"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M9 20.5h6M8.5 6h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 9.5V12l1.8 1.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+            <span class="ht"><b x-text="phoneTitle"></b><span x-text="phoneText"></span></span>
+            <button class="gh ktg" aria-controls="cs-kur" :aria-expanded="setup ? 'true' : 'false'" @click="setup = !setup"><span>Kurulum</span><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
           </div>
-          <p class="stt hs" :class="d.account.phone.state"><i></i><span x-text="d.account.phone.text"></span></p>
+          <div class="dr" id="cs-kur" :class="setup ? '' : 'shut'"><div>
+            <ol class="ks">
+              <li>
+                <span class="ksn disp" aria-hidden="true">1</span>
+                <div class="ksb">
+                  <b>Kestirmeyi ekle</b>
+                  <template x-if="ph.link">
+                    <div>
+                      <p>iPhone'unda dokun ve kestirmeyi ekle. Adı <span x-text="ph.name"></span> kalsın.</p>
+                      <a class="pr hl" :href="ph.link" target="_blank" rel="noopener">Kestirmeyi ekle</a>
+                    </div>
+                  </template>
+                  <template x-if="!ph.link">
+                    <div>
+                      <p>Kestirmeler'de yeni kestirme aç, ne yapmasını istediğini yazdığın kutuya bu metni yapıştır.</p>
+                      <button class="gh cp" :class="copied === 'recipe' ? 'done' : ''" @click="copy('recipe')"><span class="a">Metni kopyala</span><span class="b">Kopyalandı</span></button>
+                    </div>
+                  </template>
+                  <template x-if="d.account.admin">
+                    <div class="kad">
+                      <p class="ksf">Yönetici: kestirmeyi kendi iPhone'unda kurup sınadıktan sonra paylaş ve iCloud bağlantısını buraya yapıştır. Herkes onu bu adımda görür; kestirmede kimsenin adresi durmaz.</p>
+                      <form class="ia" @submit.prevent="saveLink()">
+                        <label class="sr" for="cs-ks">Kestirmenin iCloud bağlantısı</label>
+                        <input id="cs-ks" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.icloud.com/shortcuts/…" x-model="lnk" maxlength="300">
+                        <button class="pr" type="submit" :disabled="busy || lnk.trim() === ph.link">Kaydet</button>
+                        <button class="gh cp" type="button" x-show="ph.link" :class="copied === 'recipe' ? 'done' : ''" @click="copy('recipe')"><span class="a">Metni kopyala</span><span class="b">Kopyalandı</span></button>
+                      </form>
+                    </div>
+                  </template>
+                </div>
+              </li>
+              <li>
+                <span class="ksn disp" aria-hidden="true">2</span>
+                <div class="ksb">
+                  <b>Bu iPhone'u bağla</b>
+                  <p>Kestirme adresini kaydeder ve ilk veriyi gönderir. Sorduğu her izne “Her Zaman İzin Ver” de.</p>
+                  <a class="pr hl" x-show="ios" :href="ph.connect">Bu iPhone'u bağla</a>
+                  <p class="ksf" x-show="!ios">Bu sayfayı iPhone'unda aç ve buradaki düğmeye dokun.</p>
+                </div>
+              </li>
+              <li>
+                <span class="ksn disp" aria-hidden="true">3</span>
+                <div class="ksb">
+                  <b>Sabah ve akşam kendisi göndersin</b>
+                  <p>Kestirmeler'de Otomasyon sekmesinden yeni bir Günün Saati otomasyonu kur: her gün 09:00, Hemen Çalıştır, kestirme WellCrew. Bir tane de 21:00 için kur.</p>
+                  <p class="ksf">Telefon kilitliyken iPhone Sağlık verisini vermez. O saatte kilitliyse gönderim sonrakine kalır; her seferinde son 3 gün gittiği için veri kaybolmaz.</p>
+                </div>
+              </li>
+            </ol>
+            <div class="url">
+              <code class="num" x-text="ph.url"></code>
+              <span class="ub">
+                <button class="gh cp" :class="copied === 'url' ? 'done' : ''" @click="copy('url')"><span class="a">Kopyala</span><span class="b">Kopyalandı</span></button>
+                <button class="gh" :disabled="busy" @click="newPhone()">Yenile</button>
+              </span>
+            </div>
+            <p class="ksf kfo">Bu adres yalnız senin, kimseyle paylaşma. Yenilersen eski adres çalışmaz; 2. adımı yeniden yap.</p>
+          </div></div>
 
           <template x-if="d.account.invites">
             <div>
