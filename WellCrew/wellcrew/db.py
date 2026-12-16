@@ -87,7 +87,17 @@ def init_db():
             have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
             for col, kind in cols.items():
                 if col not in have:
-                    c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                    _add_column(c, table, col, kind)
+
+
+def _add_column(c, table, col, kind):
+    """Eksik sütunu ekler. Güncellemeden sonraki ilk açılışta Streamlit, web sunucusu ve MCP sunucuları
+    aynı anda başlar; biri sütunu bir an önce eklediyse ötekiler hata vermeden devam eder."""
+    try:
+        c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+    except sqlite3.OperationalError as e:
+        if "duplicate column" not in str(e).lower():
+            raise
 
 
 def _rows(cur):
