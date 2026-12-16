@@ -28,7 +28,15 @@ EXERCISE_WEEK = 150           # DSÖ: haftada en az 150 dakika orta şiddette ha
 # Kutu renkleri (C. Canlı tasarımı; açık zeminde renk körlüğü testinden geçti): (ana renk, açık ton).
 COLOR = {"sleep_hours": ("#6A4CE2", "#B4A6F0"), "hrv_ms": ("#C2417F", "#E0A0BF"),
          "resting_hr": ("#E36414", "#F1B28A"), "steps": ("#0F9A63", "#87CCB1"),
-         "water": ("#257DE0", "#92BEF0"), "food": ("#C27C0E", "#E0BE86")}
+         "water": ("#257DE0", "#92BEF0"), "food": ("#C27C0E", "#E0BE86"),
+         # Alttaki küçük kutular da kendi renginde (Ahmet, 16 Aralık: "hepsinin gri olması kötü"). Sıra FILL ile
+         # aynı; yan yana gelen kutular renk körlüğü testinden geçti, her kutunun adı da yazılı.
+         "exercise_min": ("#00A383", "#80D1C1"), "active_kcal": ("#EE6A2F", "#F6B497"),
+         "distance_km": ("#2F6FDB", "#97B7ED"), "vo2max": ("#C93C8E", "#E49EC6"),
+         "weight_kg": ("#B7791F", "#DBBC8F"), "walking_hr": ("#E0507A", "#F0A8BC"),
+         "resp_rate": ("#1F86A8", "#8FC2D4"), "cardio_recovery": ("#D7354E", "#EB9AA6"),
+         "body_fat": ("#0E9FB0", "#86CFD8"), "flights": ("#5560D8", "#AAB0EC"),
+         "stand_min": ("#2E9E4F", "#96CEA7"), "mindful_min": ("#7D5BE6", "#BEADF2")}
 NEUTRAL = ("#574F68", "#C9C3D6")
 SPARK_TINT = {"sleep_hours": "#D2CAF4"}
 LEFT = ["sleep_hours", "hrv_ms", "resting_hr"]                     # hazır olmayı belirleyen saat verileri
@@ -163,7 +171,7 @@ def _ring(pct: float) -> dict:
 def metric_tile(key: str, rows: list[dict], today: date, sync: str | None, hero: bool) -> dict:
     """Bir saat verisinin kutusu: değer, zaman etiketi, kısa bilgi ve küçük grafik."""
     m = BY_KEY[key]
-    c, t = color(key) if hero else NEUTRAL
+    c, t = color(key)
     tile = {"key": key, "label": SHORT_NAMES.get(key, m.name), "color": c, "tint": SPARK_TINT.get(key, t)}
     if key == "sleep_hours":
         night = dash.last_night(rows, today)
@@ -361,7 +369,7 @@ REFS = {"sleep_hours": f"Kısa uyku sınırı: {SLEEP_SHORT} saat", "steps": "He
 def history(key: str, rows: list[dict], today: date, sync: str | None, extra: dict) -> dict:
     """Bir verinin son 14 günü: sütun ya da nokta grafiği, hedef çizgisi, normal aralık ve tek cümle yorum."""
     days = [(today - timedelta(days=HISTORY_DAYS - 1 - i)).isoformat() for i in range(HISTORY_DAYS)]
-    c, t = color(key) if key in extra["hero"] else NEUTRAL
+    c, t = color(key)
     out = {"key": key, "color": c, "tint": t,
            "range": f"Son {HISTORY_DAYS} gün: {long_date(days[0])} – {long_date(days[-1])}"}
     band = None
