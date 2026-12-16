@@ -49,7 +49,12 @@ def test_layout_puts_missing_types_under_missing():
     assert lay["left"] == ["sleep_hours", "hrv_ms", "resting_hr"]
     assert lay["right"] == ["steps", "water", "food"]
     assert lay["more"] == ["exercise_min", "active_kcal", "distance_km", "weight_kg"]
-    assert lay["missing"] == ["vo2max"]
+    # VO2max ve onun telefonunun göndermediği ek türler "Eksik veriler"de (tasarımdaki gibi 8 tane)
+    assert lay["missing"] == ["vo2max", "walking_hr", "resp_rate", "cardio_recovery", "body_fat", "flights",
+                              "stand_min", "mindful_min"]
+    # ek türleri gönderen biri: hepsi alttaki küçük kutularda, eksikte yok
+    lay = views.layout(avail | {"walking_hr", "flights", "body_fat"})
+    assert lay["more"][-3:] == ["walking_hr", "body_fat", "flights"] and "flights" not in lay["missing"]
     # HRV gelmeyen biri: solda yerini sıradaki veri alır, HRV eksiklerde
     lay = views.layout({"sleep_hours", "resting_hr", "steps", "exercise_min", "weight_kg"})
     assert lay["left"] == ["sleep_hours", "resting_hr", "exercise_min"]
@@ -79,6 +84,23 @@ def test_page_data_low_day(low_day, tb, llm):
     names = [s["name"] for s in d["replay"]["steps"]]
     assert "Toparlanma ajanı" in names and "Takvim ajanı" in names
     assert d["replay"]["time"] == "07:30"
+
+
+def test_extra_types_get_their_own_small_tiles(low_day, tb, llm):
+    """Telefonu yürüme nabzı, vücut yağı ve kat gönderen kullanıcı: üçü de alttaki küçük kutularda, eksikte değil."""
+    for i in range(5):
+        d = (low_day - timedelta(days=i)).isoformat()
+        db.upsert_metrics(d, source="iphone", walking_hr=95 + i, body_fat=21.5 + i / 10, flights=10 + i)
+    d = views.ana(tb, llm)
+    more = {t["key"]: t for t in d["more"]}
+    assert {"walking_hr", "body_fat", "flights"} <= set(more)
+    assert more["body_fat"]["value"] == [["%21,5", ""]] and more["walking_hr"]["value"] == [["95", "atım/dk"]]
+    assert more["flights"]["value"] == [["10", "kat"]]
+    labels = [m["label"] for m in d["missing"]]
+    assert "Kat çıkma" not in labels and "Farkındalık" in labels
+    assert d["history"]["flights"]["kind"] == "bar" and "kat çıktın" in d["history"]["flights"]["ai"]
+    assert d["history"]["body_fat"]["kind"] == "dot" and d["history"]["body_fat"]["big"] == ["%21,5", ""]
+    assert d["history"]["walking_hr"]["ai"].startswith("14 günlük ortalaman")
 
 
 def test_main_page_html_embeds_data(low_day, client):
@@ -173,7 +195,7 @@ def test_no_data_page_still_works(client):
     d = client.get("/api/ana").json()
     assert d["ready"]["score"] is None and d["ready"]["word"] == "Veri yok"
     assert [t["key"] for t in d["right"]] == ["water", "food"]
-    assert len(d["missing"]) == 9
+    assert len(d["missing"]) == 16
     assert d["coach"]["state"] == "run"
     assert client.get("/").status_code == 200
 

@@ -55,3 +55,23 @@ def test_phone_folder_is_recognized(tmp_path):
     assert ss.is_phone_folder(empty)                       # kestirme henüz çalışmamış olsa da klasörün adı yeter
     db.set_setting("shortcuts_dir", f'"{empty}"')          # tırnaklı yapıştırılan yol da bulunur
     assert ss.find_folder() == empty
+
+
+def test_export_reads_extra_types(tmp_path):
+    day = date.today().isoformat()
+    rec = ('<Record type="{t}" sourceName="Watch" unit="{u}" startDate="{d} {a} +0300" endDate="{d} {b} +0300" '
+           'value="{v}"/>')
+    rows = [("HKQuantityTypeIdentifierWalkingHeartRateAverage", "count/min", "12:00:00", "12:00:00", "101"),
+            ("HKQuantityTypeIdentifierRespiratoryRate", "count/min", "03:00:00", "03:00:00", "15.2"),
+            ("HKQuantityTypeIdentifierBodyFatPercentage", "%", "08:00:00", "08:00:00", "0.2"),
+            ("HKQuantityTypeIdentifierFlightsClimbed", "count", "10:00:00", "10:10:00", "4"),
+            ("HKQuantityTypeIdentifierFlightsClimbed", "count", "15:00:00", "15:10:00", "3"),
+            ("HKQuantityTypeIdentifierAppleStandTime", "min", "11:00:00", "11:05:00", "5"),
+            ("HKCategoryTypeIdentifierMindfulSession", "", "21:00:00", "21:07:00", "HKCategoryValueNotApplicable")]
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<HealthData locale="tr_TR">\n'
+           + "\n".join(rec.format(t=t, u=u, d=day, a=a, b=b, v=v) for t, u, a, b, v in rows) + "\n</HealthData>\n")
+    (tmp_path / "export.xml").write_text(xml, encoding="utf-8")
+    ah.import_file(tmp_path / "export.xml")
+    row = db.metrics_between(day, day)[0]
+    assert row["walking_hr"] == 101 and row["resp_rate"] == 15.2 and row["body_fat"] == 20.0
+    assert row["flights"] == 7 and row["stand_min"] == 5 and row["mindful_min"] == 7

@@ -32,7 +32,11 @@ COLOR = {"sleep_hours": ("#6A4CE2", "#B4A6F0"), "hrv_ms": ("#C2417F", "#E0A0BF")
 NEUTRAL = ("#574F68", "#C9C3D6")
 SPARK_TINT = {"sleep_hours": "#D2CAF4"}
 LEFT = ["sleep_hours", "hrv_ms", "resting_hr"]                     # hazır olmayı belirleyen saat verileri
-FILL = ["exercise_min", "active_kcal", "distance_km", "vo2max", "weight_kg"]
+FILL = ["exercise_min", "active_kcal", "distance_km", "vo2max", "weight_kg", "walking_hr", "resp_rate",
+        "cardio_recovery", "body_fat", "flights", "stand_min", "mindful_min"]
+# Toplanan türlerin kutusunda hedef ya da dünkü değer yoksa yazan kısa bilgi
+TOTAL_SUB = {"distance_km": "Yürüme ve koşu", "flights": "Merdivenle", "stand_min": "Ayakta geçen süre",
+             "mindful_min": "Nefes ve meditasyon"}
 MEAL_SLOTS = ["breakfast", "lunch", "dinner", "snack"]
 SHORT_NAMES = {"resting_hr": "Dinlenik nabız", "vo2max": "VO2max"}
 
@@ -143,6 +147,14 @@ def _vals(series):
     return [v for _, v in series]
 
 
+def num_text(key: str, v) -> list[str]:
+    """Kutudaki sayı ve birimi: [sayı, birim]. Yüzde Türkçedeki gibi başa yazılır: %21,5."""
+    m = BY_KEY[key]
+    if m.unit == "%":
+        return [f"%{fmt(v, m.decimals)}", ""]
+    return [fmt(v, m.decimals), m.unit]
+
+
 def _ring(pct: float) -> dict:
     pct = max(0.0, min(100.0, pct))
     return {"kind": "ring", "pct": round(pct, 1), "label": f"%{round(pct)}"}
@@ -165,7 +177,7 @@ def metric_tile(key: str, rows: list[dict], today: date, sync: str | None, hero:
         week = dash.series(rows, key, today, 7)
         return {**tile, "value": [[str(h), "sa"], [f"{mi:02d}", "dk"]], "when": when, "sub": sub,
                 "spark": {"kind": "bars", "vals": _vals(week), "max": 9, "hot": d == today}}
-    if key in ("steps", "exercise_min", "active_kcal", "distance_km"):
+    if m.daily in ("toplam", "süre"):
         by_day = dash.by_day(rows)
         v = (by_day.get(today.isoformat()) or {}).get(key)
         day = today.isoformat()
@@ -182,13 +194,13 @@ def metric_tile(key: str, rows: list[dict], today: date, sync: str | None, hero:
             week = dash.series(rows, key, today, 7)
             yday = (by_day.get((today - timedelta(days=1)).isoformat()) or {}).get(key)
             sub = (f"Hedef {fmt(m.goal)} {m.unit}" if m.goal else
-                   f"Dün {fmt(yday, m.decimals)} {m.unit}" if yday is not None else "Yürüme ve koşu")
+                   f"Dün {fmt(yday, m.decimals)} {m.unit}" if yday is not None else TOTAL_SUB.get(key, ""))
             tile.update(sub=sub, spark={"kind": "bars", "vals": _vals(week), "hot": day == today.isoformat(),
                                         "goal": m.goal})
         return tile
-    # anlık ya da seyrek ölçümler: HRV, dinlenik nabız, VO2max, kilo
+    # anlık ya da seyrek ölçümler: HRV, dinlenik nabız, VO2max, kilo, yürüme nabzı, solunum, vücut yağı...
     day, v = dash.latest(rows, key, today)
-    tile.update({"value": [[fmt(v, m.decimals), m.unit]], "when": chip(day, today, sync)})
+    tile.update({"value": [num_text(key, v)], "when": chip(day, today, sync)})
     if key in ("hrv_ms", "resting_hr"):
         band = dash.normal_band(rows, key, day)
         tile["sub"] = f"Normal {fmt(band[0])}–{fmt(band[1])}" if band else "Normalin birkaç günde çıkar"
@@ -203,7 +215,8 @@ def metric_tile(key: str, rows: list[dict], today: date, sync: str | None, hero:
                            if diff is not None and round(abs(diff), 1) else
                            "2 haftadır aynı" if diff is not None else "Tartıdan gelir")
         else:
-            tile["sub"] = (f"Önceki ölçüm {fmt(v - ch[0], 1)}" if ch else "Saat ölçer")
+            before = num_text(key, v - ch[0])[0] if ch else None
+            tile["sub"] = f"Önceki ölçüm {before}" if before else ("Tartıdan gelir" if key == "body_fat" else "Saat ölçer")
         tile["spark"] = {"kind": "line", "vals": points[-7:]}
     return tile
 
@@ -241,8 +254,7 @@ def _tip(key: str, v) -> str:
         return f"{fmt(v)} kcal"
     if key == "steps":
         return f"{fmt(v)} adım"
-    m = BY_KEY[key]
-    return f"{fmt(v, m.decimals)} {m.unit}"
+    return " ".join(x for x in num_text(key, v) if x)
 
 
 def _sentence(key: str, vals: list, last, band, extra: dict) -> str:
@@ -307,13 +319,43 @@ def _sentence(key: str, vals: list, last, band, extra: dict) -> str:
         return f"İki haftada {fmt(abs(diff), 1)} kg {'verdin' if diff < 0 else 'aldın'}."
     if key == "vo2max":
         return "Saat bunu dışarıdaki tempolu yürüyüş ve koşularda ayda birkaç kez ölçer."
+    week = [v for v in vals[-7:] if v is not None]
+    if key in ("flights", "stand_min", "mindful_min"):
+        if not week:
+            return "Son 7 günde kayıt yok."
+        total = sum(week)
+        if key == "flights":
+            return f"Son 7 günde toplam {fmt(total)} kat çıktın."
+        if key == "stand_min":
+            return f"Son 7 günde ayakta geçen süre günde ortalama {fmt(total / len(week))} dakika."
+        return f"Son 7 günde toplam {fmt(total)} dakika nefes ve meditasyon."
+    if not known:
+        return ""
+    avg = sum(known) / len(known)
+    if key == "walking_hr":
+        return (f"{len(vals)} günlük ortalaman {fmt(avg)} atım/dk. Aynı tempoda bu sayının zamanla düşmesi "
+                "formunun arttığını gösterir.")
+    if key == "resp_rate":
+        return f"Uykuda dakikada ortalama {fmt(avg, 1)} nefes. Koç bunu yalnız gösterir."
+    if key == "cardio_recovery":
+        return (f"Son antrenmandan 1 dakika sonra nabzın {fmt(last)} atım düştü. Bu sayının yüksek olması iyidir."
+                if last is not None else "")
+    if key == "body_fat":
+        if len(known) < 2:
+            return "Gelişimi görmek için birkaç ölçüm daha gerekiyor."
+        diff = known[-1] - known[0]
+        return ("Vücut yağın iki haftadır neredeyse aynı." if round(abs(diff), 1) < 0.3
+                else f"İki haftada vücut yağın {fmt(abs(diff), 1)} puan {'azaldı' if diff < 0 else 'arttı'}.")
     return ""
 
 
 REFS = {"sleep_hours": f"Kısa uyku sınırı: {SLEEP_SHORT} saat", "steps": "Hedef: 8.000 adım",
         "water": "Hedef: 2,5 L", "exercise_min": "Hedef: günde 30 dk", "active_kcal": "Hedef: 500 kcal",
         "distance_km": "Yürüme ve koşu mesafesi", "weight_kg": "Tartıdan ya da elle girilir",
-        "vo2max": "Kondisyon seviyen (ml/kg/dk)"}
+        "vo2max": "Kondisyon seviyen (ml/kg/dk)", "walking_hr": "Yürürken ortalama nabız",
+        "resp_rate": "Uykuda dakikadaki nefes sayısı", "cardio_recovery": "Antrenmandan 1 dakika sonraki nabız düşüşü",
+        "body_fat": "Tartıdan ya da elle girilir", "flights": "Merdivenle çıkılan kat",
+        "stand_min": "Ayakta geçen dakikalar", "mindful_min": "Nefes ve meditasyon dakikaları"}
 
 
 def history(key: str, rows: list[dict], today: date, sync: str | None, extra: dict) -> dict:
@@ -349,13 +391,13 @@ def history(key: str, rows: list[dict], today: date, sync: str | None, extra: di
         vals = [v for _, v in ser]
         last_day, last_v = dash.latest(rows, key, today)
         out.update(title=m.name, when=when_text(last_day, today, sync), big=_big(key, last_v))
-        if key in ("hrv_ms", "resting_hr", "weight_kg", "vo2max"):
+        if m.daily in ("ortalama", "son"):
             known = [v for v in vals if v is not None]
             band = dash.normal_band(rows, key, last_day) if key in ("hrv_ms", "resting_hr") else None
             lo = min(known + ([band[0]] if band else [])) if known else 0
             hi = max(known + ([band[1]] if band else [])) if known else 1
-            pad = max((hi - lo) * 0.2, 1 if key != "weight_kg" else 0.3)
-            out.update(kind="dot", lo=lo - pad, hi=hi + pad, sparse=key in ("weight_kg", "vo2max"))
+            pad = max((hi - lo) * 0.2, 1 if key not in ("weight_kg", "body_fat", "resp_rate") else 0.3)
+            out.update(kind="dot", lo=lo - pad, hi=hi + pad, sparse=m.daily == "son")
             if band:
                 out["band"] = [round(band[0], 1), round(band[1], 1)]
                 out["ref"] = f"Normal aralık: {fmt(band[0])}–{fmt(band[1])} {m.unit}"
@@ -378,8 +420,7 @@ def _big(key: str, v) -> list[str]:
         return ["–", ""]
     if key == "sleep_hours":
         return [hours_text(v), ""]
-    m = BY_KEY[key]
-    return [fmt(v, m.decimals), "adım" if key == "steps" else m.unit]
+    return [fmt(v), "adım"] if key == "steps" else num_text(key, v)
 
 
 # --- koçun bugünkü kararı --------------------------------------------------------------------------

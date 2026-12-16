@@ -23,7 +23,7 @@ from ..agents import head_coach, recovery
 from ..catalog import MEAL_SLOTS
 from ..clock import MONTHS, WEEKDAYS, nice_date
 from ..llm import FakeLLM, get_llm
-from ..metrics import BY_KEY, METRICS, fmt, fmt_hours, shortcut_description
+from ..metrics import BY_KEY, CORE, fmt, fmt_hours, shortcut_description
 from ..services import actions, demo_data, learning, plan_edits
 from ..services.calendar import backend_name
 from ..toolbox import get_toolbox
@@ -1183,7 +1183,7 @@ def show_phone_result(res: dict):
 
 def inventory(rows: list[dict], today: date) -> str:
     cards = []
-    for i, m in enumerate(METRICS):
+    for i, m in enumerate(CORE):        # Streamlit sürümü koçun kullandığı dokuz türü gösterir
         vals = [r for r in rows if r.get(m.key) is not None]
         if vals:
             last = vals[-1]

@@ -1,4 +1,6 @@
 """Sağlık ölçümlerinin tek listesi (katalog): telefondan gelen her veri türü burada bir kez tanımlanır.
+İlk dokuz tür koçun kararlarında kullanılır; sonrakiler (yürüme nabzı, solunum hızı, kardiyo toparlanma, vücut
+yağı, kat, ayakta kalma, farkındalık) gönderen kullanıcının ana ekranında görünür, karar için kullanılmaz.
 
 Kestirme dosyasını okuyan kod, veritabanı, ekrandaki kartlar, Ayarlar > Telefon'daki liste, Veri ajanının
 cevapları ve telefona yapıştırılan kestirme metni hep bu listeden okunur. Yeni bir veri türü eklemek için
@@ -20,7 +22,8 @@ class Metric:
     unit: str
     icon: str
     color: str                # kimlik rengi
-    daily: str                # günlük değer: "toplam" (gün boyu toplanır), "ortalama", "son" ya da "uyku"
+    daily: str                # günlük değer: "toplam" (gün boyu toplanır), "ortalama", "son", "uyku" ya da "süre"
+                              # ("süre": örneğin farkındalık oturumları; değer yok, başlangıç-bitiş arası toplanır)
     decimals: int
     goal: float | None        # günlük hedef (halka ve hedef çizgisi)
     higher_is_better: bool | None   # artış iyi mi? None: duruma göre (kilo)
@@ -79,7 +82,46 @@ METRICS = [
            "Kalori ve protein hedefini hesaplamak için. Gelen en yeni kilo profiline de yazılır.",
            "Bugün > Gelişim grafiği (Kilo), Kayıtlar > Ölçümler ve Ayarlar > Profil",
            "Tartıldığında Sağlık > Kilo > Veri Ekle ile gir ya da akıllı tartını Sağlık'a bağla."),
+    # Aşağıdakiler ekranda gösterilir; koç kararlarında (hazırlık skoru, plan) kullanılmaz.
+    Metric("walking_hr", "yurume_nabiz", "Yürüme nabzı", "Yürüme Kalp Atış Hızı Ortalaması",
+           "Walking Heart Rate Average", "atım/dk", "🚶", "#B85C38", "ortalama", 0, None, False,
+           "Kondisyon göstergesi: aynı tempoda yürürken nabzın zamanla düşmesi formunun arttığını gösterir. "
+           "Şimdilik yalnız gösterilir.",
+           "Ana sayfa > alttaki küçük kutular",
+           "Saat gün içindeki yürüyüşlerde kendisi hesaplar. Saati gün boyu takman yeter."),
+    Metric("resp_rate", "solunum", "Solunum hızı", "Solunum Hızı", "Respiratory Rate", "nefes/dk", "🌬️",
+           "#2E8F8C", "ortalama", 1, None, None,
+           "Uykudaki dakikada nefes sayısı. Şimdilik yalnız gösterilir; koç bununla karar vermez.",
+           "Ana sayfa > alttaki küçük kutular",
+           "Saat uyurken ölçer. Geceleri saati tak; iPhone'da Uyku Programı açık olsun."),
+    Metric("cardio_recovery", "kardiyo_toparlanma", "Kardiyo toparlanma", "Kardiyo Toparlanma", "Cardio Recovery",
+           "atım/dk", "💓", "#C24E6E", "son", 0, None, True,
+           "Antrenman bittikten 1 dakika sonra nabzın ne kadar düştüğü; yüksek olması iyidir. Şimdilik yalnız "
+           "gösterilir.",
+           "Ana sayfa > alttaki küçük kutular",
+           "Saat bunu tempolu bir antrenman bitince ölçer. Antrenmanı saatte başlat ve bitir."),
+    Metric("body_fat", "yag", "Vücut yağı", "Vücut Yağ Yüzdesi", "Body Fat Percentage", "%", "📏", "#9A7B4F",
+           "son", 1, None, None,
+           "Kilodaki değişimin yağdan mı kastan mı geldiğini görmek için. Şimdilik yalnız gösterilir.",
+           "Ana sayfa > alttaki küçük kutular",
+           "Akıllı tartın varsa Sağlık'a bağla ya da Sağlık > Vücut Ölçüleri > Vücut Yağ Yüzdesi'nden elle gir."),
+    Metric("flights", "kat", "Kat çıkma", "Çıkılan Kat", "Flights Climbed", "kat", "🪜", "#5E8C31", "toplam", 0,
+           None, True,
+           "Gün içinde merdivenle çıktığın kat sayısı. Şimdilik yalnız gösterilir.",
+           "Ana sayfa > alttaki küçük kutular",
+           "iPhone ve saat kendisi sayar."),
+    Metric("stand_min", "ayakta", "Ayakta kalma", "Ayakta Kalma Süresi", "Stand Time", "dk", "🧍", "#4F7CAC",
+           "toplam", 0, None, True,
+           "Gün içinde ayakta ve hareket hâlinde geçen dakikalar. Şimdilik yalnız gösterilir.",
+           "Ana sayfa > alttaki küçük kutular",
+           "Saat kendisi sayar. Saati gün boyu takman yeter."),
+    Metric("mindful_min", "farkindalik", "Farkındalık", "Farkındalık Dakikaları", "Mindful Minutes", "dk", "🧘",
+           "#7B6CC4", "süre", 0, None, True,
+           "Nefes ve meditasyon dakikaları. Şimdilik yalnız gösterilir.",
+           "Ana sayfa > alttaki küçük kutular",
+           "Saatteki Farkındalık uygulamasıyla bir nefes egzersizi yap ya da meditasyon uygulamanı Sağlık'a bağla."),
 ]
+CORE = METRICS[:9]           # koçun kullandığı ilk dokuz tür (hazırlık skoru, hedefler, plan)
 BY_KEY = {m.key: m for m in METRICS}
 BY_CODE = {m.code: m for m in METRICS}
 COLUMNS = [m.key for m in METRICS] + ["sleep_stages"]      # daily_metrics'teki ölçüm sütunları
@@ -100,8 +142,9 @@ def fmt(value, decimals: int = 0) -> str:
 
 
 def fmt_metric(key: str, value) -> str:
+    """8432 adım -> '8.432 adım'; yüzde Türkçedeki gibi başa yazılır: '%21,5'."""
     m = BY_KEY[key]
-    return f"{fmt(value, m.decimals)} {m.unit}"
+    return f"%{fmt(value, m.decimals)}" if m.unit == "%" else f"{fmt(value, m.decimals)} {m.unit}"
 
 
 def fmt_hours(hours) -> str:
@@ -117,9 +160,9 @@ SHORTCUT_NAME = "WellCrew"           # web sürümündeki kestirmenin adı: "Bu 
 SHORTCUT_ADDRESS = "WellCrew/adres.txt"   # kestirmenin kişiye özel adresi sakladığı dosya (iCloud Drive > Kestirmeler)
 
 
-def _health_lines() -> str:
+def _health_lines(metrics) -> str:
     lines = []
-    for m in METRICS:
+    for m in metrics:
         grouping = ", günlere göre gruplanmış" if m.group_by_day else ""
         lines.append(f"- {m.health_name} ({m.health_en}){grouping}, kod: {m.code}")
     return "\n".join(lines)
@@ -138,8 +181,9 @@ def shortcut_description(web: bool = False) -> str:
     web=True: metni kişiye özel web adresine gönderir (hesaplı sürüm). Adres metnin içinde durmaz: WellCrew'daki
     "Bu iPhone'u bağla" düğmesi kestirmeyi adresle bir kez çalıştırır, kestirme adresi telefonda bir dosyaya
     kaydeder. Böylece aynı kestirme iCloud bağlantısıyla herkesle paylaşılabilir, kimsenin adresi içinde gitmez."""
+    # Tek kullanıcılı (dosyalı) sürüm koçun kullandığı dokuz türü ister; web sürümü ekranda görünen bütün türleri.
     find = ("Her veri türü için ayrı bir Sağlık Örneklerini Bul eylemi kullan; başlangıç tarihi son 3 gün içinde "
-            "olsun:\n" + _health_lines() + "\n" + _ROWS)
+            "olsun:\n" + _health_lines(METRICS if web else CORE) + "\n" + _ROWS)
     if not web:
         return ("Sağlık uygulamasından son 3 günün verilerini okuyup bir metin dosyasına yazan bir kestirme yap.\n"
                 + find + " Bu metni iCloud Drive'da Kestirmeler klasörünün içindeki WellCrew klasörüne, adı saglik- "

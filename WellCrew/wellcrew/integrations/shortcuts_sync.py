@@ -7,8 +7,8 @@ Bilgisayardaki iCloud uygulaması klasörü eşitler; WellCrew yeni ya da deği�
 
     kod;başlangıç;bitiş;değer;birim;kaynak
 
-Kodlar: adim, kalori, egzersiz, mesafe, nabiz (dinlenik nabız), hrv, uyku, vo2, kilo (tam liste:
-wellcrew/metrics.py). Tarihler ISO 8601
+Kodlar: adim, kalori, egzersiz, mesafe, nabiz (dinlenik nabız), hrv, uyku, vo2, kilo; ayrıca yurume_nabiz,
+solunum, kardiyo_toparlanma, yag, kat, ayakta, farkindalik (tam liste: wellcrew/metrics.py). Tarihler ISO 8601
 (2026-10-30T07:12:00+03:00) ya da telefonun kendi biçiminde (30 Eki 2026 07:12) olabilir; sayılarda virgül de
 nokta da olabilir. Kurulum: docs/KESTIRME_REHBERI.md. Veri sadece senin iCloud hesabından geçer.
 """
@@ -46,17 +46,33 @@ FIELDS = {
     "yurume kosu mesafesi": "distance_km", "yurume mesafesi": "distance_km", "distance": "distance_km",
     "walking + running distance": "distance_km", "walking running distance": "distance_km",
     "distance walking running": "distance_km",
+    "yurume nabzi": "walking_hr", "yurume kalp atis hizi": "walking_hr", "yurume kalp hizi": "walking_hr",
+    "walking heart rate": "walking_hr",
+    "solunum hizi": "resp_rate", "solunum orani": "resp_rate", "respiratory rate": "resp_rate",
+    "kardiyo toparlanmasi": "cardio_recovery", "toparlanma nabzi": "cardio_recovery",
+    "heart rate recovery": "cardio_recovery",
+    "vucut yagi": "body_fat", "vucut yag orani": "body_fat", "yag orani": "body_fat", "body fat": "body_fat",
+    "cikilan katlar": "flights", "cikilan kat sayisi": "flights", "kat cikma": "flights", "katlar": "flights",
+    "flights": "flights",
+    "ayakta kalma": "stand_min", "ayakta durma suresi": "stand_min", "ayakta kalma dakikalari": "stand_min",
+    "apple stand time": "stand_min", "stand minutes": "stand_min",
+    "farkindalik oturumu": "mindful_min", "mindful session": "mindful_min", "mindfulness": "mindful_min",
 }
 for _m in METRICS:                                     # katalogdaki kod ve tür adları da tanınsın
     for _name in (_m.code, _m.health_name, _m.health_en):
         FIELDS.setdefault(fold(_name), _m.key)
 HEADERS = {"kod", "code", "tur", "type"}               # başlık satırının ilk alanı
-AVERAGE = {"hrv_ms", "resting_hr", "vo2max"}           # günlük ortalama; adım, kalori, egzersiz, mesafe günlük toplam
+# Günlük ortalama ("ortalama" ve "son" türleri; kilo ayrıca günün son tartısı). Adım, kalori, egzersiz, mesafe gibi
+# türler günlük toplam.
+AVERAGE = {m.key for m in METRICS if m.daily in ("ortalama", "son")} - {"weight_kg"}
+DURATION = {m.key for m in METRICS if m.daily == "süre"}     # değer yok: başlangıç-bitiş arası dakika toplanır
 # Gün içinde sadece artar: günün bir kısmını kapsayan dosya küçültmesin
-KEEP_MAX = {"steps", "active_kcal", "sleep_hours", "exercise_min", "distance_km"}
+KEEP_MAX = {m.key for m in METRICS if m.daily in ("toplam", "süre")} | {"sleep_hours"}
 COUNTS = {"steps", "active_kcal"}
 PLAUSIBLE = {"steps": (0, 150000), "active_kcal": (0, 15000), "resting_hr": (20, 250), "hrv_ms": (1, 400),
-             "vo2max": (5, 100), "weight_kg": (25, 300), "exercise_min": (0, 1440), "distance_km": (0, 300)}
+             "vo2max": (5, 100), "weight_kg": (25, 300), "exercise_min": (0, 1440), "distance_km": (0, 300),
+             "walking_hr": (30, 220), "resp_rate": (4, 60), "cardio_recovery": (1, 100), "body_fat": (2, 75),
+             "flights": (0, 1000), "stand_min": (0, 1440), "mindful_min": (0, 1440)}
 
 MONTHS = {"oca": 1, "sub": 2, "mar": 3, "nis": 4, "may": 5, "haz": 6, "tem": 7, "agu": 8, "eyl": 9, "eki": 10,
           "kas": 11, "ara": 12, "jan": 1, "feb": 2, "apr": 4, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10,
@@ -173,8 +189,12 @@ def convert(field: str, value: float, unit: str) -> float:
         return value * 1.609344
     if field == "weight_kg" and u in ("lb", "lbs", "pound", "pounds"):
         return value * 0.45359237
-    if field == "exercise_min" and u in ("sa", "saat", "h", "hr", "hour", "hours"):
+    if field in ("exercise_min", "stand_min") and u in ("sa", "saat", "h", "hr", "hour", "hours"):
         return value * 60
+    if field in ("exercise_min", "stand_min") and u in ("s", "sn", "sec", "saniye"):
+        return value / 60
+    if field == "body_fat" and 0 < value <= 1:      # Sağlık yüzdeyi bazen oran olarak yazar: 0,215 = %21,5
+        return value * 100
     return value
 
 
@@ -215,12 +235,17 @@ def parse_text(text: str) -> dict:
             sleep[(end.date().isoformat(), source)][stage] += hours
             continue
         unit = parts[4] if len(parts) > 4 else ""
-        value = parse_number(parts[3], field, unit)
+        if field in DURATION:          # farkındalık oturumu: süresi başlangıç ve bitişten hesaplanır
+            value = (end - start).total_seconds() / 60 if start and end else None
+            if value is not None and not 0 < value <= 600:
+                value = None
+        else:
+            value = parse_number(parts[3], field, unit)
         when = start or end
         if value is None or when is None:
             skipped += 1
             continue
-        value = convert(field, value, unit)
+        value = convert(field, value, unit) if field not in DURATION else value
         lo, hi = PLAUSIBLE[field]
         if not lo <= value <= hi:
             skipped += 1

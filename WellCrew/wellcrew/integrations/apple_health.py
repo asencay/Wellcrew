@@ -4,7 +4,8 @@ iPhone'da: Sağlık uygulaması > sağ üstte profil resmi > "Tüm sağlık veri
 Oluşan export.zip dosyasını bilgisayara aktarıp WellCrew'da Veriler sekmesinden içe aktar.
 
 Okunanlar (günlük): HRV (SDNN, ms), dinlenik nabız, uyku süresi ve evreleri, adım, aktif kalori, egzersiz
-dakikası, yürüme + koşu mesafesi, VO2max, kilo ve Apple Watch antrenmanları. Dosya çok büyük olabileceği için satır satır okunur (iterparse) ve
+dakikası, yürüme + koşu mesafesi, VO2max, kilo, yürüme nabzı, solunum hızı, kardiyo toparlanma, vücut yağı, kat,
+ayakta kalma, farkındalık dakikaları ve Apple Watch antrenmanları. Dosya çok büyük olabileceği için satır satır okunur (iterparse) ve
 sadece son `days` gün alınır. Hiçbir veri bilgisayarın dışına gönderilmez.
 """
 import zipfile
@@ -26,9 +27,17 @@ QUANTITY = {
     "HKQuantityTypeIdentifierAppleExerciseTime": "exercise_min",
     "HKQuantityTypeIdentifierDistanceWalkingRunning": "distance_km",
     "HKQuantityTypeIdentifierBodyMass": "weight_kg",
+    "HKQuantityTypeIdentifierWalkingHeartRateAverage": "walking_hr",
+    "HKQuantityTypeIdentifierRespiratoryRate": "resp_rate",
+    "HKQuantityTypeIdentifierHeartRateRecoveryOneMinute": "cardio_recovery",
+    "HKQuantityTypeIdentifierBodyFatPercentage": "body_fat",
+    "HKQuantityTypeIdentifierFlightsClimbed": "flights",
+    "HKQuantityTypeIdentifierAppleStandTime": "stand_min",
 }
-AVERAGE = {"hrv_ms", "resting_hr", "vo2max", "weight_kg"}     # günlük ortalama; diğerleri günlük toplam
+# günlük ortalama; diğerleri günlük toplam
+AVERAGE = {"hrv_ms", "resting_hr", "vo2max", "weight_kg", "walking_hr", "resp_rate", "cardio_recovery", "body_fat"}
 SLEEP = "HKCategoryTypeIdentifierSleepAnalysis"
+MINDFUL = "HKCategoryTypeIdentifierMindfulSession"
 STAGES = {"HKCategoryValueSleepAnalysisInBed": "yatakta", "HKCategoryValueSleepAnalysisAwake": "uyanik",
           "HKCategoryValueSleepAnalysisAsleep": "uyku", "HKCategoryValueSleepAnalysisAsleepUnspecified": "uyku",
           "HKCategoryValueSleepAnalysisAsleepCore": "cekirdek", "HKCategoryValueSleepAnalysisAsleepDeep": "derin",
@@ -82,6 +91,10 @@ def parse(path, days=120, progress=None) -> dict:
                     elif t == SLEEP and el.get("value") in STAGES:
                         hours = (_dt(el.get("endDate")) - _dt(el.get("startDate"))).total_seconds() / 3600
                         sleep[(day, el.get("sourceName"))][STAGES[el.get("value")]] += hours
+                    elif t == MINDFUL:
+                        minutes = (_dt(el.get("endDate")) - _dt(el.get("startDate"))).total_seconds() / 60
+                        if 0 < minutes <= 600:
+                            values[(day, "mindful_min", el.get("sourceName"))].append(minutes)
                 count += 1
                 if progress and count % 200000 == 0:
                     progress(count)

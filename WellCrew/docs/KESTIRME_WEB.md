@@ -22,32 +22,51 @@ yeniden dokunur.
 
 ## Yönetici: kestirmeyi bir kez kur ve paylaş
 
-En kolayı, çalışan **WellCrew Sağlık** kestirmesinin bir kopyasını değiştirmek: 9 Sağlık eylemi ve satırları
-birleştiren kısım aynı kalır, yalnız başı ve sonu değişir.
+Web kestirmesi 16 türü ister: koçun kullandığı 9 tür (uyku, HRV, dinlenik nabız, adım, aktif kalori, egzersiz,
+mesafe, VO2max, kilo) ve ana ekranda gösterilen 7 ek tür (yürüme nabzı, solunum hızı, kardiyo toparlanma, vücut
+yağı, kat, ayakta kalma, farkındalık). Telefonun kaydetmediği tür boş gelir, sorun olmaz; o tür kullanıcının ana
+ekranında "Eksik veriler"in altında bekler.
 
-1. Kestirmeler'de **WellCrew Sağlık**'a basılı tut, **Çoğalt**. Kopyanın adını **WellCrew** yap (düğme kestirmeyi
-   bu adla açar).
-2. En başa şunları ekle:
-   - **Eğer** (If): **Kestirme Girdisi** *herhangi bir değere sahipse*. İçine **Dosyayı Kaydet** (Save File):
-     Kestirme Girdisi, *Nereye kaydedileceğini sor* kapalı, alt yol `WellCrew/adres.txt`, *Üzerine yaz* açık.
-     *Değilse* kısmı boş kalsın.
-   - **Dosya Al** (Get File): klasör Kestirmeler, yol `WellCrew/adres.txt`, *Bulunamazsa hata ver* açık.
-   - **URL'leri Girdiden Al** (Get URLs from Input): girdisi bu dosya.
-3. Sondaki **Tarihi Biçimlendir** ve **Dosyayı Kaydet** eylemlerini sil. Yerine:
-   - **URL İçeriğini Al** (Get Contents of URL): URL olarak yukarıdaki URL'ler; *Yöntem* POST; *İstek Gövdesi*
-     **Dosya**, dosya olarak Birleştirilmiş Metin.
-   - **Eğer** Kestirme Girdisi *herhangi bir değere sahipse*: **Sonucu Göster** (Show Result), URL İçeriği.
-     Böylece yalnız bağlarken sonuç görünür; otomasyon sessiz çalışır.
-4. Kestirmenin ayarlarında girdi türü **Metin** olsun; *girdi yoksa* **Devam Et** seçili olsun.
-5. WellCrew'da **Bu iPhone'u bağla**'ya dokun. Sorulan her izne **Her Zaman İzin Ver** de. "WellCrew: ... günün
+**Yazarak oluşturma (en kolayı, Apple Intelligence ister).** Ayarlar > Hesap > Apple Sağlık > Kurulum >
+**Metni kopyala** ile metni al (kod: `metrics.shortcut_description(web=True)`), Kestirmeler'de **+** ile yeni
+kestirme aç ve yazı kutusuna yapıştır. Adı **WellCrew** olsun. Oluşan eylemleri aşağıdaki listeyle karşılaştır.
+
+**Kontrol listesi.** Oluşan kestirmede şunlar olmalı:
+- En başta **Eğer** (If): **Kestirme Girdisi** *herhangi bir değere sahipse*. İçinde **Dosyayı Kaydet** (Save
+  File): Kestirme Girdisi, *Nereye kaydedileceğini sor* kapalı, alt yol `WellCrew/adres.txt`, *Üzerine yaz* açık.
+- **Dosya Al** (Get File): klasör Kestirmeler, yol `WellCrew/adres.txt`, *Bulunamazsa hata ver* açık. Ardından
+  **URL'leri Girdiden Al** (Get URLs from Input).
+- Her tür için bir **Sağlık Örneklerini Bul** (16 tane; tablo aşağıda), her birinin sonuçlarını dolaşan bir
+  **tekrar** ve içinde `kod;başlangıç;bitiş;değer;birim;kaynak` satırını yapan bir **Metin**.
+- Bütün satırları alt alta birleştiren **Metni Birleştir**.
+- **URL İçeriğini Al** (Get Contents of URL): URL olarak yukarıdaki URL'ler; *Yöntem* POST; *İstek Gövdesi*
+  **Dosya**, dosya olarak birleştirilmiş metin.
+- Sonda **Eğer** Kestirme Girdisi *herhangi bir değere sahipse*: **Sonucu Göster** (Show Result), URL İçeriği.
+  Böylece yalnız bağlarken sonuç görünür; otomasyon sessiz çalışır.
+- Kestirmenin ayarlarında girdi türü **Metin**, *girdi yoksa* **Devam Et**.
+
+**Elle kurulum.** Çalışan **WellCrew Sağlık** kestirmesini çoğalt (basılı tut > **Çoğalt**), adını **WellCrew**
+yap. Başına yukarıdaki **Eğer**, **Dosya Al** ve **URL'leri Girdiden Al** eylemlerini ekle; sondaki **Tarihi
+Biçimlendir** ve **Dosyayı Kaydet** yerine **URL İçeriğini Al** ve **Sonucu Göster**'i koy. 7 ek tür için
+[KESTIRME_REHBERI.md](KESTIRME_REHBERI.md)'deki "Elle kurulum"un 1-3. adımlarını (Bul, Tekrarla, Metin,
+Değişkene Ekle) tekrarla:
+
+| Sağlık türü | Kod | Gruplama |
+|---|---|---|
+| Yürüme Kalp Atış Hızı Ortalaması (Walking Heart Rate Average) | yurume_nabiz | yok |
+| Solunum Hızı (Respiratory Rate) | solunum | yok |
+| Kardiyo Toparlanma (Cardio Recovery) | kardiyo_toparlanma | yok |
+| Vücut Yağ Yüzdesi (Body Fat Percentage) | yag | yok |
+| Çıkılan Kat (Flights Climbed) | kat | Gün |
+| Ayakta Kalma Süresi (Stand Time) | ayakta | Gün |
+| Farkındalık Dakikaları (Mindful Minutes) | farkindalik | yok (süre başlangıç-bitişten hesaplanır) |
+
+**Sına ve paylaş.**
+1. WellCrew'da **Bu iPhone'u bağla**'ya dokun. Sorulan her izne **Her Zaman İzin Ver** de. "WellCrew: ... günün
    verisi alındı." görünmeli; Ayarlar > Hesap'ta durum **Bağlı** olmalı.
-6. Kestirmeyi paylaş: **Paylaş > iCloud Bağlantısını Kopyala**. Bağlantıyı Ayarlar > Hesap > Apple Sağlık'taki
-   yönetici kutusuna yapıştırıp **Kaydet**. Herkes 1. adımda **Kestirmeyi ekle** düğmesini görür. Kestirmede
-   senin adresin yok (adres yalnız senin telefonundaki adres.txt dosyasında), paylaşmak güvenli.
-
-Apple Intelligence olan iPhone'larda kestirme yazarak da oluşturulabilir: Ayarlar > Hesap'taki **Metni kopyala**
-ile alınan metni Kestirmeler'deki yazı kutusuna yapıştır (metin `metrics.shortcut_description(web=True)`).
-Oluşan eylemleri yukarıdaki listeyle karşılaştır.
+2. **Paylaş > iCloud Bağlantısını Kopyala**. Bağlantıyı Ayarlar > Hesap > Apple Sağlık'taki yönetici kutusuna
+   yapıştırıp **Kaydet**. Herkes 1. adımda **Kestirmeyi ekle** düğmesini görür. Kestirmede senin adresin yok
+   (adres yalnız senin telefonundaki adres.txt dosyasında), paylaşmak güvenli.
 
 ## Kullanıcı: üç adım (Ayarlar > Hesap > Apple Sağlık > Kurulum)
 

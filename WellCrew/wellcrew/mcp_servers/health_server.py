@@ -40,7 +40,8 @@ def log_meal(date: str, name: str, meal: str | None = None, amount: float | None
 @tool
 def get_metrics(start: str, end: str) -> dict:
     """Günlük ölçümler: uyku saati ve evreleri, HRV, dinlenik nabız, adım, aktif kalori, egzersiz dakikası,
-    mesafe (km), VO2max ve kilo."""
+    mesafe (km), VO2max ve kilo; telefon gönderiyorsa yürüme nabzı, solunum hızı, kardiyo toparlanma, vücut yağı (%),
+    çıkılan kat, ayakta kalma ve farkındalık dakikaları."""
     return {"items": health.get_metrics(start, end)}
 
 

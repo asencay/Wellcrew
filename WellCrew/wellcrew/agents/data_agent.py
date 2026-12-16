@@ -12,7 +12,7 @@ from statistics import mean, pstdev
 
 from .. import clock, db
 from ..clock import MONTHS, nice_date
-from ..metrics import BY_KEY, METRICS, SLEEP_STAGES, fmt, fmt_hours
+from ..metrics import BY_KEY, METRICS, SLEEP_STAGES, fmt, fmt_hours, fmt_metric
 from ..rule_parser import fold
 from . import nutrition, recovery
 
@@ -158,8 +158,7 @@ def _short(d) -> str:
 
 
 def _val(key: str, v) -> str:
-    m = BY_KEY[key]
-    return fmt_hours(v) if key == "sleep_hours" else f"{fmt(v, m.decimals)} {m.unit}"
+    return fmt_hours(v) if key == "sleep_hours" else fmt_metric(key, v)
 
 
 def _name(key: str) -> str:

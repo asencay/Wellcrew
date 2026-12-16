@@ -75,7 +75,9 @@ def connect():
 
 # Sonradan eklenen sütunlar: eski veritabanlarına da eklenir (veri silinmez)
 ADDED_COLUMNS = {"daily_metrics": {"weight_kg": "REAL", "exercise_min": "REAL", "distance_km": "REAL",
-                                   "sleep_stages": "TEXT"}}
+                                   "sleep_stages": "TEXT", "walking_hr": "REAL", "resp_rate": "REAL",
+                                   "cardio_recovery": "REAL", "body_fat": "REAL", "flights": "REAL",
+                                   "stand_min": "REAL", "mindful_min": "REAL"}}
 
 
 def init_db():

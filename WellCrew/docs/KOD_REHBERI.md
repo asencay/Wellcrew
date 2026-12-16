@@ -101,7 +101,7 @@ ver" hedefi önce günde -30 kcal çıkarır; denetçi geri gönderir; ikinci pl
 | `wellcrew/ui/style.py` | Açık tema (renk düzeni Mürdüm; düzenler ve değerler `tokens.py`'de), kartlar ve animasyonlar (CSS). Her ölçümün kendi rengi var (HRV, nabız, uyku, adım...); renkler renk körlüğü ve okunurluk için kontrol edildi (`tests/test_renkler.py`); durum renkleri (yeşil, sarı, kırmızı) hep bir yazıyla birlikte |
 | `wellcrew/ui/tokens.py` | Renk, boşluk, köşe, yazı ve gölge değerleri tek yerde; CSS ve grafikler buradan okur |
 | `wellcrew/ui/icons.py` | Emoji yerine kullanılan çizgi ikonlar (Lucide, SVG) |
-| `wellcrew/metrics.py` | Telefondan gelen 9 ölçümün tek listesi: Sağlık'taki adı, kodu, birimi, rengi, hedefi, ekranda nerede göründüğü, koçun ne için kullandığı. Kestirme metni de buradan üretilir |
+| `wellcrew/metrics.py` | Telefondan gelen 16 ölçümün tek listesi (ilk 9'u koçun kararlarında kullanılır, diğer 7'si ana ekranda gösterilir): Sağlık'taki adı, kodu, birimi, rengi, hedefi, ekranda nerede göründüğü, koçun ne için kullandığı. Kestirme metni de buradan üretilir |
 | `wellcrew/agents/data_agent.py` | Veri ajanı: kendi verinle ilgili soruları tanır, dönemi bulur, sayıları MCP'den okuyup hesaplar |
 | `wellcrew/config.py` | Dosya yolları, model adı, eşikler (READINESS_LOW=45, MIN_KCAL=1200 ...) |
 | `wellcrew/clock.py` | "Bugün"; demo ve testlerde tarih değiştirilebilir |

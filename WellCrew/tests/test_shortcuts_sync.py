@@ -166,3 +166,44 @@ def test_sleep_stages_follow_the_longest_sleep(tmp_path):
     ss.import_new()
     row = db.metrics_between("2026-10-30", "2026-10-30")[0]
     assert row["sleep_hours"] == 4.0 and row["sleep_stages"]["derin"] == 1.0
+
+
+EXTRA_TYPES = """kod;başlangıç;bitiş;değer;birim;kaynak
+yurume_nabiz;2026-10-29T12:00:00+03:00;2026-10-29T12:00:00+03:00;96;count/min;Watch
+Walking Heart Rate Average;2026-10-29T18:00:00+03:00;2026-10-29T18:00:00+03:00;100;count/min;Watch
+solunum;2026-10-29T01:00:00+03:00;2026-10-29T01:00:00+03:00;14,5;count/min;Watch
+solunum;2026-10-29T03:00:00+03:00;2026-10-29T03:00:00+03:00;15,5;count/min;Watch
+kardiyo_toparlanma;2026-10-29T19:00:00+03:00;2026-10-29T19:01:00+03:00;27;count/min;Watch
+Vücut Yağ Yüzdesi;2026-10-29T08:00:00+03:00;2026-10-29T08:00:00+03:00;0,215;%;Tartı
+kat;2026-10-29T00:00:00+03:00;2026-10-30T00:00:00+03:00;12;count;iPhone
+ayakta;2026-10-29T00:00:00+03:00;2026-10-30T00:00:00+03:00;1,5;sa;Watch
+farkindalik;2026-10-29T21:00:00+03:00;2026-10-29T21:05:00+03:00;0;;Watch
+Mindful Minutes;2026-10-29T22:00:00+03:00;2026-10-29T22:10:00+03:00;;;Watch
+farkindalik;2026-10-29T23:00:00+03:00;2026-10-29T23:00:00+03:00;;;Watch
+"""
+
+
+def test_extra_health_types():
+    """Koçun kullanmadığı ama ana ekranda gösterilen ek türler: ortalama, toplam, yüzde ve oturum süresi."""
+    data = ss.parse_text(EXTRA_TYPES)
+    day = data["metrics"]["2026-10-29"]
+    assert day["walking_hr"] == 98 and day["resp_rate"] == 15.0 and day["cardio_recovery"] == 27
+    assert day["body_fat"] == 21.5                       # oran (0,215) yüzdeye çevrilir
+    assert day["flights"] == 12 and day["stand_min"] == 90
+    assert day["mindful_min"] == 15                      # 5 + 10 dakikalık oturum; süresi 0 olan sayılmaz
+    assert data["unknown"] == [] and data["skipped"] == 1
+    # web adresine gelen metin aynı yolla veritabanına yazılır; toplamlar gün içinde küçülmez
+    seen = {}
+    ss.import_text(EXTRA_TYPES, "saglik-2026-10-30.txt", seen)
+    ss.import_text("farkindalik;2026-10-29T21:00:00+03:00;2026-10-29T21:05:00+03:00;;;Watch\n",
+                   "saglik-2026-10-30.txt", seen)
+    row = db.metrics_between("2026-10-29", "2026-10-29")[0]
+    assert row["mindful_min"] == 15 and row["flights"] == 12 and row["body_fat"] == 21.5
+
+
+def test_web_shortcut_text_asks_for_every_type():
+    from wellcrew.metrics import CORE, METRICS, shortcut_description
+    web, icloud = shortcut_description(web=True), shortcut_description()
+    assert all(f"kod: {m.code}" in web for m in METRICS)
+    assert all(f"kod: {m.code}" in icloud for m in CORE) and "kod: farkindalik" not in icloud
+    assert "Çıkılan Kat (Flights Climbed), günlere göre gruplanmış" in web
