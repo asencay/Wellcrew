@@ -335,6 +335,34 @@ def test_admin_invites(site):
     assert site.post("/api/hesap/davet-sil", headers=H, json={"email": "can@gmail.com"}).json()["invites"] == []
 
 
+def test_demo_data_for_one_account(monkeypatch, capsys):
+    from wellcrew.services import demo_data
+    monkeypatch.setattr(config, "ADMIN_EMAIL", ADMIN)
+    accounts.init()
+    accounts.invite("ayse@gmail.com")
+    admin = accounts.create_user(ADMIN, "sub-yonetici", "Ahmet")
+    ayse = accounts.create_user("ayse@gmail.com", "sub-ayse", "Ayşe")
+    with config.as_user(accounts.folder(ayse)):
+        db.add_water("2026-12-15", 250, source="app")
+
+    assert accounts.main(["ornek", "yonetici"]) == 0                 # sunum için yöneticinin hesabına
+    assert "Örnek veri yüklendi" in capsys.readouterr().out
+    with config.as_user(accounts.folder(admin)):
+        assert db.get_setting("demo_today") and db.get_setting("calendar_backend") == "local"
+        assert demo_data.leftovers() > 0
+    assert list((accounts.folder(admin) / "yedek").glob("*.db"))     # önce yedek alındı
+    with config.as_user(accounts.folder(ayse)):                       # başka hesaba dokunulmaz
+        assert db.get_setting("demo_today") is None
+        assert db.water_by_day("2026-12-15", "2026-12-15") == {"2026-12-15": 250}
+    assert db.get_setting("demo_today") is None                       # tek kullanıcılı veritabanı da
+
+    assert accounts.main(["ornek-sil", ADMIN]) == 0
+    with config.as_user(accounts.folder(admin)):
+        assert demo_data.leftovers() == 0 and db.get_setting("demo_today") is None
+    assert accounts.main(["ornek", "yok@gmail.com"]) == 1             # hesap yok
+    assert accounts.main(["ornek", "yonetici", "olmayan"]) == 1       # senaryo yok
+
+
 def test_scheduler_runs_for_each_user(site, monkeypatch):
     sign_up(site)
     accounts.invite("ayse@gmail.com")
