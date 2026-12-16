@@ -207,3 +207,11 @@ def test_web_shortcut_text_asks_for_every_type():
     assert all(f"kod: {m.code}" in web for m in METRICS)
     assert all(f"kod: {m.code}" in icloud for m in CORE) and "kod: farkindalik" not in icloud
     assert "Çıkılan Kat (Flights Climbed), günlere göre gruplanmış" in web
+
+
+def test_sleep_started_before_midnight_counts_for_the_next_morning():
+    text = ("uyku;2026-10-28T23:00:00+03:00;2026-10-28T23:45:00+03:00;Çekirdek;;Saat\n"
+            "uyku;2026-10-28T23:45:00+03:00;2026-10-29T06:00:00+03:00;Derin;;Saat\n")
+    m = ss.parse_text(text)["metrics"]
+    assert m["2026-10-29"]["sleep_hours"] == 7.0
+    assert "sleep_hours" not in m.get("2026-10-28", {})

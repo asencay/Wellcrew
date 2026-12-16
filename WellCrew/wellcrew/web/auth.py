@@ -406,11 +406,13 @@ def phone_setup(request: Request, user: dict) -> dict:
 def account_view(request: Request, user: dict) -> dict:
     """Ayarlar sayfasının Hesap bölümü. Bu fonksiyon kullanıcının klasöründe (as_user) çağrılır."""
     from .ayarlar import phone_view
+    from .gecmis import view as history_view
     view = {
         "name": user.get("name") or user["email"].split("@")[0], "email": user["email"], "admin": user["admin"],
         "calendar": {"ready": oauth_ready(), "on": google_api.user_connected(),
                      "reconnect": bool(db.get_setting("google_reconnect", False))},
         "phone": {**phone_setup(request, user), **phone_view(clock.today())},
+        "history": history_view(),          # Sağlık uygulamasından dışa aktarılan dosya (geçmiş veriler)
         "max": config.MAX_USERS - 1, "invites": None,
     }
     if user["admin"]:

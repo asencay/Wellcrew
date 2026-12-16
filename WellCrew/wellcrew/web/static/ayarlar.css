@@ -284,6 +284,13 @@
 .cn .cp.done .a { opacity: 0; filter: blur(3px) }
 .cn .cp.done .b { opacity: 1; filter: none }
 .cn .ktg { display: inline-flex; align-items: center; gap: 6px }
+/* Geçmiş veriler: yüklenirken yüzde (çubuk dolar), okunurken çubukta kayan bir parça */
+.cn .hbar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: #ECE8F3; overflow: hidden }
+.cn .hbar i { display: block; height: 100%; border-radius: inherit; background: var(--ac); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform 200ms linear }
+.cn .hbar.run i { width: 36%; transform: none; animation: hbar 1100ms linear infinite }
+@keyframes hbar { from { transform: translateX(-100%) } to { transform: translateX(280%) } }
+.cn .hxh { max-width: 66ch }
+@media (prefers-reduced-motion: reduce) { .cn .hbar.run i { width: 100%; opacity: .45 } }
 .cn .ktg svg { transition: transform 360ms var(--eo) }
 .cn .ktg[aria-expanded="true"] svg { transform: rotate(180deg) }
 /* Apple Sağlık kurulumu: üç adım, numaraları ince bir çizgi birleştirir */

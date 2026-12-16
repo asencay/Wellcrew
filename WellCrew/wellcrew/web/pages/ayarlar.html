@@ -283,6 +283,15 @@
             <p class="ksf kfo">Bu adres yalnız senin, kimseyle paylaşma. Yenilersen eski adres çalışmaz; 2. adımı yeniden yap.</p>
           </div></div>
 
+          <div class="hr" style="animation-delay: 180ms">
+            <span class="hi" :class="hx.state === 'bitti' && hx.days ? 'ok' : ''"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4.5M7.5 9L12 4.5 16.5 9M5 14v4.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+            <span class="ht"><b>Geçmiş veriler</b><span aria-live="polite" x-text="hxText"></span></span>
+            <button type="button" :class="hx.state === 'bitti' ? 'gh' : 'pr'" :disabled="hxBusy" @click="$refs.up.click()" x-text="hx.state === 'bitti' ? 'Yeniden yükle' : 'Dosya yükle'"></button>
+            <input type="file" x-ref="up" accept=".zip,.xml,application/zip,text/xml" hidden @change="upload($event)">
+            <div class="hbar" x-show="hxBusy" :class="hx.state === 'yukleniyor' ? '' : 'run'" role="progressbar" aria-label="Sağlık dosyası" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="hx.state === 'yukleniyor' ? (hx.pct || 0) : null"><i :style="'--p: ' + ((hx.pct || 0) / 100)"></i></div>
+          </div>
+          <p class="emp hxh">iPhone'da Sağlık uygulamasını aç, sağ üstte profil resmine dokun ve en alttaki Tüm Sağlık Verilerini Dışa Aktar'ı seç. Oluşan zip dosyasını Dosyalar'a kaydet, sonra burada seç. Dosya okununca silinir; yalnız son 120 günün günlük özetleri ve antrenmanların kalır.</p>
+
           <template x-if="d.account.invites">
             <div>
               <h3>Davetliler</h3>

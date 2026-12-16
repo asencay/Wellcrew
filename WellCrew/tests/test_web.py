@@ -434,3 +434,31 @@ def test_profile_save(client):
     assert client.post("/api/profile", json=dict(body, goal="uc"), headers=H).status_code == 400
     ok = client.post("/api/profile", json=dict(body, goal="kilo_ver"), headers=H)
     assert ok.status_code == 200 and db.get_profile()["target_weight_kg"] == 70
+
+
+def test_health_file_upload_without_sign_in(client):
+    """Giriş kapalıyken de Sağlık dosyası yüklenir (tek kullanıcının veritabanına); okunurken ikinci dosya beklemez,
+    hemen 'hâlâ okunuyor' der."""
+    import time
+
+    from tests.test_accounts import health_zip
+    from wellcrew import config
+    from wellcrew.web import gecmis
+    raw = {**H, "Content-Type": "application/octet-stream"}
+    gecmis._jobs[""] = {"state": "okuyor", "records": 200000}
+    try:
+        r = client.post("/api/hesap/saglik-dosyasi", headers=raw, content=health_zip("export"))
+        assert r.status_code == 409 and "okunuyor" in r.json()["detail"]
+        assert client.get("/api/hesap/saglik-dosyasi").json() == {"state": "okuyor", "records": 200000}
+    finally:
+        gecmis._jobs.pop("", None)
+    assert client.post("/api/hesap/saglik-dosyasi", headers=raw, content=health_zip("export")).status_code == 202
+    for _ in range(300):
+        state = client.get("/api/hesap/saglik-dosyasi").json()
+        if state["state"] == "bitti":
+            break
+        time.sleep(0.05)
+    assert state["days"] == 2
+    today = date.today().isoformat()
+    assert db.metrics_between(today, today)[0]["steps"] == 5200
+    assert not list(config.DATA_DIR.glob("saglik-yukleme-*"))

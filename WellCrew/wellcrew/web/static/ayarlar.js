@@ -12,6 +12,9 @@ const CAL_BACK = {
   izin: "Takvim ve yapılacaklar izninin ikisi de gerekli. Yeniden bağlarken iki kutuyu da işaretle.",
   hata: "Google'a şu an ulaşılamadı. Biraz sonra yeniden dene.",
 };
+const MAX_UPLOAD = 1024 * 1024 * 1024;     // Sağlık dosyası en çok 1 GB (sunucudaki sınırla aynı)
+const AY = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const dayShort = (iso) => (iso ? Number(iso.slice(8, 10)) + " " + AY[Number(iso.slice(5, 7)) - 1] : "");
 const FORM_KEYS = ["age", "height_cm", "weight_kg", "target_weight_kg", "weeks_to_target", "training_days",
   "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity"];
 
@@ -33,6 +36,7 @@ document.addEventListener("alpine:init", () => {
     copied: "", inv: "", delOpen: false, delText: "",
     setup: false,       // Apple Sağlık kurulum adımları açık mı (telefon hiç veri göndermediyse açık başlar)
     lnk: "",            // yöneticinin kaydettiği kestirme bağlantısı (iCloud)
+    hx: { state: "yok" },   // geçmiş veriler: yok | yukleniyor | sirada | okuyor | bitti | hata
 
     init() {
       const want = Object.keys(HASH).find((k) => "#" + HASH[k] === location.hash);
@@ -41,6 +45,8 @@ document.addEventListener("alpine:init", () => {
       if (this.d.account) {
         this.setup = this.d.account.phone.state !== "ok";
         this.lnk = this.d.account.phone.link || "";
+        this.hx = this.d.account.history || { state: "yok" };
+        if (this.hxBusy) this.pollHx();      // sayfa okuma sürerken yenilendiyse
       }
       this._fly = setTimeout(() => { this.flown = true; }, 2200);
       const q = new URLSearchParams(location.search);
@@ -249,6 +255,61 @@ document.addEventListener("alpine:init", () => {
       const ok = document.execCommand("copy");
       t.remove();
       if (!ok) throw new Error("copy");
+    },
+    // --- geçmiş veriler: Sağlık uygulamasından dışa aktarılan dosya ------------------------------
+    // Dosya isteğin gövdesinde gider (XMLHttpRequest: fetch yükleme yüzdesini veremez). Sunucu dosyayı arka planda
+    // okur; sayfa bitene kadar 1,5 saniyede bir durumu sorar.
+    get hxBusy() { return ["yukleniyor", "sirada", "okuyor"].includes(this.hx.state); },
+    get hxText() {
+      const h = this.hx;
+      if (h.state === "yukleniyor") return "Yükleniyor: %" + (h.pct || 0);
+      if (h.state === "sirada") return "Yüklendi, sırada bekliyor.";
+      if (h.state === "okuyor") return h.records ? "Okunuyor: " + h.records.toLocaleString("tr") + " kayıt" : "Okunuyor…";
+      if (h.state === "hata") return h.text;
+      if (h.state === "bitti") {
+        if (!h.days) return "Dosyada son 120 güne ait veri yok.";
+        return h.days + " gün" + (h.workouts ? " ve " + h.workouts + " antrenman" : "") + " alındı (" +
+          dayShort(h.first) + " – " + dayShort(h.last) + ").";
+      }
+      return "Sağlık uygulamandaki eski verileri bir kez yükle; koçun seni hemen tanısın.";
+    },
+    upload(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = "";
+      if (!file || this.hxBusy) return;
+      if (file.size > MAX_UPLOAD) { this.hx = { state: "hata", text: "Dosya çok büyük (1 GB'tan fazla)." }; return; }
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/hesap/saglik-dosyasi");
+      xhr.setRequestHeader("X-WellCrew", "1");
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.responseType = "json";
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && this.hx.state === "yukleniyor") this.hx.pct = Math.min(99, Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onload = () => {
+        const r = xhr.response;
+        if (xhr.status === 401) { location.href = "/giris"; return; }
+        if (xhr.status === 202 && r) { this.hx = r; this.pollHx(); return; }
+        this.hx = { state: "hata", text: r && typeof r.detail === "string" ? r.detail : "Yüklenemedi. Biraz sonra yeniden dene." };
+      };
+      xhr.onerror = () => { this.hx = { state: "hata", text: "Bağlantı koptu, dosya yüklenemedi. Yeniden dene." }; };
+      this.hx = { state: "yukleniyor", pct: 0 };
+      xhr.send(file);
+    },
+    pollHx() {
+      clearTimeout(this._hx);
+      this._hx = setTimeout(async () => {
+        try {
+          const res = await fetch("/api/hesap/saglik-dosyasi", { headers: { "X-WellCrew": "1" } });
+          if (res.status === 401) { location.href = "/giris"; return; }
+          if (res.ok) {
+            const r = await res.json();
+            if (r.state === "bitti" && r.days) this.say("Verilerin alındı. Ana sayfada görebilirsin.");
+            this.hx = r;
+          }
+        } catch (e) { /* ağ hatası: bir sonraki turda yeniden sorulur */ }
+        if (this.hxBusy) this.pollHx();
+      }, 1500);
     },
     async newPhone() {
       if (this.busy) return;

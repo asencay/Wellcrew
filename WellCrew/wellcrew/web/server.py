@@ -32,7 +32,7 @@ from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from ..ui import dashboard as dash
-from . import auth
+from . import auth, gecmis
 from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
 from . import views
@@ -89,6 +89,7 @@ def favicon():
     return FileResponse(STATIC / "img" / "favicon.ico", media_type="image/x-icon",
                         headers={"Cache-Control": "public, max-age=86400"})
 app.include_router(auth.router)
+app.include_router(gecmis.router)       # Sağlık dosyası yükleme (giriş açık ya da kapalı)
 app.add_middleware(auth.UserMiddleware)     # içte: isteği kullanıcısının klasöründe çalıştırır (giriş açıkken)
 STATUS_EVERY = 60           # saniye: modelin durumu arka planda bu aralıkla sorulur
 _status: dict = {}          # {"ok": model hazır mı, "t": en son ne zaman soruldu}

@@ -85,6 +85,10 @@ Varsayılan olarak giriş kapalıdır: web arayüzü tek kullanıcılı çalış
   kestirmesi son 3 günün verisini her sabah ve akşam bu adrese gönderir (düz metin, aynı satır biçimi). Herkes
   aynı WellCrew kestirmesini kullanır; "Bu iPhone'u bağla" düğmesi adresi telefona kaydeder. Yönetici kestirmeyi
   bir kez kurup iCloud bağlantısını Ayarlar > Hesap'a yapıştırır: [docs/KESTIRME_WEB.md](docs/KESTIRME_WEB.md).
+- Geçmiş veriler: Ayarlar > Hesap > Apple Sağlık > "Dosya yükle". iPhone'un Sağlık uygulamasından dışa aktarılan zip
+  (Türkçe telefonda adı "dışa aktarılan.zip") telefondan ya da bilgisayardan yüklenir (`web/gecmis.py`,
+  `POST /api/hesap/saglik-dosyasi`, en çok 1 GB). Dosya kullanıcının klasörüne geçici yazılır, arka planda okunur
+  (son 120 gün) ve silinir; aynı anda tek dosya okunur.
 - Google Takvim: kullanıcı Ayarlar > Hesap'tan bağlar (takvim ve yapılacaklar izni). İzin anahtarı kullanıcının
   klasöründe `google_token.json` (izin 600); istemcinin gizli anahtarı yalnız `.env`'de. İzin bozulursa plan yerel
   takvime yazılır ve "Yeniden bağla" görünür.
@@ -147,8 +151,9 @@ HRV, dinlenik nabız, adım, aktif kalori, egzersiz dakikaları, yürüme + koş
 verisini iCloud Drive'daki WellCrew klasörüne yazar. WellCrew açıkken bu klasöre her dakika bakar. Kurulum: [docs/KESTIRME_REHBERI.md](docs/KESTIRME_REHBERI.md).
 
 **Geçmişin tamamı (bir kez):** iPhone'da **Sağlık > sağ üstte profil resmi > Tüm sağlık verilerini
-dışa aktar**. Oluşan `export.zip` dosyasını bilgisayara aktar, WellCrew'da **Ayarlar > Telefon > Geçmiş veriyi bir kez yükle**
-bölümünden yükle (büyük dosyada dosya yolunu yaz). Son 120 gün okunur.
+dışa aktar**. Oluşan zip dosyasını (Türkçe telefonda adı `dışa aktarılan.zip`) web sürümünde **Ayarlar > Hesap > Apple Sağlık >
+Dosya yükle** ile yükle (telefondan da olur). Eski masaüstü sürümünde dosyayı bilgisayara aktarıp **Ayarlar > Telefon >
+Geçmiş veriyi bir kez yükle** bölümünden yükle (büyük dosyada dosya yolunu yaz). Son 120 gün okunur.
 
 Veri başka bir sunucuya gönderilmez. Otomatik aktarımda telefondan bilgisayara senin iCloud hesabın
 üzerinden gelir.

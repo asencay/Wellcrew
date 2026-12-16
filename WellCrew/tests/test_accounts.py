@@ -418,3 +418,80 @@ def test_mcp_tools_run_in_the_callers_folder(tmp_path, monkeypatch):
         assert not config.DB_PATH.exists()
     finally:
         tb.close()
+
+
+# --- geçmiş veriler: Sağlık uygulamasından dışa aktarılan dosya ----------------------------------------
+
+def health_zip(name="dışa aktarılan") -> bytes:
+    """Türkçe iPhone'un dışa aktardığı gibi bir zip: dün ve bugün adım, bugün bir koşu, ayrıca klinik belge."""
+    import io
+    import unicodedata
+    import zipfile
+    from datetime import date, timedelta
+    today, yesterday = date.today().isoformat(), (date.today() - timedelta(days=1)).isoformat()
+    rec = ('<Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count" '
+           'startDate="{d} 10:00:00 +0300" endDate="{d} 10:30:00 +0300" value="{v}"/>')
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<HealthData locale="tr_TR">\n'
+           + rec.format(d=yesterday, v=4100) + "\n" + rec.format(d=today, v=5200) + "\n"
+           f'<Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="30" durationUnit="min" '
+           f'totalDistance="5" totalDistanceUnit="km" startDate="{today} 18:00:00 +0300" '
+           f'endDate="{today} 18:30:00 +0300"/>\n</HealthData>\n')
+    buf = io.BytesIO()
+    name = unicodedata.normalize("NFD", name)
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"apple_health_export/{name}.xml", xml)
+        z.writestr("apple_health_export/export_cda.xml", "<ClinicalDocument/>")
+    return buf.getvalue()
+
+
+def wait_history(client) -> dict:
+    for _ in range(300):
+        r = client.get("/api/hesap/saglik-dosyasi")
+        assert r.status_code == 200, r.text
+        if r.json()["state"] not in ("yukleniyor", "sirada", "okuyor"):
+            return r.json()
+        time.sleep(0.05)
+    raise AssertionError("dosya okunup bitmedi")
+
+
+def test_health_file_upload(site):
+    from datetime import date
+    sign_up(site)
+    accounts.invite("ayse@gmail.com")
+    admin = accounts.find_user(ADMIN)
+    assert page_data(site)["account"]["history"] == {"state": "yok"}
+    raw = {**H, "Content-Type": "application/octet-stream"}
+    # başlıksız istek (başka bir siteden) reddedilir
+    assert site.post("/api/hesap/saglik-dosyasi", content=health_zip()).status_code == 403
+    r = site.post("/api/hesap/saglik-dosyasi", headers=raw, content=health_zip())
+    assert r.status_code == 202, r.text
+    done = wait_history(site)
+    assert done["state"] == "bitti" and done["days"] == 2 and done["workouts"] == 1
+    assert done["last"] == date.today().isoformat()
+    with config.as_user(accounts.folder(admin)):
+        today = date.today().isoformat()
+        assert db.metrics_between(today, today)[0]["steps"] == 5200
+        assert [w["name"] for w in db.workouts_between(today, today)] == ["koşu"]
+    assert not list(accounts.folder(admin).glob("saglik-yukleme-*"))      # dosya okununca silindi
+    assert page_data(site)["account"]["history"]["state"] == "bitti"
+    # aynı dosya yeniden yüklenirse antrenman çift olmaz
+    assert site.post("/api/hesap/saglik-dosyasi", headers=raw, content=health_zip()).status_code == 202
+    assert wait_history(site)["workouts"] == 1
+    with config.as_user(accounts.folder(admin)):
+        assert len(db.workouts_between(today, today)) == 1
+    # yanlış dosyalar beklemeden anlaşılır bir cevap alır ve sunucuda kalmaz
+    r = site.post("/api/hesap/saglik-dosyasi", headers=raw, content=b"%PDF-1.7 bir belge")
+    assert r.status_code == 422 and "Apple Sağlık dosyası değil" in r.json()["detail"]
+    r = site.post("/api/hesap/saglik-dosyasi", headers=raw, content=b"PK\x03\x04 yarim zip")
+    assert r.status_code == 422 and "bozuk" in r.json()["detail"]
+    assert site.post("/api/hesap/saglik-dosyasi", headers=raw, content=b"").status_code == 400
+    assert not list(accounts.folder(admin).glob("saglik-yukleme-*"))
+    # Ayşe'nin hesabı boş kalır
+    site.post("/api/cikis", headers=H)
+    sign_up(site, "ayse@gmail.com", "Ayşe")
+    assert site.get("/api/hesap/saglik-dosyasi").json() == {"state": "yok"}
+    with config.as_user(accounts.folder(accounts.find_user("ayse@gmail.com"))):
+        assert db.metrics_between("2000-01-01", "2100-01-01") == []
+    # oturum yoksa yüklenmez
+    site.post("/api/cikis", headers=H)
+    assert site.post("/api/hesap/saglik-dosyasi", headers=raw, content=health_zip()).status_code == 401

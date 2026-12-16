@@ -85,6 +85,16 @@ MONTH_DAY = re.compile(r"([a-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})" + _TIME)
 NUMBER = re.compile(r"[-+]?\d[\d.,]*")
 
 
+NIGHT_SPLIT = 18      # saat: bu saatten sonra biten uyku, ertesi sabahın gecesine yazılır
+
+
+def night_of(end: datetime) -> str:
+    """Uyku kaydının ait olduğu gece: uyanılan günün tarihi. 23:00-23:55 gibi gece yarısından önce biten parça da
+    ertesi sabahın gecesine sayılır; yoksa bir gecenin uykusu iki güne bölünür (ilk saatler önceki güne yazılır)."""
+    d = end.date()
+    return (d + timedelta(days=1) if end.hour >= NIGHT_SPLIT else d).isoformat()
+
+
 def parse_dt(text: str) -> datetime | None:
     """Telefonun yazabileceği tarih biçimlerini okur. Telefonun yerel saati korunur (gün sınırları onun günü);
     sadece UTC ile yazılmış saatler bilgisayarın yerel saatine çevrilir."""
@@ -232,7 +242,7 @@ def parse_text(text: str) -> dict:
                 skipped += 1
                 continue
             rows += 1
-            sleep[(end.date().isoformat(), source)][stage] += hours
+            sleep[(night_of(end), source)][stage] += hours
             continue
         unit = parts[4] if len(parts) > 4 else ""
         if field in DURATION:          # farkındalık oturumu: süresi başlangıç ve bitişten hesaplanır

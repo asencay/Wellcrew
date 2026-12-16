@@ -1,6 +1,6 @@
 """Apple Health export.zip içe aktarımı: yanlış yol ya da bozuk dosya traceback yerine anlaşılır hata vermeli."""
 import zipfile
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -75,3 +75,49 @@ def test_export_reads_extra_types(tmp_path):
     row = db.metrics_between(day, day)[0]
     assert row["walking_hr"] == 101 and row["resp_rate"] == 15.2 and row["body_fat"] == 20.0
     assert row["flights"] == 7 and row["stand_min"] == 5 and row["mindful_min"] == 7
+
+
+def test_turkish_phone_export_zip_is_read(tmp_path):
+    """Türkçe iPhone'da zip'in ve içindeki dosyanın adı "dışa aktarılan" olur (ş harfi ayrık yazılır); klinik
+    belgeler (export_cda.xml), rotalar ve EKG dosyaları okunmaz."""
+    import unicodedata
+    name = unicodedata.normalize("NFD", "dışa aktarılan")
+    path = tmp_path / f"{name}.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(f"apple_health_export/{name}.xml", _export_xml())
+        z.writestr("apple_health_export/export_cda.xml", "<ClinicalDocument>" + "x" * 5000 + "</ClinicalDocument>")
+        z.writestr("apple_health_export/workout-routes/route_2026-12-01.gpx", "<gpx/>")
+        z.writestr("apple_health_export/electrocardiograms/ecg_2026-12-01.csv", "Tarih,Değer")
+    assert ah.export_entry(zipfile.ZipFile(path)).filename.endswith(f"{name}.xml")
+    assert ah.import_file(path)["days"] == 1
+    assert db.metrics_between(date.today().isoformat(), date.today().isoformat())[0]["steps"] == 1200
+
+
+def test_zip_without_health_file_says_what_to_pick(tmp_path):
+    path = tmp_path / "fotolar.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("apple_health_export/export_cda.xml", "<ClinicalDocument/>")
+        z.writestr("a/b/c/derin.xml", "<x/>")
+    with pytest.raises(ah.ExportError, match="Tüm sağlık verilerini dışa aktar"):
+        ah.import_file(path)
+
+
+def test_sleep_before_midnight_belongs_to_next_morning(tmp_path):
+    """23:00'te başlayan uykunun gece yarısından önceki kısmı da uyanılan sabahın gecesine yazılır (önceki güne
+    değil)."""
+    from datetime import timedelta
+    today = date.today()
+    yday = (today - timedelta(days=1)).isoformat()
+    rec = ('<Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch" startDate="{a} +0300" '
+           'endDate="{b} +0300" value="HKCategoryValueSleepAnalysis{v}"/>')
+    rows = [(f"{yday} 23:00:00", f"{yday} 23:50:00", "AsleepCore"),
+            (f"{yday} 23:50:00", f"{today} 03:00:00", "AsleepDeep"),
+            (f"{today} 03:00:00", f"{today} 07:00:00", "AsleepREM")]
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<HealthData locale="tr_TR">\n'
+           + "\n".join(rec.format(a=a, b=b, v=v) for a, b, v in rows) + "\n</HealthData>\n")
+    (tmp_path / "export.xml").write_text(xml, encoding="utf-8")
+    ah.import_file(tmp_path / "export.xml")
+    assert db.metrics_between(today.isoformat(), today.isoformat())[0]["sleep_hours"] == 8.0
+    assert all(r.get("sleep_hours") is None for r in db.metrics_between(yday, yday))
+    assert ss.night_of(datetime(2026, 12, 15, 23, 50)) == "2026-12-16"
+    assert ss.night_of(datetime(2026, 12, 16, 7, 0)) == "2026-12-16"

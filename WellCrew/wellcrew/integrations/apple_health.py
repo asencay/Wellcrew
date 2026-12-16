@@ -1,7 +1,8 @@
 """Apple Health dışa aktarımını (export.zip ya da export.xml) içe aktarır.
 
 iPhone'da: Sağlık uygulaması > sağ üstte profil resmi > "Tüm sağlık verilerini dışa aktar".
-Oluşan export.zip dosyasını bilgisayara aktarıp WellCrew'da Veriler sekmesinden içe aktar.
+Oluşan zip dosyası (Türkçe telefonda adı "dışa aktarılan.zip") web sürümünde Ayarlar > Hesap > Apple Sağlık'tan
+yüklenir (web/gecmis.py), eski masaüstü sürümünde Veriler sekmesinden.
 
 Okunanlar (günlük): HRV (SDNN, ms), dinlenik nabız, uyku süresi ve evreleri, adım, aktif kalori, egzersiz
 dakikası, yürüme + koşu mesafesi, VO2max, kilo, yürüme nabzı, solunum hızı, kardiyo toparlanma, vücut yağı, kat,
@@ -16,7 +17,7 @@ from xml.etree.ElementTree import ParseError, iterparse
 
 from .. import config, db
 from ..metrics import ASLEEP_STAGES
-from .shortcuts_sync import convert
+from .shortcuts_sync import convert, night_of
 
 QUANTITY = {
     "HKQuantityTypeIdentifierHeartRateVariabilitySDNN": "hrv_ms",
@@ -53,12 +54,33 @@ WORKOUTS = {
 }
 
 
+class ExportError(Exception):
+    """Dosya okunamadı. Mesaj kullanıcıya olduğu gibi gösterilir."""
+
+
+MAX_XML = 4 * 1024 ** 3          # zip'in içindeki dosya en çok bu kadar olabilir (bayt); daha büyüğü okunmaz
+
+
+def export_entry(z: zipfile.ZipFile) -> zipfile.ZipInfo:
+    """Zip'in içindeki asıl Sağlık dosyası. Adı telefonun diline göre değişir: İngilizce export.xml, Türkçe
+    "dışa aktarılan.xml". export_cda.xml (klinik belgeler), antrenman rotaları ve EKG dosyaları okunmaz."""
+    xmls = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith(".xml")
+            and not i.filename.lower().endswith("_cda.xml") and i.filename.count("/") <= 1]
+    if not xmls:
+        raise ExportError("Bu zip'in içinde Apple Sağlık dosyası yok. iPhone'da Sağlık > profil resmi > "
+                          "Tüm sağlık verilerini dışa aktar ile oluşan dosyayı seç.")
+    named = [i for i in xmls if i.filename.rsplit("/", 1)[-1].lower() == "export.xml"]
+    entry = named[0] if named else max(xmls, key=lambda i: i.file_size)
+    if entry.file_size > MAX_XML:
+        raise ExportError("Bu dosya çok büyük (zip'in içi 4 GB'tan fazla).")
+    return entry
+
+
 def _open(path):
     path = str(path)
     if path.lower().endswith(".zip"):
         z = zipfile.ZipFile(path)
-        name = next(n for n in z.namelist() if n.endswith("/export.xml") or n == "export.xml")
-        return z.open(name)
+        return z.open(export_entry(z))
     return open(path, "rb")
 
 
@@ -76,11 +98,23 @@ def parse(path, days=120, progress=None) -> dict:
     workouts = []
     count = 0
     with _open(path) as f:
-        for _, el in iterparse(f, events=("end",)):
+        root, depth = None, 0
+        for event, el in iterparse(f, events=("start", "end")):
+            if event == "start":
+                root = el if root is None else root
+                depth += 1
+                continue
+            depth -= 1
             tag = el.tag
             if tag == "Record":
                 t = el.get("type")
-                day = (el.get("endDate") if t == SLEEP else el.get("startDate") or "")[:10]
+                if t == SLEEP:      # uyku uyanılan sabahın gecesine yazılır (gece yarısından önceki kısmı da)
+                    try:
+                        day = night_of(_dt(el.get("endDate") or ""))
+                    except ValueError:
+                        day = ""
+                else:
+                    day = (el.get("startDate") or "")[:10]
                 if day >= since:
                     if t in QUANTITY:
                         try:
@@ -118,6 +152,8 @@ def parse(path, days=120, progress=None) -> dict:
                 el.clear()
             elif tag in ("Correlation", "ActivitySummary", "ClinicalRecord"):
                 el.clear()
+            if depth == 1:
+                root.clear()        # biten kayıtlar bellekte birikmesin (dosya yüzlerce MB, milyonlarca kayıt)
     metrics = defaultdict(dict)
     per_source = defaultdict(dict)
     for (day, field, source), vals in values.items():
@@ -134,10 +170,6 @@ def parse(path, days=120, progress=None) -> dict:
             metrics[day]["sleep_hours"] = round(min(14.0, asleep), 2)
             metrics[day]["sleep_stages"] = {k: round(v, 2) for k, v in stages.items() if v > 0}
     return {"metrics": dict(metrics), "workouts": workouts, "records": count}
-
-
-class ExportError(Exception):
-    """Dosya okunamadı. Mesaj kullanıcıya olduğu gibi gösterilir."""
 
 
 def find_export(path) -> Path:
@@ -158,7 +190,7 @@ def import_file(path, days=120, progress=None) -> dict:
     src = find_export(path)
     try:
         data = parse(src, days, progress)
-    except (zipfile.BadZipFile, StopIteration, ParseError) as e:
+    except (zipfile.BadZipFile, ParseError) as e:
         raise ExportError(f"{src.name} bir Apple Health dışa aktarımı gibi okunamadı "
                           "(dosya bozuk ya da içinde export.xml yok).") from e
     except OSError as e:
