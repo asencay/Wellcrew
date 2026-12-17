@@ -33,7 +33,8 @@ from pydantic import BaseModel, Field
 
 from .. import accounts, clock, config, db
 from ..integrations import google_api, shortcuts_sync
-from ..metrics import SHORTCUT_NAME, SHORTCUT_PLACEHOLDER, shortcut_description
+from ..metrics import (SHORTCUT_HISTORY_DAYS, SHORTCUT_HISTORY_INPUT, SHORTCUT_NAME, SHORTCUT_PLACEHOLDER,
+                       shortcut_description)
 from .render import page
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -372,11 +373,13 @@ def phone_url(request: Request, user: dict) -> str:
 RUN_INPUT = "dene"
 
 
-def run_url() -> str:
+def run_url(history: bool = False) -> str:
     """iPhone'da dokunulunca WellCrew kestirmesini bir kez çalıştıran bağlantı (Apple'ın shortcuts://run-shortcut
     adresi). Kestirme Sağlık izinlerini sorar, veriyi gönderir ve girdi geldiği için sunucunun cevabını gösterir.
+    history=True: girdi "gecmis" olur ve kestirme son 3 günün yerine son 90 günü gönderir (tek dokunuşla geçmiş).
     Adres bağlantıda yoktur: kullanıcı onu kestirmenin en üstündeki kutuya bir kez yapıştırır."""
-    return f"shortcuts://run-shortcut?name={quote(SHORTCUT_NAME)}&input=text&text={RUN_INPUT}"
+    text = SHORTCUT_HISTORY_INPUT if history else RUN_INPUT
+    return f"shortcuts://run-shortcut?name={quote(SHORTCUT_NAME)}&input=text&text={text}"
 
 
 SHORTCUT_KEY = "kestirme_link"
@@ -401,7 +404,8 @@ def clean_shortcut_link(text: str) -> str:
 
 def phone_setup(request: Request, user: dict) -> dict:
     link = shortcut_link()
-    return {"url": phone_url(request, user), "run": run_url(), "link": link, "name": SHORTCUT_NAME,
+    return {"url": phone_url(request, user), "run": run_url(), "history": run_url(True),
+            "days": SHORTCUT_HISTORY_DAYS, "link": link, "name": SHORTCUT_NAME,
             "placeholder": SHORTCUT_PLACEHOLDER,
             # kestirmeyi yazarak oluşturma metni: bağlantı yoksa herkese, varsa yalnız yöneticiye (yeniden kurmak için)
             "recipe": shortcut_description(web=True) if user["admin"] or not link else ""}
@@ -518,7 +522,7 @@ def api_uninvite(request: Request, body: InviteIn):
 
 # --- telefondan gelen sağlık verisi ---------------------------------------------------------------------
 
-MAX_BODY = 3 * 1024 * 1024        # bayt
+MAX_BODY = 8 * 1024 * 1024        # bayt: son 90 günün verisi (girdi "gecmis") 1-2 MB tutar
 PER_HOUR = 12                     # bir telefon adresine saatte en çok bu kadar gönderim
 _recent: dict = defaultdict(deque)
 _recent_lock = threading.Lock()

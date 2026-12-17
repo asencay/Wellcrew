@@ -438,7 +438,7 @@ def import_new(force: bool = False) -> dict:
             "skipped": skipped, "unknown": sorted(unknown), "errors": errors}
 
 
-MAX_TEXT = 2_000_000       # karakter: son 3 günün verisi birkaç yüz KB tutar
+MAX_TEXT = 6_000_000       # karakter: son 3 gün birkaç yüz KB, siteden istenen son 90 gün (gecmis) 1-2 MB
 
 
 def receive(text: str) -> dict:

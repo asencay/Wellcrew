@@ -176,6 +176,10 @@ _ROWS = ("Bulunan her örnek için şu biçimde bir metin satırı oluştur:\n"
          "birleştir.")
 
 
+SHORTCUT_HISTORY_INPUT = "gecmis"       # kestirme bu girdiyle çalışınca son 90 günü gönderir
+SHORTCUT_HISTORY_DAYS = 90
+
+
 def shortcut_description(web: bool = False) -> str:
     """iPhone Kestirmeler'deki 'yazarak kestirme oluşturma' kutusuna yapıştırılacak metin.
 
@@ -187,13 +191,20 @@ def shortcut_description(web: bool = False) -> str:
     # Tek kullanıcılı (dosyalı) sürüm koçun kullandığı dokuz türü ister; web sürümü ekranda görünen bütün türleri.
     find = ("Her veri türü için ayrı bir Sağlık Örneklerini Bul eylemi kullan; başlangıç tarihi son 3 gün içinde "
             "olsun:\n" + _health_lines(METRICS if web else CORE) + "\n" + _ROWS)
+    if web:
+        # Girdi "gecmis" ise son 90 gün (siteden tek dokunuşla geçmiş). Solunum hızı gece boyunca çok sık ölçülür;
+        # 90 günü binlerce satır olur ve kestirmeyi dakikalarca uzatır, o yüzden hep son 3 gün.
+        find = (f"Sonra Gün sayısı adında bir değişken yap: kestirmenin girdisi \"{SHORTCUT_HISTORY_INPUT}\" ise "
+                f"{SHORTCUT_HISTORY_DAYS}, değilse 3.\n"
+                "Her veri türü için ayrı bir Sağlık Örneklerini Bul eylemi kullan; başlangıç tarihi son Gün sayısı "
+                "gün içinde olsun (Solunum Hızı için her zaman son 3 gün):\n" + _health_lines(METRICS) + "\n" + _ROWS)
     if not web:
         return ("Sağlık uygulamasından son 3 günün verilerini okuyup bir metin dosyasına yazan bir kestirme yap.\n"
                 + find + " Bu metni iCloud Drive'da Kestirmeler klasörünün içindeki WellCrew klasörüne, adı saglik- "
                 "ve bugünün tarihi (yyyy-MM-dd) olan bir .txt dosyası olarak kaydet. Nereye kaydedileceğini sorma, "
                 "aynı adlı dosya varsa üzerine yaz. Sonunda sonuç gösterme.")
-    return (f"{SHORTCUT_NAME} adında, Sağlık uygulamasından son 3 günün verilerini okuyup bir sunucuya gönderen bir "
-            "kestirme yap.\n"
+    return (f"{SHORTCUT_NAME} adında, Sağlık uygulamasından son 3 günün (girdi \"{SHORTCUT_HISTORY_INPUT}\" ise son "
+            f"{SHORTCUT_HISTORY_DAYS} günün) verilerini okuyup bir sunucuya gönderen bir kestirme yap.\n"
             f"En başta içinde yalnız \"{SHORTCUT_PLACEHOLDER}\" yazan bir Metin eylemi olsun; bu sunucu adresidir. "
             "Bu metin \"/api/saglik/\" içermiyorsa \"Önce adresini yapıştır: Kestirmeler'de WellCrew'u aç ve en "
             "üstteki kutuya WellCrew'daki Ayarlar > Hesap > Apple Sağlık adresini yapıştır.\" uyarısını göster ve "

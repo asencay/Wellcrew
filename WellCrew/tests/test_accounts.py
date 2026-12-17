@@ -255,6 +255,8 @@ def test_phone_setup_steps(site):
     phone = page_data(site)["account"]["phone"]
     assert phone["url"].endswith(f"/api/saglik/{me['phone_token']}")
     assert phone["run"] == "shortcuts://run-shortcut?name=WellCrew&input=text&text=dene"
+    # tek dokunuşla son 3 ay: girdi "gecmis" (Ahmet, 17 Aralık)
+    assert phone["history"] == "shortcuts://run-shortcut?name=WellCrew&input=text&text=gecmis" and phone["days"] == 90
     assert phone["placeholder"] == "ADRESİNİ BURAYA YAPIŞTIR"
     assert phone["link"] == "" and phone["state"] == "none"
     recipe = phone["recipe"]

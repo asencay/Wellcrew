@@ -272,10 +272,10 @@
               <li>
                 <span class="ksn disp" aria-hidden="true">3</span>
                 <div class="ksb">
-                  <b>Bir kez dene</b>
-                  <p>Sorduğu her izne “Her Zaman İzin Ver” de. Sonunda “WellCrew: … günün verisi alındı” yazmalı.</p>
-                  <a class="pr hl" x-show="ios" :href="ph.run">Kestirmeyi çalıştır</a>
-                  <p class="ksf" x-show="!ios">Bu sayfayı iPhone'unda açıp düğmeye dokun ya da Kestirmeler'de WellCrew'a dokun.</p>
+                  <b>Son 3 ayını gönder</b>
+                  <p>Bir kez dokunman yeter: kestirme son <span x-text="ph.days"></span> günün verisini gönderir. Sorduğu her izne “Her Zaman İzin Ver” de. Bir iki dakika sürebilir, ekranı açık tut. Sonunda “WellCrew: … günün verisi alındı” yazmalı.</p>
+                  <a class="pr hl" x-show="ios" :href="ph.history">Son 3 ayı gönder</a>
+                  <p class="ksf" x-show="!ios">Bu sayfayı iPhone'unda açıp düğmeye dokun.</p>
                 </div>
               </li>
               <li>
@@ -283,7 +283,7 @@
                 <div class="ksb">
                   <b>Sabah ve akşam kendisi göndersin</b>
                   <p>Kestirmeler'de Otomasyon sekmesinden yeni bir Günün Saati otomasyonu kur: her gün 09:00, Hemen Çalıştır, kestirme WellCrew. Bir tane de 21:00 için kur.</p>
-                  <p class="ksf">Telefon kilitliyken iPhone Sağlık verisini vermez. O saatte kilitliyse gönderim sonrakine kalır; her seferinde son 3 gün gittiği için veri kaybolmaz.</p>
+                  <p class="ksf">Telefon kilitliyken iPhone Sağlık verisini vermez. O saatte kilitliyse gönderim sonrakine kalır; her seferinde son 3 gün gittiği için veri kaybolmaz. Uzun süre gönderilmediyse 3. adımdaki düğmeye yeniden dokun.</p>
                 </div>
               </li>
             </ol>
@@ -297,7 +297,7 @@
             <input type="file" x-ref="up" accept=".zip,.xml,application/zip,text/xml" hidden @change="upload($event)">
             <div class="hbar" x-show="hxBusy" :class="hx.state === 'yukleniyor' ? '' : 'run'" role="progressbar" aria-label="Sağlık dosyası" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="hx.state === 'yukleniyor' ? (hx.pct || 0) : null"><i :style="'--p: ' + ((hx.pct || 0) / 100)"></i></div>
           </div>
-          <p class="emp hxh">iPhone'da Sağlık uygulamasını aç, sağ üstte profil resmine dokun ve en alttaki Tüm Sağlık Verilerini Dışa Aktar'ı seç. Oluşan zip dosyasını Dosyalar'a kaydet, sonra burada seç. Dosya okununca silinir; yalnız son 120 günün günlük özetleri ve antrenmanların kalır.</p>
+          <p class="emp hxh">Son 3 ay yukarıdaki kestirmeyle gelir; bu dosya yalnız daha eski veriler ve Apple Watch antrenmanların için. iPhone'da Sağlık uygulamasını aç, sağ üstte profil resmine dokun ve en alttaki Tüm Sağlık Verilerini Dışa Aktar'ı seç. Oluşan zip dosyasını Dosyalar'a kaydet, sonra burada seç. Dosya okununca silinir; yalnız son 120 günün günlük özetleri ve antrenmanların kalır.</p>
 
           <template x-if="d.account.invites">
             <div>

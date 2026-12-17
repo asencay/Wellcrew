@@ -10,8 +10,10 @@ gönderir. Bilgisayar, iCloud Drive ya da klasör gerekmez; iCloud depolama sat�
    `ADRESİNİ BURAYA YAPIŞTIR` yazar; kimsenin adresi yoktur.
 2. Kullanıcı kendi adresini (**Ayarlar > Hesap > Apple Sağlık > Kurulum**, 1. adım) kopyalar ve kestirmenin en
    üstündeki kutuya bir kez yapıştırır. Adres kestirmenin içinde durur; telefonda dosya tutulmaz.
-3. **Kestirmeyi çalıştır** düğmesi (`shortcuts://run-shortcut?name=WellCrew&input=text&text=dene`) kestirmeyi bir
-   kez çalıştırır: Sağlık izinlerini sorar, veriyi gönderir ve girdi geldiği için sunucunun cevabını gösterir.
+3. **Son 3 ayı gönder** düğmesi (`shortcuts://run-shortcut?name=WellCrew&input=text&text=gecmis`) kestirmeyi bir
+   kez çalıştırır: Sağlık izinlerini sorar, girdi `gecmis` olduğu için son 90 günü gönderir ve sunucunun cevabını
+   gösterir. Geçmiş için bilgisayar ya da dosya gerekmez; tek dokunuş yeter. (Girdi `dene` ya da başka bir metin
+   olursa son 3 gün gider ve cevap yine gösterilir.)
 4. Sonra her sabah ve akşam otomasyon kestirmeyi girdisiz çalıştırır. Kestirme son 3 günün ölçümlerini
    `kod;başlangıç;bitiş;değer;birim;kaynak` satırlarıyla adrese gönderir (`POST /api/saglik/<anahtar>`) ve hiçbir
    şey göstermez.
@@ -21,8 +23,11 @@ gönderir. Bilgisayar, iCloud Drive ya da klasör gerekmez; iCloud depolama sat�
 Adres yenilenirse (Ayarlar > Hesap > Yenile) eski adres hemen çalışmaz olur; kullanıcı yenisini kestirmenin en
 üstündeki kutuya yeniden yapıştırır.
 
-Geçmiş veriler (aylar öncesi) kestirmeyle değil, Sağlık uygulamasının dışa aktardığı zip'le bir kez yüklenir:
-Ayarlar > Hesap > Apple Sağlık > **Geçmiş veriler > Dosya yükle**.
+Son 90 gün kestirmeyle gelir (3. adım). Solunum hızı gece boyunca çok sık ölçüldüğü için 90 günde binlerce satır
+olur ve kestirmeyi dakikalarca uzatır; o tür her zaman son 3 gündür. Daha eski veriler ve Apple Watch
+antrenmanları için Sağlık uygulamasının dışa aktardığı zip bir kez yüklenebilir: Ayarlar > Hesap > Apple Sağlık >
+**Geçmiş veriler > Dosya yükle** (isteğe bağlı). Sunucu en çok 8 MB gövde ve 6 milyon karakter kabul eder; son
+90 gün genelde 1-2 MB tutar.
 
 ## Yönetici: kestirmeyi bir kez kur ve paylaş
 
@@ -40,13 +45,16 @@ kestirme aç ve yazı kutusuna yapıştır. Adı **WellCrew** olsun. Oluşan eyl
 - **Eğer** (If): Metin *şunu içermiyorsa* `/api/saglik/` ise **Uyarı Göster** (Show Alert): "Önce adresini
   yapıştır: Kestirmeler'de WellCrew'u aç ve en üstteki kutuya WellCrew'daki Ayarlar > Hesap > Apple Sağlık
   adresini yapıştır." ve **Kestirmeyi Durdur** (Stop This Shortcut).
-- Her tür için bir **Sağlık Örneklerini Bul** (tablo aşağıda), her birinin sonuçlarını dolaşan bir **tekrar** ve
-  içinde `kod;başlangıç;bitiş;değer;birim;kaynak` satırını yapan bir **Metin**.
+- **Gün sayısı** değişkeni: **Eğer** Kestirme Girdisi *şudur* `gecmis` ise **Değişken Ayarla** Gün sayısı = 90,
+  **Değilse** Gün sayısı = 3.
+- Her tür için bir **Sağlık Örneklerini Bul** (tablo aşağıda): *Başlangıç Tarihi son* **Gün sayısı** *gün içinde*
+  (Solunum Hızı'nda hep son 3 gün); her birinin sonuçlarını dolaşan bir **tekrar** ve içinde
+  `kod;başlangıç;bitiş;değer;birim;kaynak` satırını yapan bir **Metin**.
 - Bütün satırları alt alta birleştiren **Metni Birleştir**.
 - **URL İçeriğini Al** (Get Contents of URL): URL olarak en baştaki Metin; *Yöntem* POST; *İstek Gövdesi*
   **Dosya**, dosya olarak birleştirilmiş metin.
 - Sonda **Eğer** Kestirme Girdisi *herhangi bir değere sahipse*: **Sonucu Göster** (Show Result), URL İçeriği.
-  Böylece yalnız "Kestirmeyi çalıştır" ile denerken sonuç görünür; otomasyon sessiz çalışır.
+  Böylece yalnız sitedeki "Son 3 ayı gönder" düğmesiyle çalışınca sonuç görünür; otomasyon sessiz çalışır.
 - Kestirmenin ayarlarında girdi türü **Metin**, *girdi yoksa* **Devam Et**.
 
 **Elle kurulum.** Çalışan **WellCrew Sağlık** kestirmesini çoğalt (basılı tut > **Çoğalt**), adını **WellCrew**
@@ -70,8 +78,8 @@ Değişkene Ekle) tekrarla:
    Bağlantıyı Ayarlar > Hesap > Apple Sağlık'taki yönetici kutusuna yapıştırıp **Kaydet**. Herkes 2. adımda
    **Kestirmeyi ekle** düğmesini görür. iCloud bağlantısı paylaşıldığı anın kopyasıdır; sonra yaptığın değişiklik
    ona geçmez.
-2. Sonra kendi kopyanda kutuya kendi adresini yapıştır ve **Kestirmeyi çalıştır** ile dene. "WellCrew: ... günün
-   verisi alındı." görünmeli; Ayarlar > Hesap'ta durum **Bağlı** olmalı.
+2. Sonra kendi kopyanda kutuya kendi adresini yapıştır ve **Son 3 ayı gönder** ile dene. "WellCrew: ... günün
+   verisi alındı." görünmeli (yaklaşık 89 gün); Ayarlar > Hesap'ta durum **Bağlı** olmalı.
 
 ## Kullanıcı: dört adım (Ayarlar > Hesap > Apple Sağlık > Kurulum)
 
@@ -79,7 +87,8 @@ Değişkene Ekle) tekrarla:
 2. **Kestirmeyi ekle, adresini yapıştır:** bağlantıya dokun, kestirmeyi ekle (adı WellCrew kalsın). Kestirmeler'de
    kestirmenin üstündeki **⋯** düğmesine dokun, en üstteki `ADRESİNİ BURAYA YAPIŞTIR` yazısını silip adresini
    yapıştır, **Bitti**.
-3. **Bir kez dene:** sayfayı iPhone'da açıp **Kestirmeyi çalıştır**'a dokun; her izne **Her Zaman İzin Ver**.
+3. **Son 3 ayını gönder:** sayfayı iPhone'da açıp **Son 3 ayı gönder**'e dokun; her izne **Her Zaman İzin Ver**.
+   Bir iki dakika sürebilir; ekran açık kalsın.
 4. **Otomasyon:** Kestirmeler > Otomasyon > yeni **Günün Saati**: her gün 09:00, **Hemen Çalıştır**, kestirme
    WellCrew. Bir tane de 21:00 için.
 

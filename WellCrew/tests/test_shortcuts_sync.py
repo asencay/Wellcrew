@@ -215,3 +215,29 @@ def test_sleep_started_before_midnight_counts_for_the_next_morning():
     m = ss.parse_text(text)["metrics"]
     assert m["2026-10-29"]["sleep_hours"] == 7.0
     assert "sleep_hours" not in m.get("2026-10-28", {})
+
+
+def test_web_shortcut_sends_90_days_on_request():
+    """Siteden "Son 3 ayı gönder": girdi gecmis ise son 90 gün, otomasyonda (girdi yok) son 3 gün."""
+    from wellcrew.metrics import shortcut_description
+    web, icloud = shortcut_description(web=True), shortcut_description()
+    assert '"gecmis" ise 90, değilse 3' in web and "son Gün sayısı gün içinde" in web
+    assert "gecmis" not in icloud
+
+
+def test_ninety_days_from_the_phone_are_imported():
+    """90 günlük metin (birkaç bin satır) sınırın altında kalır ve her gün içe aktarılır; en eski yarım gün atılır."""
+    from datetime import date, timedelta
+    end = date.today()
+    lines = []
+    for i in range(90):
+        d = end - timedelta(days=i)
+        lines.append(f"adim;{d}T00:00:00+03:00;{d}T23:59:00+03:00;{7000 + i};adım;iPhone")
+        for h in range(30):                       # gece uyku evreleri
+            lines.append(f"uyku;{d}T0{h % 6}:{h:02d}:00+03:00;{d}T0{h % 6}:{h:02d}:30+03:00;Çekirdek;;Saat")
+        lines.append(f"hrv;{d}T07:00:00+03:00;{d}T07:01:00+03:00;55;ms;Saat")
+    text = "\n".join(lines)
+    assert len(text) < ss.MAX_TEXT
+    r = ss.receive(text)
+    assert r["status"] == "ok" and len(r["days"]) >= 89
+    assert db.metrics_between(str(end - timedelta(days=88)), str(end - timedelta(days=88)))[0]["steps"] == 7088
