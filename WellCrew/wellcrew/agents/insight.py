@@ -64,6 +64,12 @@ OWN = re.compile(r"\b(benim|bende|verilerim|olcumlerim)|[iıuü]m\b|[iıuü]m(u|
 ADVICE = re.compile(r"nasil (artir|yukselt|dusur|azalt|iyilestir|gelistir|duzelt)|ne yapmali|ne yapayim|onerin|"
                     r"tavsiyen|fikir")
 LOGGED = re.compile(r"\d+\s*[x×]\s*\d+|\d+\s*(kg|kilo\b|dk|dakika|km)")
+# "daha mı aktifim?", "artıyor mu?", "geçen haftadan ...": karşılaştırma. Cevap son 7 gün ile önceki 7 günden gelir;
+# Veri ajanının takvim haftası toplamı (ör. 2 günlük "bu hafta") burada yanıltır, kullanılmaz.
+COMPARE = re.compile(r"daha m[iı]\b|daha (az|cok|fazla|iyi|kotu)|art[iı]yor m|azal[iı]yor m|yuksel[iı]yor m|"
+                     r"dus[uü]yor m|degisti m|gecen (hafta|ay)(dan|a gore|la)|oncek[iı]|kiyasla|karsilastir")
+VALUE = re.compile(r"\bkac\b|ne kadar|degerim ne|\bne\?$|\bkac(ta|ti)\b")
+EMOJI = re.compile(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]\s*")
 QUESTION = re.compile(r"\?|\b(m[iıuü]|m[iıuü]y[ıiuü]m)\b|\bnasil|\bne\b|\bkac\b|\bhangi")
 CARDIO_WORDS = {name: [name] + aliases for name, aliases in CARDIO.items()}
 
@@ -378,7 +384,9 @@ PROMPT = (
     "7. Bir hareket sorulursa (ör. squat, bench) ilk cümlede son kaydını aynen yaz: tarih, set×tekrar ve kilo.\n"
     "8. Bu hafta henüz bitmediyse onu geçen haftanın tamamıyla kıyaslayıp 'azaldı' deme; son 7 günü önceki 7 "
     "günle karşılaştır.\n"
-    "9. Öğün kayıtları eksik olabilir; kayıtlı kaloriye bakıp az yediğini söyleme.")
+    "9. Öğün kayıtları eksik olabilir; kayıtlı kaloriye bakıp az yediğini söyleme.\n"
+    "10. Karşılaştırma sorusunda (daha mı, artıyor mu, azalıyor mu) ilk cümleye Evet, Hayır, Kısmen ya da "
+    "Aşağı yukarı aynı diye başla; dayanağı son 7 gün ile önceki 7 gün olsun. Emoji kullanma.")
 
 
 # --- sayı kontrolü (birimiyle) -------------------------------------------------------------------------
@@ -509,10 +517,12 @@ def lead(want: dict, pack: dict, direct: str, text: str = "") -> tuple[str, list
         else:
             parts = parts[-1:]                                  # en az son değer (çoğu zaman kilo) geçmeli
         return f"Son {want['exercise']} kaydın {day}: {dose}.", parts
-    if want.get("overall") or not want.get("metrics") or not direct.strip():
+    # ölçümlerde yalnız değer sorusunda ("dün kaç adım?"); "nasıl", "artıyor mu" gibi yorum sorularında model serbest
+    if (want.get("overall") or not want.get("metrics") or not direct.strip()
+            or COMPARE.search(fold(text)) or not VALUE.search(fold(text))):
         return "", []
     from .head_coach import SENTENCE
-    first = (SENTENCE.findall(direct.strip()) or [direct.strip()])[0].strip()
+    first = EMOJI.sub("", (SENTENCE.findall(direct.strip()) or [direct.strip()])[0]).strip()
     words = TOKEN.findall(_norm(first))
     for i, w in enumerate(words):
         nxt = words[i + 1] if i + 1 < len(words) else ""
@@ -546,7 +556,7 @@ def answer(text: str, tb, llm, today: date | None = None, want: dict | None = No
     today = today or clock.today()
     want = want or wants(text) or {"metrics": [], "exercise": None, "workouts": False, "overall": True}
     pack = data_pack(tb, today)
-    direct = direct_answer(text, tb, today, want)
+    direct = "" if COMPARE.search(fold(text)) else EMOJI.sub("", direct_answer(text, tb, today, want))
     code = fallback(want, pack, direct)
     hits = get_kb().search(text, k=2)
     if llm.is_fake:

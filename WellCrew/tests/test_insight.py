@@ -152,3 +152,19 @@ def test_checkin_tells_the_score_before_it(tb, llm):
     if "bildiriminden önce" in reply:
         a, b = [int(x) for x in __import__("re").findall(r"(\d+)/100", reply)[:2]]
         assert a != b
+
+
+def test_comparison_question_uses_last_7_days_not_the_calendar_week(tb, llm):
+    """EVREN denetimi: "bu hafta geçen haftadan daha mı aktifim?" cevabı emojiyle ve 2 günlük takvim haftası
+    toplamıyla başlıyordu. Karşılaştırmada Veri ajanının hafta toplamı başa eklenmez; model Evet/Hayır'la başlar."""
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    q = "bu hafta geçen haftadan daha mı aktifim?"
+    talker = Talker("Kısmen: adımların artmış. Formunu koru. Akşam kısa bir yürüyüş yap.")
+    r = insight.answer(q, tb, talker)
+    assert r["used_model"] and r["reply"].startswith("Kısmen")
+    system = talker.seen[0][0]["content"]
+    assert "Evet, Hayır, Kısmen" in system and "toplam" not in system.split("veri_ajanının_kesin_cevabı")[1][:60]
+    code = insight.answer(q, tb, llm)["reply"]                       # kural modu: emoji ve takvim haftası yok
+    assert not insight.EMOJI.search(code) and "önceki 7 güne göre" in code
+    assert insight.lead({"metrics": ["steps"]}, insight.data_pack(tb), "👟 Dün: 5.947 adım.",
+                        "dün kaç adım attım?")[0] == "Dün: 5.947 adım."

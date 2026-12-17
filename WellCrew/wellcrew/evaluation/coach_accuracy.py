@@ -91,7 +91,8 @@ def cases(today: date) -> list[dict]:
         {"q": "yürüme nabzım nasıl?", "route": ["data", "yorum"], "first": ["yok"],
          "not": ["yürüme nabzın " + fmt(by[today.isoformat()]["resting_hr"])]},
         {"q": "egzersiz dakikalarım hedefe ulaşıyor mu?", "route": ["data", "yorum"], "any": ["30 dk"]},
-        {"q": "bu hafta geçen haftadan daha mı aktifim?", "route": ["yorum"], "any": []},
+        {"q": "bu hafta geçen haftadan daha mı aktifim?", "route": ["yorum"], "any": [],
+         "first_any": ["evet", "hayır", "kısmen", "aynı", "adım"]},      # önce cevap; kodun yedeğinde adım eğilimi
         {"q": "verilerimi yorumla", "route": ["yorum"], "any": []},
         {"q": "uykumu nasıl iyileştirebilirim?", "route": ["yorum", "question"], "any": []},
         {"q": "bugün ne yesem?", "route": ["food"], "any": ["kcal"]},
@@ -141,6 +142,9 @@ def run(fake: bool = False, out_dir: Path | None = None) -> dict:
                 value_ok = ((not case.get("any") or any(insight._norm(a) in low for a in case["any"]))
                             and all(insight._norm(a) in low for a in case.get("all", []))
                             and all(insight._norm(a) in first for a in case.get("first", []))
+                            and (not case.get("first_any") or any(insight._norm(a) in first
+                                                                  for a in case["first_any"]))
+                            and not insight.EMOJI.search(reply[:2])
                             and not any(insight._norm(a) in low for a in case.get("not", [])))
                 results.append({"soru": case["q"], "ajan": s.get("intent"), "yönlendirme": route_ok,
                                 "değer": value_ok, "beklenen": case.get("any") or case.get("all") or case.get("first") or [],
