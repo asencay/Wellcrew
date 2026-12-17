@@ -255,7 +255,7 @@ def exercise_facts(name: str, items: list[dict]) -> dict | None:
     if not rows:
         return None
     first, last = rows[0], rows[-1]
-    out = {"kaç_kez": len(rows), "ilk": f"{_short(first['date'])}: {_dose(first) or 'ayrıntı yok'}",
+    out = {"kayıt_sayısı": f"{len(rows)} kayıt", "ilk": f"{_short(first['date'])}: {_dose(first) or 'ayrıntı yok'}",
            "son": f"{_short(last['date'])}: {_dose(last) or 'ayrıntı yok'}"}
     weights = [w for w in rows if w.get("weight_kg")]
     if len(weights) > 1:
@@ -454,7 +454,7 @@ def exercise_sentence(name: str, pack: dict) -> str:
     if not f:
         return (f"Son {DAYS} günde {name} kaydın yok. Yaptığında bana yazabilir ya da Takvim > Antrenmanlarım'dan "
                 "ekleyebilirsin.")
-    text = f"{name[0].upper() + name[1:]}: {f['kaç_kez']} kayıt; ilki {f['ilk']}, sonuncusu {f['son']}"
+    text = f"{name[0].upper() + name[1:]}: {f['kayıt_sayısı']}; ilki {f['ilk']}, sonuncusu {f['son']}"
     if f.get("ilkten_sona_ağırlık_farkı") and f["ilkten_sona_ağırlık_farkı"] != "değişmedi":
         text += f". İlk kayda göre ağırlık {f['ilkten_sona_ağırlık_farkı']}"
     if f.get("en_ağır"):

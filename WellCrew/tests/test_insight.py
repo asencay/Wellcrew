@@ -168,3 +168,13 @@ def test_comparison_question_uses_last_7_days_not_the_calendar_week(tb, llm):
     assert not insight.EMOJI.search(code) and "önceki 7 güne göre" in code
     assert insight.lead({"metrics": ["steps"]}, insight.data_pack(tb), "👟 Dün: 5.947 adım.",
                         "dün kaç adım attım?")[0] == "Dün: 5.947 adım."
+
+
+def test_exercise_record_count_is_written_with_its_unit(tb, llm):
+    """EVREN denetimi: "Toplam 3 kaydın var" doğruydu ama pakette sayı birimsizdi (3), denetim uydurma sandı."""
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    f = insight.data_pack(tb)["antrenmanlar"]["hareketler"]["squat"]
+    n = f["kayıt_sayısı"]
+    assert n.endswith(" kayıt")
+    facts = insight._norm(__import__("json").dumps({"veri": insight.data_pack(tb)}, ensure_ascii=False))
+    assert insight.checked(f"Toplam {n.split()[0]} kaydın var.", facts)
