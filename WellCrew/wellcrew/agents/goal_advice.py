@@ -91,8 +91,8 @@ PROMPT = (
     "Kullanıcı uygulamaya yeni katıldı ve boyunu, kilosunu girdi. VERİ'deki bütün sayılar kodla hesaplandı ve "
     "doğru. 2-3 cümleyle yaz: önce boyuna göre sağlıklı kilo aralığını ve şimdiki kilosunu söyle; sonra önerilen "
     "hedefi (varsa hedef kiloyu, haftalık hızı ve kaç haftada olacağını) söyle; en sonda kararın onda olduğunu ve "
-    "başka bir hedef de seçebileceğini söyle. Sayıları VERİ'den AYNEN al, hesap yapma. 'Obez', 'zayıf' gibi "
-    "etiketler, emoji, başlık ya da madde işareti kullanma.")
+    "başka bir hedef de seçebileceğini söyle. Kendinden tekil konuş (öneririm, önerim), 'biz' deme. Sayıları "
+    "VERİ'den AYNEN al, hesap yapma. 'Obez', 'zayıf' gibi etiketler, emoji, başlık ya da madde işareti kullanma.")
 
 
 def advice(sex: str, age: int, height_cm: float, weight_kg: float, llm) -> dict:
@@ -102,7 +102,7 @@ def advice(sex: str, age: int, height_cm: float, weight_kg: float, llm) -> dict:
     p = plan(sex, age, height_cm, weight_kg)
     text = code_text(p)
     p.update(text=text, used_model=False)
-    if llm.is_fake:
+    if llm.is_fake or p["state"] == "genc":      # 18 yaş altı: yetişkin aralığı hiç söylenmez, kodun metni yeter
         return p
     facts = {"cinsiyet": "erkek" if sex == "male" else "kadın", "yaş": age, "boy": f"{fmt(height_cm)} cm",
              "kilo": _kg(weight_kg), "sağlıklı_aralık": f"{_n(p['range'][0])}-{_n(p['range'][1])} kg",
@@ -110,8 +110,6 @@ def advice(sex: str, age: int, height_cm: float, weight_kg: float, llm) -> dict:
              "diğer_uygun_hedefler": [GOAL_LABELS[g] for g in p["alternatives"]]}
     if p["target"] is not None:
         facts.update(hedef_kilo=_kg(p["target"]), haftalık_değişim=_wk(p["weekly"]), kaç_haftada=f"{p['weeks']} hafta")
-    if p["state"] == "genc":
-        facts["not"] = "18 yaşından küçük: yetişkin kilo aralığı uymaz, kilo hedefi önerme."
     try:
         raw = llm.chat([{"role": "system", "content": PERSONA + " " + PROMPT + "\n\nVERİ:\n"
                          + json.dumps(facts, ensure_ascii=False)},

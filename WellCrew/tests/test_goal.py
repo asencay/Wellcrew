@@ -55,6 +55,9 @@ def test_model_text_is_checked():
     assert not r["used_model"] and "15 kg" not in r["text"] and "83 kg" in r["text"]
     r = goal_advice.advice("male", 22, 178, 92, FakeLLM())
     assert not r["used_model"] and r["goal"] == "kilo_ver"
+    # 18 yaş altı: model hiç çağrılmaz, yetişkin aralığı söylenmez (EVREN denetimi, 17 Aralık)
+    r = goal_advice.advice("male", 16, 175, 95, Talker("Boyuna göre sağlıklı kilo aralığın 57-76 kg. Tamam."))
+    assert not r["used_model"] and "57" not in r["text"] and "18 yaşından küçük" in r["text"]
 
 
 def test_gain_goal_in_nutrition_and_profile():
