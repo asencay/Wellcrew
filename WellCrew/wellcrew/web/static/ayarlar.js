@@ -15,11 +15,13 @@ const CAL_BACK = {
 const MAX_UPLOAD = 1024 * 1024 * 1024;     // Sağlık dosyası en çok 1 GB (sunucudaki sınırla aynı)
 const AY = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const dayShort = (iso) => (iso ? Number(iso.slice(8, 10)) + " " + AY[Number(iso.slice(5, 7)) - 1] : "");
+const WEIGHT_GOALS = ["kilo_ver", "kilo_al"];      // hedef kilo ve kaç haftada yalnız bunlarda
 const FORM_KEYS = ["age", "height_cm", "weight_kg", "target_weight_kg", "weeks_to_target", "training_days",
   "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity"];
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("ayarlar", () => ({
+    ...wcWheel(),       // yaş, boy, kilo ve hedef kilo için kaydırmalı çark (wheel.js)
     d: JSON.parse(document.getElementById("wc-data").textContent),
     sec: "ag",
     flown: false,       // ajan ikonları sayfa ilk açıldığında küreden yerlerine uçar; sonra bir daha uçmaz
@@ -166,9 +168,25 @@ document.addEventListener("alpine:init", () => {
       if (this.p.target_weight_kg == null) this.p.target_weight_kg = this.defaultTarget();
       if (this.p.weeks_to_target == null) this.p.weeks_to_target = 12;
       this.saved = Object.assign({}, this.p);
+      this.$nextTick(() => Object.keys(this._wh).forEach((k) => this.wheelTo(k, false)));
     },
-    // "Kilo ver" seçilince hedef kilo boşsa 5 kg azı, 12 haftada (haftada yaklaşık 0,4 kg) önerilir
-    defaultTarget() { return Math.max(35, Math.round((this.p.weight_kg - 5) * 2) / 2); },
+    // "Kilo ver" seçilince hedef kilo boşsa 5 kg azı, "Kilo al"da 3 kg fazlası; 12 haftada
+    defaultTarget() {
+      const w = this.p.weight_kg;
+      return this.p.goal === "kilo_al" ? Math.min(250, Math.round((w + 3) * 2) / 2) : Math.max(35, Math.round((w - 5) * 2) / 2);
+    },
+    get weightGoal() { return WEIGHT_GOALS.includes(this.p.goal); },
+    get perWeek() { return this.weightGoal ? Math.abs(this.p.target_weight_kg - this.p.weight_kg) / this.p.weeks_to_target : 0; },
+    get tooFast() { return this.p.goal === "kilo_ver" ? this.perWeek > 1 : this.perWeek > 0.5; },
+    get pace() {
+      if (!this.weightGoal) return "";
+      const wrong = this.p.goal === "kilo_ver" ? this.p.target_weight_kg >= this.p.weight_kg : this.p.target_weight_kg <= this.p.weight_kg;
+      if (wrong) return this.p.goal === "kilo_ver" ? "Hedef kilo şimdiki kilondan az olmalı." : "Hedef kilo şimdiki kilondan fazla olmalı.";
+      const w = String(parseFloat(this.perWeek.toFixed(2))).replace(".", ",");
+      const verb = this.p.goal === "kilo_ver" ? "vermek" : "almak";
+      if (this.tooFast) return "Haftada " + w + " kg " + verb + " hızlı. " + (this.p.goal === "kilo_ver" ? "Haftada 0,5-1 kg" : "Haftada 0,25-0,5 kg") + " daha sağlıklı: haftayı artır.";
+      return "Haftada yaklaşık " + w + " kg " + verb + " demek.";
+    },
     st(k) { return this.d.profile.steppers[k]; },
     show(k) {
       const v = this.p[k];
@@ -186,6 +204,7 @@ document.addEventListener("alpine:init", () => {
       const prev = this.vk[k] || "";
       this.vk[k] = (dir > 0 ? "u" : "d") + (prev.charAt(1) === "A" ? "B" : "A");   // sayı yönüne göre kayar
       this.done = false;
+      this.wheelTo(k, true);
     },
     thumb(k) {   // koyu seçim kutusunun yeri: --i sıradaki yeri; telefonda 2x2 dizilen Hedef için --c sütun, --r satır
       const i = Math.max(0, this.d.profile.choices[k].findIndex((c) => c.k === this.p[k]));
@@ -194,10 +213,14 @@ document.addEventListener("alpine:init", () => {
     choose(k, v) {
       if (this.p[k] === v) return;
       this.p[k] = v;
-      if (k === "goal" && v === "kilo_ver" && this.p.target_weight_kg >= this.p.weight_kg) this.p.target_weight_kg = this.defaultTarget();
+      const t = this.p.target_weight_kg, w = this.p.weight_kg;
+      if (k === "goal" && ((v === "kilo_ver" && t >= w) || (v === "kilo_al" && t <= w))) {
+        this.p.target_weight_kg = this.defaultTarget();
+        this.$nextTick(() => this.wheelTo("target_weight_kg", true));
+      }
       this.done = false;
     },
-    get dirty() { return FORM_KEYS.some((k) => (k === "target_weight_kg" || k === "weeks_to_target") && this.p.goal !== "kilo_ver" ? false : this.p[k] !== this.saved[k]); },
+    get dirty() { return FORM_KEYS.some((k) => (k === "target_weight_kg" || k === "weeks_to_target") && !this.weightGoal ? false : this.p[k] !== this.saved[k]); },
     // --- hesap (giriş açıkken) -------------------------------------------------------------------
     get initial() { return ((this.d.account.name || this.d.account.email).trim().charAt(0) || "?").toLocaleUpperCase("tr"); },
     get cal() { return this.d.account.calendar; },
@@ -393,7 +416,7 @@ document.addEventListener("alpine:init", () => {
       if (!this.dirty || this.saving) return;
       const body = {};
       FORM_KEYS.forEach((k) => { body[k] = this.p[k]; });
-      if (body.goal !== "kilo_ver") { body.target_weight_kg = null; body.weeks_to_target = null; }
+      if (!WEIGHT_GOALS.includes(body.goal)) { body.target_weight_kg = null; body.weeks_to_target = null; }
       this.saving = true;
       try {
         const r = await this.post("/api/profile", body);

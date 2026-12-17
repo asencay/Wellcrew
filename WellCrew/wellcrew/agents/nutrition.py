@@ -48,6 +48,14 @@ def targets(profile: dict, fixes: dict | None = None) -> dict:
             deficit = fixes["max_deficit"]
             notes.append(f"Güvenlik için açığı günde {deficit} kcal ile sınırladım.")
         kcal = tdee - deficit
+    elif goal == "kilo_al":
+        surplus = 300
+        if profile.get("target_weight_kg") and profile.get("weeks_to_target"):
+            weekly = (profile["target_weight_kg"] - w) / profile["weeks_to_target"]
+            surplus = min(500, max(150, weekly * KCAL_PER_KG / 7))
+            notes.append(f"Hedefin haftada {weekly:.2f} kg almak; bu günde {surplus:.0f} kcal fazla demek "
+                         "(150-500 kcal arasında tutulur).")
+        kcal = tdee + surplus
     elif goal == "kas":
         kcal = tdee + 250
         notes.append("Kas kazanmak için ihtiyacının 250 kcal üstü.")

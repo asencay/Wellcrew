@@ -32,7 +32,8 @@ from . import dashboard as dash
 from . import widgets as w
 from .tokens import C, COACH_STATUS, metric_color, rgba, status_color
 
-GOALS = {"kas": "Kas kazanmak", "kilo_ver": "Kilo vermek", "kondisyon": "Kondisyon", "koru": "Kilomu korumak"}
+GOALS = {"kas": "Kas kazanmak", "kilo_ver": "Kilo vermek", "kondisyon": "Kondisyon", "koru": "Kilomu korumak",
+         "kilo_al": "Kilo almak"}
 PAGES = {}
 SHORT_MONTHS = [m[:3] for m in MONTHS]
 DAY_SHORT = dash.DAY_NAMES                       # Pzt, Sal, Çar ...

@@ -236,7 +236,7 @@ def auth_back(request: Request, state: str = "", code: str = "", error: str = ""
         return _done(_go("/giris?hata=sure"))
     data = json.loads(raw)
     takvim = data["amac"] == "takvim"
-    back = "/ayarlar?yeni=1#profil" if data.get("yeni") else "/ayarlar?takvim={}#hesap"
+    back = "/hedef" if data.get("yeni") else "/ayarlar?takvim={}#hesap"
     if error or not code:
         return _done(_go(back.format("iptal") if takvim else "/giris?hata=iptal"))
     try:
@@ -348,7 +348,7 @@ def api_kayit(request: Request, body: ConsentIn):
     accounts.take_pending("signup", request.cookies.get(SIGNUP_COOKIE), minutes=30)
     accounts.give_consent(user["id"])
     _remember_consent(user, body)
-    nxt = "/auth/google?amac=takvim&yeni=1" if body.takvim and oauth_ready() else "/ayarlar?yeni=1#profil"
+    nxt = "/auth/google?amac=takvim&yeni=1" if body.takvim and oauth_ready() else "/hedef"
     resp = JSONResponse({"next": nxt})
     _cookie(resp, SESSION_COOKIE, accounts.new_session(user["id"]), config.SESSION_DAYS * 86400)
     resp.delete_cookie(SIGNUP_COOKIE, path="/")

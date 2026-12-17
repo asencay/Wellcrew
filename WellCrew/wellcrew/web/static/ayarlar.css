@@ -228,6 +228,12 @@
 .cn .row2 .sl { display: block }
 .cn .g3 { --n: 3; position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 4px; border-radius: 999px; background: #ECE8F3; margin-top: 10px; max-width: 560px }
 .cn .g3.g3s { max-width: 280px }
+.cn .g3.g4 { max-width: 700px }
+.cn .hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 22px }
+.cn .pn .hdr h3 { margin: 0 }
+.cn .hdr .hka { text-decoration: none; display: inline-flex; align-items: center; min-height: 40px }
+.cn .pace { margin: 10px 0 0; font-size: 14px; color: #574F68 }
+.cn .pace.warn { color: #A23B17 }
 .cn .g3 .th { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n)); border-radius: 999px; background: var(--ink); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 420ms var(--eio) }
 .cn .g3 button { position: relative; min-height: 48px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; font-weight: 600; font-size: 15px; color: #574F68; transition: color 260ms ease, transform 140ms var(--eo) }
 .cn .g3 button[aria-pressed="true"] { color: #FFFFFF }
@@ -363,6 +369,6 @@
   .cn .lcv.nar { display: block; min-width: 0 }
   .cn .lgd { display: flex }
   .cn .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 28px }
-  .cn .g4 .th { bottom: auto; width: calc((100% - 8px) / 2); height: calc((100% - 8px) / 2); border-radius: 24px; transform: translate(calc(var(--c, 0) * 100%), calc(var(--r, 0) * 100%)) }
+  .cn .g4 .th { bottom: auto; width: calc((100% - 8px) / 2); height: calc((100% - 8px) / var(--rows, 2)); border-radius: 24px; transform: translate(calc(var(--c, 0) * 100%), calc(var(--r, 0) * 100%)) }
   .cn .g4 button { border-radius: 24px }
 }

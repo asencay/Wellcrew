@@ -240,12 +240,14 @@ STEPPERS = {  # alan -> (etiket, birim, en az, en çok, adım); sınırlar eski 
     "preferred_hour": ("Saat", "", 7, 21, 1),
 }
 CHOICES = {
-    "goal": [("kas", "Kas kazan"), ("kondisyon", "Kondisyon"), ("koru", "Formu koru"), ("kilo_ver", "Kilo ver")],
+    "goal": [("kas", "Kas kazan"), ("kondisyon", "Kondisyon"), ("koru", "Formu koru"), ("kilo_ver", "Kilo ver"),
+             ("kilo_al", "Kilo al")],
     "sex": [("male", "Erkek"), ("female", "Kadın")],
     "equipment": [("salon", "Spor salonu"), ("dambil", "Evde dambıl"), ("ekipmansiz", "Ekipmansız")],
     "activity": [("az", "Az"), ("orta", "Orta"), ("cok", "Çok")],
 }
-OPTIONAL = ("target_weight_kg", "weeks_to_target")      # yalnız "Kilo ver" hedefinde kullanılır
+OPTIONAL = ("target_weight_kg", "weeks_to_target")      # yalnız "Kilo ver" ve "Kilo al" hedeflerinde kullanılır
+WEIGHT_GOALS = ("kilo_ver", "kilo_al")
 
 
 def phone_view(today: date) -> dict:
@@ -286,10 +288,13 @@ def clean_profile(raw: dict) -> dict:
         if raw.get(k) not in {v for v, _ in opts}:
             raise ValueError("Bilinmeyen seçim.")
         out[k] = raw[k]
-    if out["goal"] != "kilo_ver":
+    if out["goal"] not in WEIGHT_GOALS:
         out["target_weight_kg"] = out["weeks_to_target"] = None
-    elif out["target_weight_kg"] is not None and out["target_weight_kg"] >= out["weight_kg"]:
-        raise ValueError("Hedef kilo şimdiki kilondan az olmalı.")
+    elif out["target_weight_kg"] is not None:
+        if out["goal"] == "kilo_ver" and out["target_weight_kg"] >= out["weight_kg"]:
+            raise ValueError("Hedef kilo şimdiki kilondan az olmalı.")
+        if out["goal"] == "kilo_al" and out["target_weight_kg"] <= out["weight_kg"]:
+            raise ValueError("Hedef kilo şimdiki kilondan fazla olmalı.")
     return out
 
 

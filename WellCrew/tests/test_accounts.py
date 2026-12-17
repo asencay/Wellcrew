@@ -155,11 +155,25 @@ def test_sign_up_with_consent(site):
     assert r.status_code == 400                                   # açık rıza olmadan hesap açılmaz
     assert accounts.users() == []
     r = site.post("/api/kayit", headers=H, json={"aydinlatma": True, "saglik": True, "sartlar": True})
-    assert r.status_code == 200 and r.json()["next"] == "/ayarlar?yeni=1#profil"
+    assert r.status_code == 200 and r.json()["next"] == "/hedef"
     user = accounts.users()[0]
     assert user["email"] == ADMIN and user["admin"] and not accounts.needs_consent(user)
+    # yeni kullanıcı önce boyunu, kilosunu ve hedefini girer (Ahmet, 17 Aralık); ana sayfa onu /hedef'e gönderir
+    r = site.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/hedef"
+    r = site.get("/hedef")
+    assert r.status_code == 200 and 'class="me"' in r.text and 'x-data="hedef"' in r.text
+    data = json.loads(re.search(r'<script id="wc-data" type="application/json">(.*?)</script>', r.text, re.S).group(1))
+    assert data["first"] == "Ahmet" and data["v"]["sex"] is None and not data["confirmed"]
+    adv = site.post("/api/hedef/oneri", headers=H, json={"sex": "male", "age": 22, "height_cm": 178,
+                                                          "weight_kg": 92}).json()
+    assert adv["goal"] == "kilo_ver" and adv["target"] < 92 and "kg" in adv["text"]
+    body = {"age": 22, "height_cm": 178, "weight_kg": 92, "target_weight_kg": adv["target"],
+            "weeks_to_target": adv["weeks"], "training_days": 3, "session_minutes": 45, "preferred_hour": 19,
+            "sex": "male", "goal": "kilo_ver", "equipment": "salon", "activity": "az"}
+    assert site.post("/api/profile", headers=H, json=body).status_code == 200
     r = site.get("/")
-    assert r.status_code == 200 and 'class="me"' in r.text
+    assert r.status_code == 200 and 'class="me"' in r.text and 'x-data="hedef"' not in r.text
     with config.as_user(accounts.folder(user)):
         assert db.get_setting("consent")["takvim"] is False
     page = site.get("/ayarlar").text
@@ -299,7 +313,7 @@ def test_google_calendar_permission(site, monkeypatch):
     site.google.update(scope="openid email " + " ".join(google_api.SCOPES), refresh="yenileme-anahtari",
                        nonce=q["nonce"][0])
     r = site.get(f"/auth/google/callback?state={q['state'][0]}&code=kod-123", follow_redirects=False)
-    assert r.headers["location"] == "/ayarlar?yeni=1#profil"
+    assert r.headers["location"] == "/hedef"
     user = accounts.users()[0]
     token = accounts.folder(user) / google_api.USER_TOKEN
     assert json.loads(token.read_text())["refresh_token"] == "yenileme-anahtari"

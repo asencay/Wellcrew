@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="/static/fonts/fonts.css?v=__V__">
 <link rel="stylesheet" href="/static/base.css?v=__V__">
 <link rel="stylesheet" href="/static/ayarlar.css?v=__V__">
+<link rel="stylesheet" href="/static/wheel.css?v=__V__">
+<script defer src="/static/wheel.js?v=__V__"></script>
 <script defer src="/static/ayarlar.js?v=__V__"></script>
 <script defer src="/static/vendor/alpine-3.17.6.min.js"></script>
 </head>
@@ -162,23 +164,36 @@
 
           <div class="pg">
             <template x-for="(k, i) in ['age', 'height_cm', 'weight_kg']" :key="k">
-              <div class="sb" :style="'animation-delay: ' + (80 + i * 60) + 'ms'">
+              <div class="whl" :style="'animation-delay: ' + (80 + i * 60) + 'ms'">
                 <span class="sl" x-text="st(k).label"></span>
-                <div class="sv"><button class="stb" :aria-label="st(k).label + ' azalt'" :disabled="atMin(k)" @click="step(k, -1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button><b class="num" aria-live="polite"><span class="vk" :class="vk[k] || ''" x-text="show(k)"></span><i x-text="st(k).unit"></i></b><button class="stb" :aria-label="st(k).label + ' artır'" :disabled="atMax(k)" @click="step(k, 1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v11M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button></div>
+                <div class="sv"><button class="stb" :aria-label="st(k).label + ' azalt'" :disabled="atMin(k)" @click="step(k, -1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button><b class="num" aria-hidden="true"><span class="vk" :class="vk[k] || ''" x-text="show(k)"></span><i x-text="st(k).unit"></i></b><button class="stb" :aria-label="st(k).label + ' artır'" :disabled="atMax(k)" @click="step(k, 1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v11M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button></div>
+                <div class="wbox"><div class="wr" role="slider" tabindex="0" :aria-label="st(k).label" :aria-valuemin="st(k).min" :aria-valuemax="st(k).max" :aria-valuenow="p[k]" :aria-valuetext="show(k) + ' ' + st(k).unit"
+                     x-init="wheelInit($el, k)" @scroll.passive="wheelScroll($el, k)" @keydown="wheelKey($event, k)" @wheel="wheelWheel($event, $el)"
+                     @pointerdown="wheelDown($event, $el, k)" @pointermove="wheelMove($event, $el)" @pointerup="wheelUp($event, $el, k)" @pointercancel="wheelUp($event, $el, k)" @touchstart.passive="wheelGrab(k)">
+                  <div class="wt" :style="wheelStyle(k)"><template x-for="l in wheelLabels(k)" :key="l.v"><span class="wl" :style="'left: ' + l.x + 'px'" x-text="l.v"></span></template></div>
+                </div></div>
               </div>
             </template>
           </div>
           <div class="row"><span class="sl">Cinsiyet</span><div class="g3 g3s" role="group" aria-label="Cinsiyet" :style="'--n: ' + d.profile.choices.sex.length"><span class="th" aria-hidden="true" :style="thumb('sex')"></span><template x-for="c in d.profile.choices.sex" :key="c.k"><button :aria-pressed="p.sex === c.k ? 'true' : 'false'" @click="choose('sex', c.k)" x-text="c.label"></button></template></div></div>
-          <h3>Hedef</h3>
-          <div class="g3 g4" role="group" aria-label="Hedef" :style="'--n: ' + d.profile.choices.goal.length"><span class="th" aria-hidden="true" :style="thumb('goal')"></span><template x-for="c in d.profile.choices.goal" :key="c.k"><button :aria-pressed="p.goal === c.k ? 'true' : 'false'" @click="choose('goal', c.k)" x-text="c.label"></button></template></div>
-          <div class="dr" :class="p.goal === 'kilo_ver' ? '' : 'shut'"><div>
+          <div class="hdr"><h3>Hedef</h3><a class="gh hka" href="/hedef">Koçla yeniden belirle</a></div>
+          <div class="g3 g4" role="group" aria-label="Hedef" :style="'--n: ' + d.profile.choices.goal.length + '; --rows: ' + Math.ceil(d.profile.choices.goal.length / 2)"><span class="th" aria-hidden="true" :style="thumb('goal')"></span><template x-for="c in d.profile.choices.goal" :key="c.k"><button :aria-pressed="p.goal === c.k ? 'true' : 'false'" @click="choose('goal', c.k)" x-text="c.label"></button></template></div>
+          <div class="dr" :class="weightGoal ? '' : 'shut'"><div>
             <div class="pg pg2">
-            <template x-for="(k, i) in ['target_weight_kg', 'weeks_to_target']" :key="k">
-              <div class="sb" :style="'animation-delay: ' + (0 + i * 60) + 'ms'">
-                <span class="sl" x-text="st(k).label"></span>
-                <div class="sv"><button class="stb" :aria-label="st(k).label + ' azalt'" :disabled="atMin(k)" @click="step(k, -1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button><b class="num" aria-live="polite"><span class="vk" :class="vk[k] || ''" x-text="show(k)"></span><i x-text="st(k).unit"></i></b><button class="stb" :aria-label="st(k).label + ' artır'" :disabled="atMax(k)" @click="step(k, 1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v11M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button></div>
+              <div class="whl">
+                <span class="sl" x-text="st('target_weight_kg').label"></span>
+                <div class="sv"><button class="stb" :aria-label="st('target_weight_kg').label + ' azalt'" :disabled="atMin('target_weight_kg')" @click="step('target_weight_kg', -1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button><b class="num" aria-hidden="true"><span class="vk" :class="vk['target_weight_kg'] || ''" x-text="show('target_weight_kg')"></span><i x-text="st('target_weight_kg').unit"></i></b><button class="stb" :aria-label="st('target_weight_kg').label + ' artır'" :disabled="atMax('target_weight_kg')" @click="step('target_weight_kg', 1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v11M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button></div>
+                <div class="wbox"><div class="wr" role="slider" tabindex="0" :aria-label="st('target_weight_kg').label" :aria-valuemin="st('target_weight_kg').min" :aria-valuemax="st('target_weight_kg').max" :aria-valuenow="p['target_weight_kg']" :aria-valuetext="show('target_weight_kg') + ' ' + st('target_weight_kg').unit"
+                     x-init="wheelInit($el, 'target_weight_kg')" @scroll.passive="wheelScroll($el, 'target_weight_kg')" @keydown="wheelKey($event, 'target_weight_kg')" @wheel="wheelWheel($event, $el)"
+                     @pointerdown="wheelDown($event, $el, 'target_weight_kg')" @pointermove="wheelMove($event, $el)" @pointerup="wheelUp($event, $el, 'target_weight_kg')" @pointercancel="wheelUp($event, $el, 'target_weight_kg')" @touchstart.passive="wheelGrab('target_weight_kg')">
+                  <div class="wt" :style="wheelStyle('target_weight_kg')"><template x-for="l in wheelLabels('target_weight_kg')" :key="l.v"><span class="wl" :style="'left: ' + l.x + 'px'" x-text="l.v"></span></template></div>
+                </div></div>
               </div>
-            </template>
+              <div class="sb">
+                <span class="sl" x-text="st('weeks_to_target').label"></span>
+                <div class="sv"><button class="stb" aria-label="Hafta azalt" :disabled="atMin('weeks_to_target')" @click="step('weeks_to_target', -1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button><b class="num" aria-live="polite"><span class="vk" :class="vk.weeks_to_target || ''" x-text="show('weeks_to_target')"></span><i>hafta</i></b><button class="stb" aria-label="Hafta artır" :disabled="atMax('weeks_to_target')" @click="step('weeks_to_target', 1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v11M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button></div>
+                <p class="pace" :class="tooFast ? 'warn' : ''" x-text="pace"></p>
+              </div>
             </div>
           </div></div>
           <h3>Antrenman</h3>

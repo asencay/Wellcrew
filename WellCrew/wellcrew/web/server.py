@@ -22,17 +22,17 @@ import traceback
 from contextlib import asynccontextmanager
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import accounts, clock, config, db, scheduler
-from ..agents import head_coach, recovery
+from ..agents import goal_advice, head_coach, recovery
 from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from ..ui import dashboard as dash
-from . import antrenman, auth, gecmis
+from . import antrenman, auth, gecmis, hedef
 from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
 from . import views
@@ -163,7 +163,22 @@ def page(request: Request, name: str, data: dict) -> HTMLResponse:
 
 @app.get("/", response_class=HTMLResponse)
 def ana_page(request: Request):
+    if hedef.needs_goal():              # yeni kullanıcı: önce boyunu, kilosunu ve hedefini girsin
+        return RedirectResponse("/hedef", status_code=303)
     return page(request, "ana", views.ana(toolbox(), llm()))
+
+
+@app.get("/hedef", response_class=HTMLResponse)
+def hedef_page(request: Request):
+    """İlk girişte hedef belirleme; Ayarlar > Profil'den "Koçla yeniden belirle" ile de açılır."""
+    user = auth.current_user(request) if config.AUTH else None
+    return page(request, "hedef", hedef.page_data((user or {}).get("name", "")))
+
+
+@app.post("/api/hedef/oneri")
+def api_goal_advice(body: hedef.AdviceIn):
+    """Koçun hedef önerisi: sağlıklı kilo aralığı, önerilen hedef ve hedef kilo kodla; açıklamayı Baş Koç yazar."""
+    return goal_advice.advice(body.sex, body.age, body.height_cm, body.weight_kg, llm())
 
 
 @app.get("/takvim", response_class=HTMLResponse)
