@@ -15,20 +15,12 @@ from ..clock import MONTHS, nice_date
 from ..metrics import BY_KEY, METRICS, SLEEP_STAGES, fmt, fmt_hours, fmt_metric
 from ..rule_parser import fold
 from . import nutrition, recovery
+from .insight import _dose as insight_dose, _metrics_in
 
 # --- sorunun anlaşılması (desenler fold() edilmiş metinde aranır: küçük harf, ğ->g, ı->i ...) ---------------
 
+# Ölçümlerin (16 tür) sorudaki adları insight._metrics_in'de; burada ölçüm dışı konular var.
 METRIC_WORDS = [
-    (r"\badim|\byurud|\byurumus", "steps"),
-    (r"\bmesafe|\bkm\b|kilometre|ne kadar (yol|yurud|kost)|kac (km|kilometre)", "distance_km"),
-    (r"aktif (kalori|enerji)|kalori (yak|harca)|(yaktigim|harcadigim) kalori|kac kalori (yaktim|harcadim)|"
-     r"enerji harca", "active_kcal"),
-    (r"\begzersiz|hareket dakika|aktif dakika", "exercise_min"),
-    (r"\buyk|\buyu[dmy]|\buyumus", "sleep_hours"),
-    (r"\bhrv|degiskenli", "hrv_ms"),
-    (r"nabiz|nabz|kalp (atis|hiz)", "resting_hr"),
-    (r"\bvo2|\bvo 2|kardiyo form|kondisyon", "vo2max"),
-    (r"\bkilo(m|mu|yum|mun)?\b|\bagirlig|\btarti", "weight_kg"),
     (r"hazirlik|hazir miyim|\bskor", "readiness"),
     (r"(antrenman|idman|spor)\w*\s+(yaptim|yaptigim|yapmisim|yaptik)|kac (gun )?(antrenman|idman)|"
      r"antrenman kayit|antrenmanlarim", "workouts"),
@@ -63,8 +55,8 @@ def wants(text: str) -> dict | None:
     if ADVICE.search(t):
         return None
     keys = [key for pattern, key in METRIC_WORDS if re.search(pattern, t)]
-    if "hrv_ms" in keys and "resting_hr" in keys and "nabiz" not in t and "nabz" not in t:
-        keys.remove("resting_hr")          # "kalp atış hızı değişkenliği" HRV'dir, nabız değil
+    if "meals" not in keys:                # "kaç kalori aldım?" yediğidir, yaktığı aktif kalori değil
+        keys = _metrics_in(t) + keys
     if INVENTORY.search(t):
         return {"kind": "inventory", "metrics": keys}
     if keys and QUESTION.search(t):
@@ -78,9 +70,10 @@ def followup(text: str) -> dict | None:
     """'Peki dün?' gibi kısa bir devam sorusu: son veri sorusunun ölçümleri yeni zamanla sorulur."""
     t = fold(text).strip()
     last = db.get_setting("last_data_query")
-    if not last or len(t.split()) > 5 or not parse_period(t, clock.today()):
+    if not last or len(t.split()) > 4 or not parse_period(t, clock.today()):
         return None
-    if not (FOLLOWUP_START.search(t) or t.endswith("?")):
+    # "Peki dün?", "ya geçen hafta?" devam sorusudur; "bugün ne yesem?" yeni bir sorudur (kendi fiili var)
+    if not FOLLOWUP_START.search(t) and not (len(t.split()) <= 2 and t.endswith("?")):
         return None
     try:
         age = datetime.now() - datetime.fromisoformat(last["ts"])
@@ -342,10 +335,8 @@ def _workouts(tb, p: dict | None, today: date) -> str:
                 "(ör. 'squat 80 kg 5x5 yaptım').")
     by_day = {}
     for w in items:
-        by_day.setdefault(w["date"], [])
-        if w["name"] not in by_day[w["date"]]:
-            by_day[w["date"]].append(w["name"])
-    lines = [f"- {nice_date(d)}: {', '.join(names)}" for d, names in sorted(by_day.items())]
+        by_day.setdefault(w["date"], []).append(f"{w['name']} {insight_dose(w)}".strip())
+    lines = [f"- {nice_date(d)}: {'; '.join(names)}" for d, names in sorted(by_day.items())]
     return f"{label} {len(by_day)} gün antrenman kaydın var:\n" + "\n".join(lines)
 
 
@@ -389,7 +380,7 @@ def inventory(tb, today: date) -> str:
         text = (f"Son 90 günde gördüğüm ölçümlerin ({', '.join(names.get(s, s) for s in sources)}):\n"
                 + "\n".join(have))
     if missing:
-        text += f"\n\nHenüz hiç gelmeyenler: {', '.join(missing)}. Ayarlar > Telefon bölümünde hangisinin nasıl geleceği yazıyor."
+        text += f"\n\nHenüz hiç gelmeyenler: {', '.join(missing)}. Ana sayfadaki “Eksik veriler” kutusunda hangisinin nasıl geleceği yazıyor."
     start = (today - timedelta(days=90)).isoformat()
     workouts = tb.call("health", "get_workouts", start=start, end=today.isoformat())["items"]
     meals = tb.call("health", "get_meals", start=start, end=today.isoformat())["items"]
@@ -401,7 +392,7 @@ def inventory(tb, today: date) -> str:
     if not db.demo_mode():
         from ..services import demo_data
         if demo_data.leftovers():
-            text += (" Veritabanında eski örnek (uydurma) veri de duruyor; onu göstermiyorum. Bugün sayfasındaki "
+            text += (" Veritabanında eski örnek (uydurma) veri de duruyor; onu göstermiyorum. Ana sayfadaki "
                      "'Örnek verileri temizle' düğmesiyle silebilirsin.")
     return text
 
@@ -411,8 +402,6 @@ def _summary(tb, today: date) -> str:
                    end=today.isoformat())["items"]
     by_day = {r["date"]: r for r in rows}
     parts = [_readiness(tb, today)]
-    if (by_day.get(today.isoformat()) or {}).get("sleep_hours") is not None:
-        parts.append(_one_day("sleep_hours", today, by_day, today))
     for key in ("steps", "active_kcal", "exercise_min"):
         if (by_day.get(today.isoformat()) or {}).get(key) is not None:
             parts.append(_one_day(key, today, by_day, today).replace("Bugün: ", f"Bugün {_name(key)}: ", 1))

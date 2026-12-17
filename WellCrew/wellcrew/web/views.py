@@ -403,7 +403,8 @@ def history(key: str, rows: list[dict], today: date, sync: str | None, extra: di
         ser = dash.series(rows, key, today, HISTORY_DAYS)
         vals = [v for _, v in ser]
         last_day, last_v = dash.latest(rows, key, today)
-        out.update(title=m.name, when=when_text(last_day, today, sync), big=_big(key, last_v))
+        out.update(title=m.name, when=when_text(last_day, today, sync), big=_big(key, last_v),
+                   ask=f"{m.name} verimi yorumlar mısın?" if last_v is not None else "")
         if m.daily in ("ortalama", "son"):
             known = [v for v in vals if v is not None]
             band = dash.normal_band(rows, key, last_day) if key in ("hrv_ms", "resting_hr") else None

@@ -74,7 +74,7 @@ def test_logged_workout_shows_on_records_page(tb, llm):
     at.chat_input(key="wc_chat_input").set_value("Bugün bench press 60 kg 3x8 yaptım").run()
     assert not at.exception
     reply = db.chat_history(5)[-1]["content"]
-    assert "Kaydettim" in reply and "Kayıtlar sayfasında" in reply
+    assert "Kaydettim" in reply and "Antrenmanlarım" in reply
     records = AppTest.from_function(_page, args=("records_page",), default_timeout=120)
     records.run()
     assert not records.exception

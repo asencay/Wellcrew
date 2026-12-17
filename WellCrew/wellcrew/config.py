@@ -126,12 +126,15 @@ SAMPLING = {
     "soru": dict(temperature=0.1, top_k=20, top_p=0.8, num_predict=400),
     # Kısa açıklamalar (sabah kontrolü nedeni, haftalık plan girişi): biraz daha doğal dil.
     "aciklama": dict(temperature=0.2, top_k=40, top_p=0.9, num_predict=300),
+    # Koçun kendi veri yorumu: bütün veriyi okuyup eğilimi anlatır ve fikir verir. Sayılar koddan gelir.
+    "yorum": dict(temperature=0.3, top_k=40, top_p=0.9, num_predict=450),
 }
 # Hangi ajan hangi ayarı kullanır (Ayarlar > Sistem'deki tablo için)
 SAMPLING_USERS = {
     "karar": "Baş Koç (yönlendirme), Kayıt, Toparlanma (durum bildirimi), Güvenlik, Öğrenme",
     "soru": "Antrenman, Beslenme, Toparlanma ajanlarının bilgi soruları (RAG)",
     "aciklama": "Baş Koç'un sabah kontrolü ve haftalık plan açıklamaları",
+    "yorum": "Baş Koç'un veri yorumu (bütün ölçümler, antrenmanlar ve öğünler)",
 }
 
 

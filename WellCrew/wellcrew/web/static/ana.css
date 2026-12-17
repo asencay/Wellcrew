@@ -175,6 +175,7 @@
 .cn .hbig i{font-style:normal;font-size:18px;font-weight:500;color:#574F68;margin-left:6px;letter-spacing:0}
 .cn .hai{margin:0;font-size:18px;line-height:1.45;display:flex;gap:10px;align-items:flex-start}
 .cn .hav{flex:none;display:inline-flex;margin-top:2px}
+.cn .hask{align-self:flex-start;margin-left:32px}
 .cn .leg{display:flex;align-items:center;gap:10px;font-size:14px;color:#574F68}
 @media (max-width:1279px){
 .cn .hero{height:auto !important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 40px}

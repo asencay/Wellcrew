@@ -1,0 +1,123 @@
+"""Koçun yorumu: soruların doğru ajana gitmesi, bütün verinin pakete girmesi ve uydurma sayı kontrolü."""
+from datetime import timedelta
+
+from wellcrew import clock, db
+from wellcrew.agents import data_agent, head_coach, insight
+from wellcrew.llm import FakeLLM
+from wellcrew.services import demo_data
+
+
+def test_questions_go_to_the_right_place(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    cases = {
+        "squat'ta kaç kilo kaldırıyorum?": "yorum",
+        "bench press gelişimim nasıl?": "yorum",
+        "son antrenmanımda bench kaç set yaptım?": "yorum",
+        "verilerimi yorumla": "yorum",
+        "bu hafta geçen haftadan daha mı aktifim?": "yorum",
+        "dinlenik nabzım yükseliyor mu?": "yorum",
+        "dün kaç adım attım?": "data",
+        "solunum hızım kaç?": "data",
+        "kaç kat çıktım?": "data",
+        "bench 60 kg 3x8 yaptım": "log",
+        "Akşam kahve içmek uykumu bozar mı?": "question",
+    }
+    for text, intent in cases.items():
+        assert head_coach.chat(text, tb, llm)["intent"] == intent, text
+
+
+def test_metric_words_do_not_mix_up():
+    f = insight.fold
+    assert insight._metrics_in(f("yürüme nabzım nasıl?")) == ["walking_hr"]
+    assert insight._metrics_in(f("geçen hafta kaç km yürüdüm?")) == ["distance_km"]
+    assert insight._metrics_in(f("squat'ta kaç kilo kaldırıyorum?")) == []
+    assert insight._metrics_in(f("kilom ne durumda?")) == ["weight_kg"]
+    assert insight._metrics_in(f("kalp atış hızı değişkenliğim")) == ["hrv_ms"]
+    assert insight.exercise_in(f("dambıl bench press yaptım")) == "dambıl bench press"
+
+
+def test_follow_up_does_not_swallow_a_new_question(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    head_coach.chat("dün ne yedim?", tb, llm)
+    assert head_coach.chat("bugün ne yesem?", tb, llm)["intent"] == "food"
+    assert head_coach.chat("peki geçen hafta?", tb, llm)["intent"] == "data"
+
+
+def test_exercise_progress_comes_from_the_records(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    today = clock.today()
+    rows = [w for w in db.workouts_between((today - timedelta(days=89)).isoformat(), today.isoformat())
+            if w["name"] == "squat"]
+    reply = head_coach.chat("squat'ta kaç kilo kaldırıyorum?", tb, llm)["reply"]
+    last = rows[-1]
+    assert f"{last['weight_kg']:g} kg".replace(".", ",") in reply and f"{len(rows)} kayıt" in reply
+
+
+def test_data_pack_sees_everything(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    db.upsert_metrics(clock.today().isoformat(), source="demo", resp_rate=14.2, flights=6)
+    pack = insight.data_pack(tb)
+    assert {"Uyku", "HRV", "Adım", "Kilo", "Solunum hızı", "Kat çıkma"} <= set(pack["ölçümler"])
+    assert "Yürüme nabzı" in pack["hiç_gelmeyen_ölçümler"]
+    assert pack["ölçümler"]["Uyku"]["yön"] in ("artıyor", "azalıyor", "aşağı yukarı aynı")
+    moves = pack["antrenmanlar"]["hareketler"]
+    assert "bench press" in moves and "×" in moves["bench press"]["son"]
+
+
+class Talker(FakeLLM):
+    """Gerçek model gibi davranır: verilen cevabı aynen döndürür."""
+    is_fake = False
+
+    def __init__(self, text):
+        super().__init__()
+        self.text = text
+        self.seen = []
+
+    def chat(self, messages, **k):
+        self.seen.append(messages)
+        return self.text
+
+
+def test_model_comment_is_checked_against_the_numbers(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    pack = insight.data_pack(tb)
+    sleep = pack["ölçümler"]["Uyku"]
+    avg = sleep["son_7_gün_ortalama"].split(" (")[0]
+    good = (f"Son 7 günde ortalama {avg} uyumuşsun. Bu, kendi normaline yakın. Yatma saatini sabit tut. "
+            "Bu arada geçen ay 8817 gece çok iyi uyudun.")
+    r = insight.answer("uykum nasıl gidiyor?", tb, Talker(good))
+    assert r["used_model"] and avg in r["reply"]
+    assert "8817" not in r["reply"]                     # uydurma sayı geçen cümle atıldı
+    bad = "Son 7 günde ortalama 9 saat 41 dakika uyudun. HRV'n 120 ms. Harika."
+    r = insight.answer("uykum nasıl gidiyor?", tb, Talker(bad))
+    assert not r["used_model"] and "41" not in r["reply"]      # çoğu uydurma: kodun cevabı kullanıldı
+
+
+def test_model_sees_workouts_and_all_metrics(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    talker = Talker("Tamam. Devam.")
+    insight.answer("bench press gelişimim nasıl?", tb, talker)
+    system = talker.seen[0][0]["content"]
+    assert "bench press" in system and "Dinlenik nabız" in system and "SORUNUN ODAĞI: bench press" in system
+
+
+def test_off_topic_router_answer_still_reads_data(tb):
+    class Router(FakeLLM):
+        def structured(self, messages, schema, **k):
+            return schema(intent="other", topic="general")
+    s = head_coach.chat("kardiyo toparlanma değerim", tb, Router())
+    assert s["intent"] == "yorum"
+    assert "sağlık ve sporla ilgili değil" not in s["reply"]
+
+
+def test_inventory_points_to_the_web_page(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    reply = data_agent.inventory(tb, clock.today())
+    assert "Ayarlar > Telefon" not in reply and "Eksik veriler" in reply
+
+
+def test_accuracy_audit_runs_in_rules_mode(tmp_path):
+    from wellcrew.evaluation import coach_accuracy
+    s = coach_accuracy.run(fake=True, out_dir=tmp_path)
+    assert s["tam_doğru"] == s["soru"] >= 20
+    assert (tmp_path / "koc_dogrulugu.md").exists()

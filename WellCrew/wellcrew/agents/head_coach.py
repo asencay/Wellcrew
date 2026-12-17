@@ -28,7 +28,7 @@ from ..rag import format_context, get_kb, keyword_overlap, references
 from ..schemas import Intent
 from ..services import actions, learning
 from ..toolbox import get_toolbox
-from . import data_agent, log_agent, nutrition, recovery, safety, training
+from . import data_agent, insight, log_agent, nutrition, recovery, safety, training
 from .calendar_agent import CalendarAgent
 
 PERSONA = ("Sen WellCrew'un Baş Koçusun: kullanıcının antrenman, beslenme ve toparlanmasını planlayan bir "
@@ -136,7 +136,8 @@ intent:
 - plan: the user wants to see or create their schedule ("bugün ne var?", "haftamı planla")
 - other: greetings or anything else
 topic: training, nutrition, recovery or general."""
-INTENT_AGENT = {"log": "Kayıt ajanı", "checkin": "Toparlanma ajanı", "question": "uzman ajan", "plan": "Takvim ajanı",
+INTENT_AGENT = {"yorum": "Veri ajanı ve Baş Koç", "log": "Kayıt ajanı", "checkin": "Toparlanma ajanı",
+                "question": "uzman ajan", "plan": "Takvim ajanı",
                 "food": "Beslenme ajanı", "data": "Veri ajanı", "why": "Baş Koç", "other": "Baş Koç"}
 TOPIC_AGENT = {"training": "Antrenman ajanı", "nutrition": "Beslenme ajanı", "recovery": "Toparlanma ajanı",
                "general": "Baş Koç"}
@@ -251,6 +252,11 @@ def build_chat_graph(tb, llm):
             return {"intent": "why", "topic": "general",
                     "trace": ["Baş Koç: bu, koçun bir kararıyla ilgili bir soru; cevabı kendisi veriyor."]}
         general = GENERAL_Q.search(rule_parser.lower(s["text"]))
+        focus = None if general or db.get_setting("pending_log") else insight.wants(s["text"])
+        if focus:
+            return {"intent": "yorum", "topic": "general", "want": focus,
+                    "trace": [f"Baş Koç: kendi verinle ilgili bir yorum isteği ({insight._focus_text(focus)}); "
+                              "Veri ajanı bütün verini topluyor."]}
         want = None if general else (data_agent.wants(s["text"]) or data_agent.followup(s["text"]))
         if want:
             return {"intent": "data", "topic": "general", "want": want,
@@ -275,6 +281,13 @@ def build_chat_graph(tb, llm):
             intent = "question"                      # "kefir içsem faydalı mı?" bir kayıt değil, sorudur
         if intent == "question" and topic == "general" and not HEALTHISH.search(t):
             intent = "other"            # para, siyaset gibi sağlıkla ilgisiz sorulara cevap uydurmasın
+        if intent == "other" and insight.mentions_data(s["text"]) and not GREETING.search(t):
+            # Ölçüm ya da antrenman geçen bir mesajı "alan dışı" diye reddetme: koç verine bakıp cevap versin
+            focus = {"metrics": insight._metrics_in(insight.fold(s["text"])),
+                     "exercise": insight.exercise_in(insight.fold(s["text"])), "workouts": True, "overall": False}
+            focus["overall"] = not focus["metrics"] and not focus["exercise"]
+            return {"intent": "yorum", "topic": "general", "want": focus,
+                    "trace": ["Baş Koç: mesajda kendi verinden bir şey geçiyor; Veri ajanı bütün verini topluyor."]}
         agent = TOPIC_AGENT[topic] if intent == "question" else INTENT_AGENT[intent]
         return {"intent": intent, "topic": topic,
                 "trace": [f"Baş Koç: mesajın türü '{intent}', konusu '{topic}'; işi {agent} devraldı."]}
@@ -284,6 +297,15 @@ def build_chat_graph(tb, llm):
         what = ", ".join(r["metrics"]) or r["kind"]
         return {"reply": r["reply"],
                 "trace": [f"Veri ajanı: sağlık MCP sunucusundan ölçümleri okudu ({what}) ve cevabı kodla hesapladı."]}
+
+    def yorum_node(s):
+        r = insight.answer(s["text"], tb, llm, date.fromisoformat(s["today"]), s.get("want"))
+        how = ("Baş Koç bu veriye bakıp yorumu yazdı (dil modeli; sayı kontrolünden geçti)" if r["used_model"]
+               else "cevap kodla yazıldı")
+        return {"reply": r["reply"], "sources": r.get("sources", []),
+                "trace": [f"Veri ajanı: son {insight.DAYS} günün bütün ölçümlerini, antrenmanlarını, öğünlerini ve "
+                          f"planını sağlık MCP sunucusundan okudu; ortalama ve eğilimleri kodla hesapladı "
+                          f"(odak: {r['focus']}).", f"Baş Koç: {how}."]}
 
     def food_node(s):
         if nutrition.meal_question(s["text"]):            # "bugün ne yesem?" türü öğün sorusu
@@ -326,7 +348,7 @@ def build_chat_graph(tb, llm):
         trace = [f"Toparlanma ajanı: durum bildirimini kaydetti, hazırlık skoru {r['score']}."]
         ids = []
         if r["score"] is not None:
-            reply += f" Bugünkü hazırlık skorun {r['score']}/100 (Bugün sayfasında)."
+            reply += f" Bugünkü hazırlık skorun {r['score']}/100 (ana sayfada)."
             if r["low"]:
                 result = morning(date.fromisoformat(day), tb, llm, force=True)
                 ids = result.get("action_ids", [])
@@ -449,7 +471,8 @@ def build_chat_graph(tb, llm):
     g = StateGraph(ChatState)
     for name, fn in [("tarama", screen), ("acil", emergency), ("yonlendirme", route), ("kayit", log_node),
                      ("durum", checkin_node), ("soru", question_node), ("yemek", food_node), ("plan", plan_node),
-                     ("veri", data_node), ("neden", why_node), ("genel", other_node), ("denetim", review)]:
+                     ("veri", data_node), ("yorum", yorum_node), ("neden", why_node), ("genel", other_node),
+                     ("denetim", review)]:
         g.add_node(name, fn)
     g.add_edge(START, "tarama")
     g.add_conditional_edges("tarama", lambda s: "acil" if s["safety"]["red_flag"] else "yonlendirme",
@@ -457,9 +480,9 @@ def build_chat_graph(tb, llm):
     g.add_edge("acil", END)
     g.add_conditional_edges("yonlendirme", lambda s: {"log": "kayit", "checkin": "durum", "question": "soru",
                                                       "food": "yemek", "plan": "plan", "data": "veri",
-                                                      "why": "neden"}.get(s["intent"], "genel"),
-                            ["kayit", "durum", "soru", "yemek", "plan", "veri", "neden", "genel"])
-    for name in ["kayit", "durum", "soru", "yemek", "plan", "veri", "neden", "genel"]:
+                                                      "yorum": "yorum", "why": "neden"}.get(s["intent"], "genel"),
+                            ["kayit", "durum", "soru", "yemek", "plan", "veri", "yorum", "neden", "genel"])
+    for name in ["kayit", "durum", "soru", "yemek", "plan", "veri", "yorum", "neden", "genel"]:
         g.add_edge(name, "denetim")
     g.add_edge("denetim", END)
     return g.compile()

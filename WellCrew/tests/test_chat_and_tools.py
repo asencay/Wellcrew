@@ -133,7 +133,8 @@ def test_general_sleep_question_is_not_a_data_question(tb, llm):
     s = head_coach.chat("Akşam kahve içmek uykumu bozar mı?", tb, llm)
     assert s["intent"] == "question"
     s = head_coach.chat("Bu hafta nasıl uyudum?", tb, llm)
-    assert s["intent"] == "data"
+    assert s["intent"] == "yorum"            # kendi verisi + yorum: Veri ajanının kesin cevabı ve eğilim
+    assert s["reply"].startswith("Bu hafta") and "önceki 7 güne göre" in s["reply"]
 
 
 def test_model_offline_says_so_instead_of_unrelated_text(tb, llm):
@@ -157,7 +158,7 @@ def test_model_offline_says_so_instead_of_unrelated_text(tb, llm):
 
 def test_sampling_settings_are_in_one_place():
     from wellcrew import config
-    assert set(config.SAMPLING) == {"karar", "soru", "aciklama"}
+    assert set(config.SAMPLING) == {"karar", "soru", "aciklama", "yorum"}
     for opts in config.SAMPLING.values():
         assert {"temperature", "top_k", "top_p", "num_predict"} <= set(opts)
     assert config.sampling("karar")["temperature"] == 0.0
