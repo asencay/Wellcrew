@@ -121,3 +121,34 @@ def test_accuracy_audit_runs_in_rules_mode(tmp_path):
     s = coach_accuracy.run(fake=True, out_dir=tmp_path)
     assert s["tam_doğru"] == s["soru"] >= 20
     assert (tmp_path / "koc_dogrulugu.md").exists()
+
+
+def test_exercise_answer_states_the_last_record(tb, llm):
+    """EVREN denetimi: "squat'ta kaç kilo?" sorusuna model yalnız "+5 kg" dedi, son kilo (75 kg) hiç geçmedi."""
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    last = insight.data_pack(tb)["antrenmanlar"]["hareketler"]["squat"]["son"]
+    kg = last.split(", ")[-1]
+    vague = "Squat'ta ilk kaydına göre ilerliyorsun. Formunu koru. Bir sonraki seansta biraz artır."
+    r = insight.answer("squat'ta kaç kilo kaldırıyorum?", tb, Talker(vague))
+    assert r["used_model"] and r["reply"].startswith("Son squat kaydın") and kg in r["reply"]
+    said = f"Son squat kaydında {kg} kaldırdın. Formunu koru. Bir sonraki seansta biraz artır."
+    r = insight.answer("squat'ta kaç kilo kaldırıyorum?", tb, Talker(said))
+    assert r["reply"].startswith("Son squat kaydında")              # değer zaten var: başa bir şey eklenmez
+
+
+def test_partial_week_and_optional_meals_are_explained(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    pack = insight.data_pack(tb)
+    w = pack["antrenmanlar"]
+    assert "henüz bitmedi" in w["bu_hafta_notu"] and w["son_7_gün_antrenman_günü"].endswith("gün")
+    if "öğünler_son_7_gün" in pack:
+        assert "isteğe bağlı" in pack["öğünler_son_7_gün"]["not"]
+
+
+def test_checkin_tells_the_score_before_it(tb, llm):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    reply = head_coach.chat("kendimi çok yorgun hissediyorum", tb, llm)["reply"]
+    assert "hazırlık skorun" in reply
+    if "bildiriminden önce" in reply:
+        a, b = [int(x) for x in __import__("re").findall(r"(\d+)/100", reply)[:2]]
+        assert a != b

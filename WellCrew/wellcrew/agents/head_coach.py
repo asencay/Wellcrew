@@ -339,8 +339,9 @@ def build_chat_graph(tb, llm):
                               "durum bildirimi kaydetmedi."]}
         old = tb.call("health", "get_checkin", day=day)["checkin"] or {}
         merged = {k: scores.get(k) if scores.get(k) is not None else old.get(k) for k in ("soreness", "stress", "mood")}
-        tb.call("health", "save_checkin", day=day, note=s["text"], **merged)
         cons = learning.constraints()
+        before = recovery.readiness(date.fromisoformat(day), tb, cons["readiness_offset"])["score"]
+        tb.call("health", "save_checkin", day=day, note=s["text"], **merged)
         r = recovery.readiness(date.fromisoformat(day), tb, cons["readiness_offset"])
         given = [f"{label} {merged[key]}/5" for key, label in (("soreness", "kas ağrısı"), ("stress", "stres"),
                                                                 ("mood", "enerji ve ruh hâli")) if merged.get(key)]
@@ -348,7 +349,9 @@ def build_chat_graph(tb, llm):
         trace = [f"Toparlanma ajanı: durum bildirimini kaydetti, hazırlık skoru {r['score']}."]
         ids = []
         if r["score"] is not None:
-            reply += f" Bugünkü hazırlık skorun {r['score']}/100 (ana sayfada)."
+            reply += f" Bugünkü hazırlık skorun {r['score']}/100" + (
+                f" (bildiriminden önce {before}/100 idi; ana sayfada)." if before is not None and before != r["score"]
+                else " (ana sayfada).")
             if r["low"]:
                 result = morning(date.fromisoformat(day), tb, llm, force=True)
                 ids = result.get("action_ids", [])

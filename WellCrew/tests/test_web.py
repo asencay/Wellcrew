@@ -468,3 +468,75 @@ def test_health_file_upload_without_sign_in(client):
     today = date.today().isoformat()
     assert db.metrics_between(today, today)[0]["steps"] == 5200
     assert not list(config.DATA_DIR.glob("saglik-yukleme-*"))
+
+
+# --- Takvim > Antrenmanlarım ve takvime elle ekleme (Ahmet, 17 Aralık) -----------------------------------
+
+def test_workouts_view_add_and_delete(tb, llm, client):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    page = takvim.takvim(tb, llm, 0)
+    assert page["sport"]["days"] and takvim.takvim(tb, llm, 1)["sport"] is None
+    assert page["sport"]["days"] and page["sport"]["weeks"][-1]["label"] == "Bu hafta"
+    assert any(p["name"] == "Bench press" for p in page["sport"]["progress"])
+    today = clock.today().isoformat()
+    d = client.post("/api/antrenman", headers=H, json={"date": today, "name": "bench", "sets": 4, "reps": 6,
+                                                       "weight_kg": 65}).json()
+    row = next(r for r in d["days"][0]["rows"] if r["name"] == "Bench press")
+    assert d["days"][0]["label"] == "Bugün" and row["dose"].startswith("4×6") and "65 kg" in row["dose"]
+    assert "Sen ekledin" in (row["src"], d["days"][0]["src"])
+    # koç da görür: veri paketinde bugünkü bench 4×6, 65 kg
+    from wellcrew.agents import insight
+    assert "65 kg" in insight.data_pack(tb)["antrenmanlar"]["hareketler"]["bench press"]["son"]
+    d = client.post(f"/api/antrenman/{row['id']}/sil", headers=H).json()
+    assert all(r["id"] != row["id"] for g in d["days"] for r in g["rows"])
+    assert client.post(f"/api/antrenman/{row['id']}/sil", headers=H).status_code == 404
+
+
+def test_workout_input_is_checked(client):
+    today = clock.today()
+    bad = [{"date": (today + timedelta(days=1)).isoformat(), "name": "squat", "sets": 3, "reps": 5},
+           {"date": today.isoformat(), "name": "squat"},
+           {"date": today.isoformat(), "name": "squat", "sets": 99, "reps": 5},
+           {"date": "17-12-2026", "name": "squat", "sets": 3}]
+    for body in bad:
+        assert client.post("/api/antrenman", headers=H, json=body).status_code == 422, body
+    assert client.post("/api/antrenman", json=bad[1]).status_code == 403          # X-WellCrew başlığı yok
+    d = client.post("/api/antrenman", headers=H, json={"date": today.isoformat(), "name": "koşu",
+                                                       "duration_min": 30, "distance_km": 5}).json()
+    row = d["days"][0]["rows"][0]
+    assert row["cardio"] and row["dose"] == "30 dk · 5 km"
+
+
+def test_manual_event_on_calendar(tb, llm, client):
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    day = clock.today().isoformat()
+    r = client.post("/api/etkinlik", headers=H, json={"date": day, "time": "20:30", "minutes": 90,
+                                                      "title": "Halı saha", "training": True})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["date"] == day and d["week"] == 0
+    evs = [e for e in db.events_between(day, day) if e["title"] == "Halı saha"]
+    assert len(evs) == 1 and not evs[0]["created_by_agent"] and evs[0]["kind"] == "training"
+    # koç dokunmaz: Takvim ajanı yalnız kendi eklediği antrenmanları taşır
+    from wellcrew.agents.calendar_agent import CalendarAgent
+    assert evs[0]["id"] not in {e["id"] for e in CalendarAgent(tb, "normal", day).training_events(day, day)}
+    # sayfada: turuncu antrenman kutusu ve sil düğmesi; koçun etkinliklerinde sil yok
+    rows = [x for dd in d["page"]["days"] for x in dd["rows"]]
+    mine = [x for x in rows if x["id"] == evs[0]["id"]]
+    assert mine and mine[0]["del"] and mine[0]["k"] == "w"
+    assert all(not x["del"] for x in rows if x["id"] != evs[0]["id"])
+    r = client.post(f"/api/etkinlik/{evs[0]['id']}/sil?week=0", headers=H)
+    assert r.status_code == 200 and not [e for e in db.events_between(day, day) if e["title"] == "Halı saha"]
+    # koçun eklediği bir antrenman buradan silinemez
+    coach = next(e for e in db.events_between(day, (clock.today() + timedelta(days=6)).isoformat())
+                 if e["created_by_agent"])
+    assert client.post(f"/api/etkinlik/{coach['id']}/sil?week=0", headers=H).status_code == 404
+
+
+def test_manual_event_input_is_checked(client):
+    day = clock.today().isoformat()
+    for body in [{"date": day, "time": "25:99", "minutes": 60, "title": "x"},
+                 {"date": day, "time": "18:00", "minutes": 5, "title": "x"},
+                 {"date": day, "time": "18:00", "minutes": 60, "title": ""},
+                 {"date": "2030-01-01", "time": "18:00", "minutes": 60, "title": "uzak"}]:
+        assert client.post("/api/etkinlik", headers=H, json=body).status_code == 422, body

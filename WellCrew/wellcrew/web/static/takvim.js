@@ -21,8 +21,17 @@ document.addEventListener("alpine:init", () => {
     gone: [],           // kaybolan kutular (geri alınan hafif seans, eski yerin kesikli çerçevesi)
     toast: "",
     _timers: [],
+    view: "cal",        // cal: haftanın takvimi | sport: Antrenmanlarım
+    sport: null,        // Antrenmanlarım'ın verisi (yalnız bu haftanın sayfasıyla gelir)
+    shown: 6,           // Antrenmanlarım'da gösterilen gün sayısı ("Daha eski günleri göster" 6 ekler)
+    evOpen: false,      // yan karttaki "Ekle" formu
+    ef: { title: "", time: "18:00", min: 60, train: false },
+    wf: { date: "", name: "", kind: "kuvvet", sets: 3, reps: 8, kg: "", min: "", km: "" },
 
     init() {
+      this.sport = this.d.sport;
+      this.wf.date = this.sport ? this.sport.today : "";
+      if (location.hash === "#antrenman") this.view = "sport";
       this.week = this.d.week;
       this.sel = this.defaultDay();
       this.$nextTick(() => this.playMoves(true));
@@ -52,7 +61,91 @@ document.addEventListener("alpine:init", () => {
     get day() { return this.d.days[this.sel]; },
     pick(i) {
       if (i === this.sel) return;
-      this.sel = i; this.pk++; this.open = null; this.ask = null;
+      this.sel = i; this.pk++; this.open = null; this.ask = null; this.evOpen = false;
+    },
+    setView(v) {
+      this.view = v;
+      history.replaceState(null, "", v === "sport" ? "#antrenman" : location.pathname);
+    },
+
+    // --- takvime elle ekleme (yan karttaki "Ekle") ------------------------------------------
+    toggleEv() {
+      this.evOpen = !this.evOpen;
+      if (this.evOpen) this.$nextTick(() => this.$refs.evt && this.$refs.evt.focus());
+    },
+    async addEvent() {
+      if (this.busy || !this.ef.title.trim()) return;
+      this.busy = true;
+      try {
+        const r = await this.post("/api/etkinlik", { date: this.day.date, time: this.ef.time, minutes: this.ef.min,
+                                                     title: this.ef.title, training: this.ef.train });
+        const at = r.page.days.findIndex((x) => x.date === r.date);
+        if (r.week !== this.week) this.show(r.page, r.week);
+        else { this.calm = true; this.d = r.page; }
+        if (at >= 0) { this.sel = at; this.pk++; }
+        this.evOpen = false;
+        this.ef.title = ""; this.ef.train = false;
+        this.say("Takvime eklendi.");
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    async delEvent(id) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const r = await this.post("/api/etkinlik/" + id + "/sil?week=" + this.week, {});
+        const keep = this.sel;
+        this.calm = true; this.d = r.page; this.sel = keep;
+        this.say("Etkinlik silindi.");
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    // --- Antrenmanlarım ----------------------------------------------------------------------
+    guessKind() {
+      const n = this.wf.name.trim().toLocaleLowerCase("tr");
+      if (this.sport.cardioNames.some((c) => c.toLocaleLowerCase("tr") === n)) this.wf.kind = "kardiyo";
+    },
+    async addWorkout() {
+      if (this.busy || !this.wf.name.trim()) return;
+      const f = this.wf, num = (v) => (v === "" || v == null ? null : Number(v));
+      const body = { date: f.date, name: f.name };
+      if (f.kind === "kuvvet") Object.assign(body, { sets: num(f.sets), reps: num(f.reps), weight_kg: num(f.kg) });
+      else Object.assign(body, { duration_min: num(f.min), distance_km: num(f.km) });
+      this.busy = true;
+      try {
+        this.sport = await this.post("/api/antrenman", body);
+        f.name = ""; f.kg = ""; f.min = ""; f.km = "";
+        this.say("Kaydedildi. Koç bu antrenmanı da görüyor.");
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    async delWorkout(id) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        this.sport = await this.post("/api/antrenman/" + id + "/sil", {});
+        this.say("Kayıt silindi.");
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    // Gelişim kartındaki küçük çizgi: son kayıtların ağırlığı (72x28 kutuya sığar)
+    spark(pts) {
+      if (!pts || pts.length < 2) return "";
+      const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
+      return pts.map((v, i) => (4 + i * 64 / (pts.length - 1)).toFixed(1) + "," + (24 - (v - lo) / span * 20).toFixed(1)).join(" ");
     },
     // Takvimde bir antrenmana dokununca o gün seçilir ve hareketleri açılır
     pickEvent(i, e) {
@@ -63,7 +156,8 @@ document.addEventListener("alpine:init", () => {
     toggle(id) { this.open = this.open === id ? null : id; },
     show(fresh, week) {
       this.calm = false; this.gone = [];
-      this.d = fresh; this.week = week; this.wk++;
+      if (fresh.sport) this.sport = fresh.sport;
+      this.d = fresh; this.week = week; this.wk++; this.evOpen = false;
       this.sel = this.defaultDay(); this.open = null; this.ask = null; this.pk++;
       this.$nextTick(() => this.playMoves(true));
     },

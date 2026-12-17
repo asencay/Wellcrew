@@ -15,7 +15,7 @@ from ..clock import MONTHS, WEEKDAYS
 from ..metrics import fmt
 from ..ui import dashboard as dash
 from ..ui.widgets import cap
-from . import views
+from . import antrenman, views
 
 PX = 0.6                    # dakika başına piksel: 1 saat 36 piksel
 DAY_FROM, DAY_TO = 8, 22    # takvim en az 08:00-22:00 arasını gösterir; daha erken ya da geç etkinlik varsa genişler
@@ -43,8 +43,15 @@ def label(title: str) -> str:
     return full_title(title).split(":", 1)[0].split(" ya da ")[0].strip()
 
 
+def manual(ev: dict) -> bool:
+    """Kullanıcının takvim sayfasından kendisinin eklediği etkinlik (yalnız o silebilir)."""
+    return bool((ev.get("details") or {}).get("manual"))
+
+
 def kind_of(ev: dict) -> str:
-    return KIND.get(ev["kind"], "a") if ev["created_by_agent"] else "c"
+    if ev["created_by_agent"]:
+        return KIND.get(ev["kind"], "a")
+    return "w" if manual(ev) and ev["kind"] == "training" else "c"
 
 
 def week_title(monday: date) -> str:
@@ -211,7 +218,7 @@ def takvim(tb, llm, week: int = 0) -> dict:
                            "badge": e["id"] in badge, "move": frm, "x": cancelled})
             rows.append({"id": e["id"], "time": e["start"][11:16], "k": k,
                          "title": full_title(e["title"]) + ("" if k == "c" else f", {dur} dk"),
-                         "tag": "Koç" if e["id"] in badge else "", "x": cancelled,
+                         "tag": "Koç" if e["id"] in badge else "", "x": cancelled, "del": manual(e),
                          "ex": exercises(e, sessions) if k in ("w", "k") and e["created_by_agent"] else []})
         gh = []
         for g in ghosts:
@@ -252,4 +259,5 @@ def takvim(tb, llm, week: int = 0) -> dict:
             "legend": [{"k": k, "label": LEGEND[k]} for k in LEGEND if k in kinds],
             "shop": shopping(monday), "plan": bool(plan), "canPlan": week == 1 and not plan,
             "reasons": [{"code": c, "label": lab} for c, lab in views.UNDO_REASONS],
+            "sport": antrenman.view(today) if week == 0 else None,
             "model": views.model_note(llm)}

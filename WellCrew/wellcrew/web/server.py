@@ -32,7 +32,7 @@ from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from ..ui import dashboard as dash
-from . import auth, gecmis
+from . import antrenman, auth, gecmis
 from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
 from . import views
@@ -270,6 +270,36 @@ def api_morning():
 @app.get("/api/takvim")
 def api_takvim(week: int = Query(default=0, ge=0, le=1)):
     return takvim_view.takvim(toolbox(), llm(), week)
+
+
+# Takvim > Antrenmanlarım: yapılan antrenmanların kaydı (hareket, set, tekrar, kg; kardiyoda süre, mesafe)
+@app.get("/api/antrenman")
+def api_workouts():
+    return antrenman.view()
+
+
+@app.post("/api/antrenman")
+def api_add_workout(body: antrenman.WorkoutIn):
+    return antrenman.add_workout(body)
+
+
+@app.post("/api/antrenman/{workout_id}/sil")
+def api_delete_workout(workout_id: int):
+    return antrenman.delete_workout(workout_id)
+
+
+# Takvime elle ekleme: kullanıcının kendi etkinliği ya da antrenmanı; cevap o haftanın takvimi
+@app.post("/api/etkinlik")
+def api_add_event(body: antrenman.EventIn):
+    day = antrenman.add_event(body)
+    week = antrenman.week_of(day)
+    return {"week": week, "date": day, "page": takvim_view.takvim(toolbox(), llm(), week)}
+
+
+@app.post("/api/etkinlik/{event_id}/sil")
+def api_delete_event(event_id: str, week: int = Query(default=0, ge=0, le=1)):
+    antrenman.delete_event(event_id)
+    return {"page": takvim_view.takvim(toolbox(), llm(), week)}
 
 
 class ShopIn(BaseModel):

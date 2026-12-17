@@ -283,7 +283,15 @@ def workout_facts(items: list[dict], today: date) -> dict:
             break
         recent.setdefault(f"{_short(w['date'])} {WEEKDAYS[date.fromisoformat(w['date']).weekday()]}", []).append(
             f"{w['name']} {_dose(w)}".strip())
+    def span(a: int, b: int) -> int:
+        lo, hi = (today - timedelta(days=b)).isoformat(), (today - timedelta(days=a)).isoformat()
+        return len({w["date"] for w in items if lo <= w["date"] <= hi})
+    passed = (today - monday).days + 1
     return {"antrenman_günü_sayısı_haftalara_göre": weeks,
+            "bu_hafta_notu": (f"Bu hafta henüz bitmedi: Pazartesi'den bugüne {passed} gün geçti. Haftaları "
+                              "karşılaştırırken bunu söyle ya da son 7 gün ile önceki 7 günü karşılaştır."),
+            "son_7_gün_antrenman_günü": f"{span(0, 6)} gün",
+            "önceki_7_gün_antrenman_günü": f"{span(7, 13)} gün",
             "son_90_gün_antrenman_günü": len({w["date"] for w in items}),
             "hareketler": {n: exercise_facts(n, items) for n in names[:30]},
             "son_14_gün_kayıtları": {d: "; ".join(x) for d, x in recent.items()}}
@@ -323,7 +331,9 @@ def data_pack(tb, today: date | None = None) -> dict:
             d = days.setdefault(x["date"], [0, 0])
             d[0] += x.get("kcal") or 0
             d[1] += x.get("protein_g") or 0
-        pack["öğünler_son_7_gün"] = {"günlük_hedef": f"{fmt(tg['kcal'])} kcal, {tg['protein_g']} g protein",
+        pack["öğünler_son_7_gün"] = {"not": ("Öğün kaydı isteğe bağlı; kullanıcı her öğünü yazmayabilir. Kayıtlı "
+                                            "kalori az diye az yediği sonucunu çıkarma."),
+                                     "günlük_hedef": f"{fmt(tg['kcal'])} kcal, {tg['protein_g']} g protein",
                                      **{_short(d): f"{fmt(v[0])} kcal, {round(v[1])} g protein"
                                         for d, v in sorted(days.items())}}
     checks = []
@@ -364,7 +374,11 @@ PROMPT = (
     "4. En fazla 6 cümle yaz. Başlık, madde işareti ya da tablo kullanma. Tamamı Türkçe olsun.\n"
     "5. Tanı koyma, hastalık tahmini yapma, doktordan bahsetme. Ölçümleri yalnız kişinin kendi ortalaması ve "
     "hedefleriyle karşılaştır.\n"
-    "6. Genel bilgi gerekirse BİLGİ PARÇALARI'nı kullan; onlardan aldığın cümlenin sonuna [1] gibi numarasını yaz.")
+    "6. Genel bilgi gerekirse BİLGİ PARÇALARI'nı kullan; onlardan aldığın cümlenin sonuna [1] gibi numarasını yaz.\n"
+    "7. Bir hareket sorulursa (ör. squat, bench) ilk cümlede son kaydını aynen yaz: tarih, set×tekrar ve kilo.\n"
+    "8. Bu hafta henüz bitmediyse onu geçen haftanın tamamıyla kıyaslayıp 'azaldı' deme; son 7 günü önceki 7 "
+    "günle karşılaştır.\n"
+    "9. Öğün kayıtları eksik olabilir; kayıtlı kaloriye bakıp az yediğini söyleme.")
 
 
 # --- sayı kontrolü (birimiyle) -------------------------------------------------------------------------
@@ -475,6 +489,46 @@ def fallback(want: dict, pack: dict, direct: str = "") -> str:
     return " ".join(out) or "Bu konuda yorum yapacak kadar verin yok."
 
 
+LEAD_UNITS = ("sa", "dk", "ms", "kg", "kcal", "km", "adım", "atım", "nefes", "ml", "%")
+
+
+def lead(want: dict, pack: dict, direct: str, text: str = "") -> tuple[str, list[str]]:
+    """Cevabın ilk cümlesi olması gereken kesin bilgi ve cevapta mutlaka geçmesi gereken değerler.
+    Ör. "squat'ta kaç kilo?": ("Son squat kaydın 8 Aralık: 3×8, 75 kg.", ["75 kg"])."""
+    if want.get("exercise"):
+        f = (pack.get("antrenmanlar", {}).get("hareketler") or {}).get(want["exercise"])
+        if not f or f["son"].endswith("ayrıntı yok"):
+            return "", []
+        day, dose = f["son"].split(": ", 1)
+        parts = [_norm(x.strip()) for x in dose.split(",")]
+        t = fold(text)
+        if re.search(r"\bset|tekrar", t):                      # "kaç set yaptım?": set×tekrar geçmeli
+            parts = [x for x in parts if "×" in x or "set" in x] or parts
+        elif re.search(r"kilo|\bkg|agirlik", t):               # "kaç kilo?": kilo geçmeli
+            parts = [x for x in parts if x.endswith(" kg")] or parts
+        else:
+            parts = parts[-1:]                                  # en az son değer (çoğu zaman kilo) geçmeli
+        return f"Son {want['exercise']} kaydın {day}: {dose}.", parts
+    if want.get("overall") or not want.get("metrics") or not direct.strip():
+        return "", []
+    from .head_coach import SENTENCE
+    first = (SENTENCE.findall(direct.strip()) or [direct.strip()])[0].strip()
+    words = TOKEN.findall(_norm(first))
+    for i, w in enumerate(words):
+        nxt = words[i + 1] if i + 1 < len(words) else ""
+        if re.match(r"\d", w) and any(nxt.startswith(u) for u in LEAD_UNITS):
+            return first, [w]
+    return first, []
+
+
+def with_lead(reply: str, first: str, needed: list[str]) -> str:
+    """Modelin cevabında kesin değer yoksa kodun cümlesini başa ekler (ör. squat'ta 75 kg'ı hiç söylememişse)."""
+    norm = _norm(reply)
+    if not first or all(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d.])", norm) for n in needed):
+        return reply
+    return first + " " + reply
+
+
 def direct_answer(text: str, tb, today: date, want: dict) -> str:
     """Veri ajanının kodla yazdığı kesin cevap (dün kaç adım, dün gece kaç saat ...)."""
     from . import data_agent
@@ -492,7 +546,8 @@ def answer(text: str, tb, llm, today: date | None = None, want: dict | None = No
     today = today or clock.today()
     want = want or wants(text) or {"metrics": [], "exercise": None, "workouts": False, "overall": True}
     pack = data_pack(tb, today)
-    code = fallback(want, pack, direct_answer(text, tb, today, want))
+    direct = direct_answer(text, tb, today, want)
+    code = fallback(want, pack, direct)
     hits = get_kb().search(text, k=2)
     if llm.is_fake:
         if hits and ADVICE.search(fold(text)):          # "uykumu nasıl iyileştirebilirim?": genel bilgi de ekle
@@ -513,7 +568,7 @@ def answer(text: str, tb, llm, today: date | None = None, want: dict | None = No
     kept = [x.strip() for x in SENTENCE.findall(reply) if grounded(x, facts) and checked(x, facts_norm)]
     if len(kept) < 2:                     # cevabın çoğu sayı kontrolünden geçemedi: kodun cevabı
         return {"reply": code, "used_model": False, "focus": _focus_text(want), "sources": [], "raw": raw}
-    reply = " ".join(kept)
+    reply = with_lead(" ".join(kept), *lead(want, pack, direct, text))
     sources = []
     if hits and re.search(r"\[\d\]", reply):
         reply += "\n\n" + cited_sources(reply, hits)

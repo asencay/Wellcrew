@@ -88,8 +88,8 @@ def cases(today: date) -> list[dict]:
          "any": [f"{bench['sets']}×{bench['reps']}", f"{bench['sets']} set"] if bench else []},
         {"q": "bu hafta hangi antrenmanları yaptım?", "route": ["data", "yorum"], "all": week_names},
         {"q": "solunum hızım kaç?", "route": ["data", "yorum"], "any": ["yok"]},
-        {"q": "yürüme nabzım nasıl?", "route": ["data", "yorum"], "any": ["yok"],
-         "not": [fmt(by[today.isoformat()]["resting_hr"]) + " atım/dk"]},
+        {"q": "yürüme nabzım nasıl?", "route": ["data", "yorum"], "first": ["yok"],
+         "not": ["yürüme nabzın " + fmt(by[today.isoformat()]["resting_hr"])]},
         {"q": "egzersiz dakikalarım hedefe ulaşıyor mu?", "route": ["data", "yorum"], "any": ["30 dk"]},
         {"q": "bu hafta geçen haftadan daha mı aktifim?", "route": ["yorum"], "any": []},
         {"q": "verilerimi yorumla", "route": ["yorum"], "any": []},
@@ -136,12 +136,14 @@ def run(fake: bool = False, out_dir: Path | None = None) -> dict:
                 norm = insight._norm(facts + code_part + case["q"])
                 bad = [x for x in head_coach.SENTENCE.findall(reply) if not insight.checked(x, norm)]
                 route_ok = s.get("intent") in case["route"]
-                low = reply.lower()
-                value_ok = ((not case.get("any") or any(a.lower() in low for a in case["any"]))
-                            and all(a.lower() in low for a in case.get("all", []))
-                            and not any(a.lower() in low for a in case.get("not", [])))
+                low = insight._norm(reply)                       # 3x8 ile 3×8, 8.035 ile 8035 aynı sayılır
+                first = insight._norm((head_coach.SENTENCE.findall(reply) or [reply])[0])
+                value_ok = ((not case.get("any") or any(insight._norm(a) in low for a in case["any"]))
+                            and all(insight._norm(a) in low for a in case.get("all", []))
+                            and all(insight._norm(a) in first for a in case.get("first", []))
+                            and not any(insight._norm(a) in low for a in case.get("not", [])))
                 results.append({"soru": case["q"], "ajan": s.get("intent"), "yönlendirme": route_ok,
-                                "değer": value_ok, "beklenen": case.get("any") or case.get("all") or [],
+                                "değer": value_ok, "beklenen": case.get("any") or case.get("all") or case.get("first") or [],
                                 "uydurma_yok": not (model_wrote and bad), "modelin_yazdığı": model_wrote,
                                 "şüpheli_cümleler": bad if model_wrote else [], "süre_sn": secs, "cevap": reply})
         finally:

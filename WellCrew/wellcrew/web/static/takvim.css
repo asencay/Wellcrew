@@ -147,6 +147,63 @@
 .cn .mnh span:first-child { font-weight: 600; color: #211A2C }
 .cn .emp { margin: 4px 0 0; font-size: 15px; color: #574F68 }
 
+/* Görünüm seçimi: Takvim | Antrenmanlarım */
+.cn .vsw { margin-bottom: 22px }
+.cn .tabs.vt { min-width: 320px }
+.cn .tabs.mini { min-width: 0; display: grid }
+.cn .tabs.mini button { min-height: 40px; padding: 0 12px; font-size: 14.5px }
+
+/* Yan karttaki "Ekle" ve formlar */
+.cn .phr { display: inline-flex; align-items: center; gap: 10px }
+.cn .gh.ad { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; font-size: 14px }
+.cn .ef, .cn .wf { display: grid; gap: 12px; margin-bottom: 16px; animation: rise 320ms var(--eo) }
+.cn .wf { margin-bottom: 0; animation: none }
+.cn .wf h2, .cn .prg h2 { margin: 0 0 2px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em }
+.cn .fl { display: grid; gap: 6px; min-width: 0 }
+.cn .fl > span { font-size: 13.5px; color: #574F68 }
+.cn .fi { width: 100%; min-height: 44px; padding: 0 14px; border-radius: 14px; border: 1.5px solid #8C84A0; background: #FFFFFF; font-size: 16px; box-sizing: border-box; transition: border-color 180ms ease }
+.cn .fi:focus { border-color: #211A2C; outline: none }
+.cn select.fi { appearance: none; background-image: linear-gradient(45deg, transparent 50%, #574F68 50%), linear-gradient(135deg, #574F68 50%, transparent 50%);
+  background-position: calc(100% - 18px) 19px, calc(100% - 13px) 19px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 32px }
+.cn .frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.cn .frow.f3 { grid-template-columns: 1fr 1fr 1.2fr }
+.cn .fck { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px }
+.cn .fck input { width: 20px; height: 20px; accent-color: var(--ac) }
+.cn .fbt { display: flex; flex-wrap: wrap; gap: 8px }
+.cn .wf > .pr { justify-self: start }
+.cn .fnote { margin: 0; font-size: 13.5px; line-height: 1.45; color: #6E6782 }
+.cn .xb.sx { width: 32px; height: 32px; color: #6E6782 }
+
+/* Antrenmanlarım */
+.cn .wks { display: flex; gap: 8px }
+.cn .wkc { display: grid; justify-items: center; min-width: 76px; padding: 10px 10px 8px; border-radius: 18px; background: #FFFFFF }
+.cn .wkc b { font-size: 26px; font-weight: 600; line-height: 1 }
+.cn .wkc span { margin-top: 4px; font-size: 12.5px; color: #574F68; white-space: nowrap }
+.cn .sday { background: #FFFFFF; border-radius: 24px; padding: 16px 20px 10px; margin-bottom: 14px; animation: rise 520ms var(--eo) backwards }
+.cn .sdh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px }
+.cn .sdh h2 { margin: 0; font-size: 18px; font-weight: 600 }
+.cn .sdh span { font-size: 13px; color: #6E6782 }
+.cn .more { display: block; margin: 4px auto 18px }
+.cn .srow { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 32px; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid #F0EDF5 }
+.cn .sday template + .srow { border-top: 0 }
+.cn .srow .dt { width: 10px; height: 10px; border-radius: 50% }
+.cn .srow .dt.lk-w { background: #E36414 }
+.cn .srow .dt.lk-k { background: #0F9A63 }
+.cn .snm { display: flex; flex-direction: column; min-width: 0; padding: 8px 0 }
+.cn .snm b { font-weight: 600; font-size: 15.5px }
+.cn .snm span { font-size: 13px; color: #6E6782 }
+.cn .sds { font-size: 15px; color: #211A2C; white-space: nowrap }
+.cn .prg { margin-top: 16px }
+.cn .pgr { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #F0EDF5 }
+.cn .prg h2 + .pgr { border-top: 0 }
+.cn .pgn { display: flex; flex-direction: column; min-width: 0 }
+.cn .pgn b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.cn .pgn span { font-size: 12.5px; color: #6E6782 }
+.cn .pgv { display: grid; justify-items: end }
+.cn .pgv b { font-weight: 600; font-size: 15px }
+.cn .pgv span { font-size: 13px; color: #574F68 }
+.cn .pgv span.up { color: #0B7A4E; font-weight: 600 }
+
 @media (hover: hover) and (pointer: fine) {
   .cn .dh:not(.sel):hover { background: #ECE8F3 }
   .cn .dc:not(.sel):hover { box-shadow: inset 0 0 0 2px #D9D3E4 }
@@ -156,6 +213,11 @@
 @media (max-width: 1100px) { .cn .side { max-width: none; flex-basis: 100% } }
 @media (max-width: 760px) {
   .cn .tk { padding-top: 24px }
+  .cn .tabs.vt { min-width: 0; width: 100% }
+  .cn .wks { width: 100% }
+  .cn .wkc { flex: 1; min-width: 0 }
+  .cn .sday { padding: 14px 14px 8px }
+  .cn .spv .side { order: -1 }          /* telefonda "Antrenman ekle" listenin üstünde */
   .cn .tkt h1 { font-size: 36px }
   .cn .tabs.seg { min-width: 0 }
   .cn .card { padding: 18px 16px 20px }
