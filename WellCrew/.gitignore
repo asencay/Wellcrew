@@ -3,7 +3,8 @@ __pycache__/
 *.pyc
 data/
 credentials/*.json
-knowledge/sources/
+knowledge/sources/*
+!knowledge/sources/*.txt
 .pytest_cache/
 deneme_verisi/
 deneme_sonucu.txt

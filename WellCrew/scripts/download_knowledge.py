@@ -17,7 +17,7 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "knowledge" / "sources"
 HEADERS = {"User-Agent": "Mozilla/5.0 (WellCrew ogrenci projesi)"}
-MAX_CHARS = 120_000
+MAX_CHARS = 600_000
 SOURCES = [
     ("who-fiziksel-aktivite-kilavuzu-2020", "WHO guidelines on physical activity and sedentary behaviour (2020)",
      ("https://iris.who.int/bitstream/handle/10665/336656/9789240015128-eng.pdf?sequence=1&isAllowed=y",
@@ -26,6 +26,20 @@ SOURCES = [
      "https://www.who.int/news-room/fact-sheets/detail/physical-activity"),
     ("who-saglikli-beslenme-bilgi-notu", "WHO fact sheet: Healthy diet",
      "https://www.who.int/news-room/fact-sheets/detail/healthy-diet"),
+    ("who-obezite-bilgi-notu", "WHO fact sheet: Obesity and overweight",
+     "https://www.who.int/news-room/fact-sheets/detail/obesity-and-overweight"),
+    ("who-diyabet-bilgi-notu", "WHO fact sheet: Diabetes",
+     "https://www.who.int/news-room/fact-sheets/detail/diabetes"),
+    ("who-hipertansiyon-bilgi-notu", "WHO fact sheet: Hypertension",
+     "https://www.who.int/news-room/fact-sheets/detail/hypertension"),
+    ("abd-fiziksel-aktivite-kilavuzu", "Physical Activity Guidelines for Americans, 2nd edition (HHS, 2018)",
+     ("https://health.gov/sites/default/files/2019-09/Physical_Activity_Guidelines_2nd_edition.pdf",
+      "https://odphp.health.gov/sites/default/files/2019-09/Physical_Activity_Guidelines_2nd_edition.pdf")),
+    ("abd-beslenme-kilavuzu", "Dietary Guidelines for Americans 2020-2025 (USDA/HHS)",
+     "https://www.dietaryguidelines.gov/sites/default/files/2021-03/Dietary_Guidelines_for_Americans-2020-2025.pdf"),
+    ("nhs-yetiskin-egzersiz", "NHS: Physical activity guidelines for adults aged 19 to 64",
+     "https://www.nhs.uk/live-well/exercise/exercise-guidelines/physical-activity-guidelines-for-adults-aged-19-to-64/"),
+    ("cdc-uyku", "CDC: About sleep", "https://www.cdc.gov/sleep/about/index.html"),
 ]
 
 
