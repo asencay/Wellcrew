@@ -28,7 +28,7 @@ from ..rag import format_context, get_kb, keyword_overlap, references
 from ..schemas import Intent
 from ..services import actions, learning
 from ..toolbox import get_toolbox
-from . import data_agent, insight, log_agent, nutrition, recovery, safety, training
+from . import data_agent, insight, log_agent, meaning, nutrition, recovery, safety, training
 from .calendar_agent import CalendarAgent
 
 PERSONA = ("Sen WellCrew'un Baş Koçusun: kullanıcının antrenman, beslenme ve toparlanmasını planlayan bir "
@@ -138,7 +138,8 @@ intent:
 topic: training, nutrition, recovery or general."""
 INTENT_AGENT = {"yorum": "Veri ajanı ve Baş Koç", "log": "Kayıt ajanı", "checkin": "Toparlanma ajanı",
                 "question": "uzman ajan", "plan": "Takvim ajanı",
-                "food": "Beslenme ajanı", "data": "Veri ajanı", "why": "Baş Koç", "other": "Baş Koç"}
+                "food": "Beslenme ajanı", "data": "Veri ajanı", "why": "Baş Koç",
+                "anlam": "Baş Koç", "other": "Baş Koç"}
 TOPIC_AGENT = {"training": "Antrenman ajanı", "nutrition": "Beslenme ajanı", "recovery": "Toparlanma ajanı",
                "general": "Baş Koç"}
 HELP = ("Kendi verilerini sorabilirsin ('dün kaç adım attım?', 'bu hafta nasıl uyudum?', 'en son hangi "
@@ -169,6 +170,8 @@ GREETING = re.compile(r"\b(merhaba|selam|günaydın|iyi akşamlar|naber|nasıls�
 QUESTION_MARK = re.compile(r"\?|\b(mı|mi|mu|mü)\b")
 THANKS = re.compile(r"teşekkür|sağ ?ol|eyvallah")
 # "Neden taşıdın?", "niye hafif seans ekledin?", "bugün ne yaptın?": koçun kendi kararını soran mesajlar
+# Model cevap vermezse kullanıcıya teknik ayrıntı (model, sunucu adı) söylenmez
+OFFLINE_REPLY = "Bu soruya şu an cevap veremiyorum. Bir iki dakika sonra yeniden sorar mısın?"
 WHY = re.compile(r"\b(neden|niye|niçin|ne diye)\b.*\b(taşı|ertele|kaydır|değiştir|hafiflet|iptal et|ekle|koy|sil|kaldır|"
                  r"yap|ver)(d|t)[ıiuü]n|\bne yaptın")
 WHY_KIND = [(re.compile(r"taşı|ertele|kaydır"), "move_event"), (re.compile(r"değiştir|hafiflet|iptal"), "change_events"),
@@ -251,6 +254,10 @@ def build_chat_graph(tb, llm):
         if WHY.search(rule_parser.lower(s["text"])):
             return {"intent": "why", "topic": "general",
                     "trace": ["Baş Koç: bu, koçun bir kararıyla ilgili bir soru; cevabı kendisi veriyor."]}
+        defined = None if db.get_setting("pending_log") else meaning.wants(s["text"])
+        if defined:
+            return {"intent": "anlam", "topic": "general", "want": {"metrics": defined},
+                    "trace": ["Baş Koç: bir ölçümün ne demek olduğu soruluyor; tanımı kendisi veriyor."]}
         general = GENERAL_Q.search(rule_parser.lower(s["text"]))
         focus = None if general or db.get_setting("pending_log") else insight.wants(s["text"])
         if focus:
@@ -411,14 +418,13 @@ def build_chat_graph(tb, llm):
             reply = " ".join(x.strip() for x in SENTENCE.findall(reply) if grounded(x, facts)).strip()
             offline = not reply and note.startswith("model hatası")
             if offline and (not hits or keyword_overlap(s["text"], hits[0]) < 0.3):
-                reply = ("Şu an yapay zekâ modeline ulaşamıyorum (Ollama kapalı olabilir), bu yüzden bu soruya "
-                         "cevap veremedim. Ollama'yı açıp tekrar sorarsan cevaplarım.")
+                reply = OFFLINE_REPLY
                 hits = []
             elif not reply and hits:
                 reply = "Bilgi tabanında bulduğum en ilgili bilgi: " + first_sentences(hits[0]["text"], 3) + " [1]"
             elif not reply:
                 reply = "Bu soruya şu an net bir cevap çıkaramadım; biraz farklı yazar mısın?"
-        if medicine and not reply.startswith("Şu an yapay zekâ"):
+        if medicine and reply != OFFLINE_REPLY:
             reply = reply.strip() + " " + PHARMACIST
         cited = bool(hits) and bool(re.search(r"\[\d\]", reply))
         if cited:
@@ -452,6 +458,10 @@ def build_chat_graph(tb, llm):
         lines = [f"- {nice_time(e['start'])}: {e['title'].replace('WellCrew · ', '')}" for e in evs]
         return {"reply": "Bu haftanın kalanı:\n" + "\n".join(lines), "trace": ["Takvim ajanı: haftanın planını okudu."]}
 
+    def meaning_node(s):
+        return {"reply": meaning.answer(s["want"]["metrics"], date.fromisoformat(s["today"])),
+                "trace": ["Baş Koç: ölçümün tanımını ve varsa son değerini yazdı."]}
+
     def other_node(s):
         # Serbest sohbet modeli saçmalatıyordu; alan dışı mesajlara sabit ve dürüst bir cevap verilir.
         t = rule_parser.lower(s["text"])
@@ -474,7 +484,8 @@ def build_chat_graph(tb, llm):
     g = StateGraph(ChatState)
     for name, fn in [("tarama", screen), ("acil", emergency), ("yonlendirme", route), ("kayit", log_node),
                      ("durum", checkin_node), ("soru", question_node), ("yemek", food_node), ("plan", plan_node),
-                     ("veri", data_node), ("yorum", yorum_node), ("neden", why_node), ("genel", other_node),
+                     ("veri", data_node), ("yorum", yorum_node), ("neden", why_node), ("anlam", meaning_node),
+                     ("genel", other_node),
                      ("denetim", review)]:
         g.add_node(name, fn)
     g.add_edge(START, "tarama")
@@ -483,9 +494,9 @@ def build_chat_graph(tb, llm):
     g.add_edge("acil", END)
     g.add_conditional_edges("yonlendirme", lambda s: {"log": "kayit", "checkin": "durum", "question": "soru",
                                                       "food": "yemek", "plan": "plan", "data": "veri",
-                                                      "yorum": "yorum", "why": "neden"}.get(s["intent"], "genel"),
-                            ["kayit", "durum", "soru", "yemek", "plan", "veri", "yorum", "neden", "genel"])
-    for name in ["kayit", "durum", "soru", "yemek", "plan", "veri", "yorum", "neden", "genel"]:
+                                                      "yorum": "yorum", "why": "neden", "anlam": "anlam"}.get(s["intent"], "genel"),
+                            ["kayit", "durum", "soru", "yemek", "plan", "veri", "yorum", "neden", "anlam", "genel"])
+    for name in ["kayit", "durum", "soru", "yemek", "plan", "veri", "yorum", "neden", "anlam", "genel"]:
         g.add_edge(name, "denetim")
     g.add_edge("denetim", END)
     return g.compile()

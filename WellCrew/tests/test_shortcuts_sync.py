@@ -241,3 +241,29 @@ def test_ninety_days_from_the_phone_are_imported():
     r = ss.receive(text)
     assert r["status"] == "ok" and len(r["days"]) >= 89
     assert db.metrics_between(str(end - timedelta(days=88)), str(end - timedelta(days=88)))[0]["steps"] == 7088
+
+
+def test_impossible_active_calories_are_dropped_and_cleared():
+    """19 Aralık 2026: telefon 717 adım ve 1 dakika egzersizle 3.219 kcal aktif kalori gönderdi. Bu değer koçu
+    yanıltmasın: kaydedilmez; daha önce kaydedildiyse sıradaki gönderimde silinir. Makul değer yine kabul edilir."""
+    from datetime import date, timedelta
+    assert ss.kcal_plausible(450, 6000, 40) and ss.kcal_plausible(900, None, None)
+    assert not ss.kcal_plausible(3219, 717, 1)
+    d = date.today() - timedelta(days=1)
+    db.upsert_metrics(str(d), source="iphone", steps=717, exercise_min=1, active_kcal=3219)   # eski yanlış kayıt
+    row = f"{d}T00:00:00+03:00;{d}T23:59:00+03:00"
+    ss.receive(f"adim;{row};717;adım;iPhone\negzersiz;{row};1;dk;Saat\nkalori;{row};3219;kcal;Saat")
+    assert db.metrics_between(str(d), str(d))[0]["active_kcal"] is None
+    ss.receive(f"adim;{row};717;adım;iPhone\negzersiz;{row};1;dk;Saat\nkalori;{row};85;kcal;Saat")
+    assert db.metrics_between(str(d), str(d))[0]["active_kcal"] == 85
+
+
+def test_phone_text_is_kept_for_checking(tmp_path):
+    """Telefonun gönderdiği ham metin kullanıcının klasöründe saklanır (son birkaç tane), yanlış bir değerin
+    nereden geldiğine bakabilmek için."""
+    from wellcrew import config
+    d = datetime.now().date()
+    for i in range(ss.RAW_KEEP + 2):
+        ss.keep_raw(f"adim;{d}T00:00:00;{d}T23:00:00;{i};adım;iPhone", datetime(2026, 12, 19, 10, 0, i))
+    kept = sorted((config.db_path().parent / "telefon-gelen").glob("saglik-*.txt"))
+    assert len(kept) == ss.RAW_KEEP and kept[-1].read_text().endswith(f";{ss.RAW_KEEP + 1};adım;iPhone")

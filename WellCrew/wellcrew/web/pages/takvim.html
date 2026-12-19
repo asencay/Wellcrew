@@ -214,7 +214,7 @@
 </main>
 
 <footer class="wrap foot">
-  <div><span x-text="d.model"></span><span x-show="d.demo">Örnek veri: takvim ve menü gerçek değil.</span></div>
+  <div><span x-show="d.inside" x-text="d.model"></span><span x-show="d.demo">Örnek veri: takvim ve menü gerçek değil.</span></div>
 </footer>
 
 <template x-if="toast"><div class="toast" role="status" x-text="toast"></div></template>

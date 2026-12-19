@@ -194,6 +194,14 @@ def upsert_metrics(date, source="apple_health", **fields):
                 c.execute(f"UPDATE daily_metrics SET {k}=?, source=? WHERE date=?", (v, source, date))
 
 
+def clear_metric(date, field):
+    """Bir günün tek bir ölçümünü siler (örneğin telefondan yanlış gelmiş bir değer)."""
+    if field not in METRIC_COLUMNS:
+        raise ValueError(field)
+    with connect() as c:
+        c.execute(f"UPDATE daily_metrics SET {field}=NULL WHERE date=?", (date,))
+
+
 def delete_metrics(date):
     with connect() as c:
         c.execute("DELETE FROM daily_metrics WHERE date=?", (date,))

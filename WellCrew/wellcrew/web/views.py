@@ -11,7 +11,7 @@ saatlerde gelir, bu yüzden her kutuda verinin geldiği zaman yazar.
 from datetime import date, timedelta
 
 from .. import clock, config, db
-from ..agents import head_coach, nutrition, recovery
+from ..agents import head_coach, meaning, nutrition, recovery
 from ..clock import MONTHS
 from ..metrics import BY_KEY, METRICS, fmt
 from ..services import learning
@@ -147,9 +147,17 @@ def layout(avail: set[str], has_food: bool = False) -> dict:
         left.append(pool.pop(0))
     while len(right) < 3 and pool:
         right.append(pool.pop(0))
+    # Yine boş yer kaldıysa (Ahmet, 19 Aralık: "sağı solu aşırı boş") o yere gelmesi gereken veri "gelmedi" diye
+    # durur ve nasıl geleceğini söyler; böylece kullanıcı neyin eksik olduğunu ana sayfada görür.
+    waiting = []
+    for side, wanted in ((left, LEFT), (right, RIGHT)):
+        for k in wanted:
+            if len(side) < 3 and k not in avail and k not in side:
+                side.append(k)
+                waiting.append(k)
     more = pool + ["water"] + (["food"] if has_food else [])
-    missing = [m.key for m in METRICS if m.key not in avail]
-    return {"left": left, "right": right, "more": more, "missing": missing}
+    missing = [m.key for m in METRICS if m.key not in avail and m.key not in waiting]
+    return {"left": left, "right": right, "more": more, "missing": missing, "waiting": waiting}
 
 
 def color(key: str) -> tuple[str, str]:
@@ -479,6 +487,43 @@ NO_DATA = ("Henüz sağlık verin yok. Ayarlar > Hesap'tan Sağlık uygulamandak
            "sonra her sabah verine bakarım.")
 
 
+WAIT_SUB = {"sleep_hours": "Gece saati tak", "hrv_ms": "Saat uyurken ölçer", "resting_hr": "Saat gün boyu ölçer",
+            "steps": "Telefon ve saat sayar", "active_kcal": "Saat hesaplar", "exercise_min": "Saat sayar"}
+
+
+def waiting_tile(key: str) -> dict:
+    """Henüz hiç gelmeyen bir verinin yer tutan kutusu: değer yerine çizgi ve nasıl geleceği."""
+    m = BY_KEY[key]
+    c, t = NEUTRAL
+    return {"key": key, "label": SHORT_NAMES.get(key, m.name), "color": c, "tint": t, "value": [["–", ""]],
+            "when": "Henüz gelmedi", "sub": WAIT_SUB.get(key, "Telefondan gelir"), "spark": {}, "waiting": True}
+
+
+def waiting_history(key: str, today: date) -> dict:
+    """Gelmeyen verinin çekmecesi: ne olduğu ve gelmesi için ne yapılır."""
+    m = BY_KEY[key]
+    c, t = NEUTRAL
+    days = [(today - timedelta(days=HISTORY_DAYS - 1 - i)).isoformat() for i in range(HISTORY_DAYS)]
+    return {"key": key, "color": c, "tint": t, "title": m.name, "kind": "bar", "max": 1, "goal": None,
+            "range": f"Son {HISTORY_DAYS} gün: {long_date(days[0])} – {long_date(days[-1])}",
+            "big": ["–", ""], "when": "Bu veri henüz hiç gelmedi", "ask": "",
+            "ai": f"{meaning.PLAIN[key]} Gelmesi için: {m.phone_tip}", "ref": "",
+            "cols": [{"v": None, "tip": "", "label": "Bugün" if i == HISTORY_DAYS - 1 else str(int(d[8:]))}
+                     for i, d in enumerate(days)]}
+
+
+def no_score_note(ready: dict, rows: list[dict], today: date) -> str:
+    """Hazır olma puanı çıkmadıysa ne eksik, kullanıcı ne yapabilir (Ahmet, 19 Aralık: "verilerim eksik diye bir
+    şey yapmaması normal mi?"). Ölçüm yoksa koç durumunu sorar: durum bildirimi tek başına da puan verir."""
+    slept = any(r.get("sleep_hours") is not None for r in rows)
+    parts = ["Bu sabah uyku verin gelmedi." if slept else
+             "Saatinden uyku verisi gelmiyor; geceleri saati takarsan uykunu da hesaba katarım."]
+    parts += ready.get("pending", [])[:1]
+    parts.append("Kendini nasıl hissettiğini yaz (ör. \"biraz yorgunum\"), hazır olma puanını ona göre "
+                 "hesaplayayım.")
+    return " ".join(parts)
+
+
 def coach(today: date, ready: dict) -> dict:
     """Koçun bugünkü mesajı ve (varsa) geri alınabilir ana eylemi.
     state: 'run' (bugünkü kontrol yapılmadı), 'none' (değişiklik gerekmedi), 'tip' (Takvim ajanı kapalı; değişikliği
@@ -534,6 +579,13 @@ def replay(today: date, hero: list[str]) -> dict:
     return {"time": run.get("time", ""), "steps": steps}
 
 
+def inside() -> bool:
+    """Sunum görünümü: ajanlar, yapay zekâ seçimi, "Nasıl karar verdim?" ve model adı görünsün mü?
+    Müşteri bunları görmez (Ahmet, 19 Aralık: "yapay zekanın nasıl çalıştığını bilmesine gerek yok"); yönetici
+    hocaya gösterirken Ayarlar > Hesap'tan açar. Girişsiz (tek kişilik, yerel) kurulumda hep açıktır."""
+    return not config.AUTH or bool(db.get_setting("sunum_gorunumu", False))
+
+
 def model_note(llm) -> str:
     if llm.is_fake:
         return "Yapay zekâ şu an kapalı; koç kural tabanlı yedekle cevap veriyor."
@@ -547,7 +599,7 @@ def model_note(llm) -> str:
 def ready_view(ready: dict) -> dict:
     score = ready["score"]
     if score is None:
-        word, state = "Veri yok", "none"
+        word, state = "Nasılsın?", "none"
     elif ready["low"]:
         word, state = "Dinlen", "low"
     elif score < 65:
@@ -581,6 +633,8 @@ def ana(tb, llm) -> dict:
     food_last = max((m.get("created_at") or "" for m in meals_today), default="") or None
 
     def tile(key, is_hero=True):
+        if key in lay["waiting"]:
+            return waiting_tile(key)
         if key == "water":
             return water_tile(today, water_today, water_last)
         if key == "food":
@@ -594,6 +648,9 @@ def ana(tb, llm) -> dict:
     state = coach(today, ready)
     if not avail and config.AUTH and not db.demo_mode():     # yeni hesap: önce verisini eklesin
         state = {"state": "data", "text": NO_DATA}
+    elif ready["score"] is None and state["state"] in ("run", "none"):
+        note = no_score_note(ready, rows, today)
+        state = {**state, "text": (state["text"] + " " + note) if state["state"] == "run" else note, "ask": True}
     return {
         "today": today.isoformat(),
         "demo": db.demo_mode(),
@@ -601,7 +658,7 @@ def ana(tb, llm) -> dict:
                  if sync else None),
         "ready": ready_view(ready),
         "coach": state,
-        "chips": chips(state["state"], state.get("kind")),
+        "chips": chips(state["state"], state.get("kind"), state.get("ask", False)),
         "replay": replay(today, hero),
         "agents": [name for name, _, _ in dash.AGENTS],
         "agentsOff": [i for i, (name, _, _) in enumerate(dash.AGENTS) if not head_coach.agent_on(name)],
@@ -609,8 +666,10 @@ def ana(tb, llm) -> dict:
         "right": [tile(k) for k in lay["right"]],
         "more": [tile(k, False) for k in lay["more"]],
         "missing": [{"label": BY_KEY[k].name, "hint": BY_KEY[k].phone_tip} for k in lay["missing"]],
-        "history": {k: history(k, rows, today, sync, extra) for k in keys},
+        "history": {k: waiting_history(k, today) if k in lay["waiting"] else history(k, rows, today, sync, extra)
+                    for k in keys},
         "model": model_note(llm),
+        "inside": inside(),
         "waterStep": WATER_STEP_ML,
     }
 
@@ -618,8 +677,10 @@ def ana(tb, llm) -> dict:
 WHY_CHIP = {"move_event": "Neden taşıdın?", "change_events": "Neden değiştirdin?", "create_event": "Neden ekledin?"}
 
 
-def chips(state: str, kind: str | None = None) -> list[str]:
+def chips(state: str, kind: str | None = None, ask: bool = False) -> list[str]:
     """Sohbet kutusunun altındaki üç hazır soru. Koç bugün bir şeyi değiştirdiyse ilki onun nedenini sorar
     ('Neden taşıdın?'); cevabı Baş Koç eylem kaydından verir (head_coach.explain_last)."""
+    if ask:             # ölçüm yok: koç durumunu soruyor, hazır cevaplar onu verir
+        return ["Bugün iyiyim", "Biraz yorgunum", "Kaslarım ağrıyor"]
     first = [WHY_CHIP.get(kind or "move_event", "Neden değiştirdin?")] if state == "moved" else []
     return (first + ["Bugün ne yesem?", "Bugün nasılım?", "Dün kaç adım attım?"])[:3]

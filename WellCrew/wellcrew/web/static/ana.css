@@ -226,3 +226,10 @@
 /* Görünmeyen düğme katmanları yer kaplamasın (telefonda "Neden?" seçenekleri iki satır olup soru kutusunu aşağı itiyordu) */
 .cn .act{position:relative}
 .cn .act .lay.off{position:absolute;inset:0 0 auto 0}
+/* Henüz gelmeyen veri (19 Aralık): kesik çizgili boş kutu, çizgisinde akış yok */
+.cn .tile.wt .tb{box-shadow:inset 0 0 0 1.5px #D6D0E2;background:rgba(255,255,255,.45)}
+.cn .tile.wt .tb:hover{background:#FFFFFF}
+.cn .tile.wt .tv{color:#A49CB6}
+.cn .tile.wt.on .tb{box-shadow:inset 0 0 0 2px #574F68}
+.cn .fg.wt .fc{display:none}
+.cn .fg.wt .fb{stroke-dasharray:3 4;animation:none}

@@ -23,7 +23,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("ayarlar", () => ({
     ...wcWheel(),       // yaş, boy, kilo ve hedef kilo için kaydırmalı çark (wheel.js)
     d: JSON.parse(document.getElementById("wc-data").textContent),
-    sec: "ag",
+    sec: "pr",
     flown: false,       // ajan ikonları sayfa ilk açıldığında küreden yerlerine uçar; sonra bir daha uçmaz
     ck: 0,              // açık ajan sayısı her değişince artar (sayı kısa bir hareketle yenilenir)
     ping: -1, pk: 0,    // kapatılıp açılan ajanın küredeki noktası halka atar
@@ -42,7 +42,9 @@ document.addEventListener("alpine:init", () => {
 
     init() {
       const want = Object.keys(HASH).find((k) => "#" + HASH[k] === location.hash);
-      if (want && (want !== "he" || this.d.account)) { this.sec = want; this.flown = want !== "ag"; }
+      if (!this.d.inside) this.flown = true;
+      else this.sec = "ag";
+      if (want && (want !== "he" || this.d.account) && this.secs.includes(want)) { this.sec = want; this.flown = want !== "ag"; }
       this.resetForm(this.d.profile.v);
       if (this.d.account) {
         this.setup = this.d.account.phone.state !== "ok";
@@ -74,13 +76,28 @@ document.addEventListener("alpine:init", () => {
     },
 
     // --- bölümler ---------------------------------------------------------------------------
-    get secIndex() { return Math.max(0, SECTIONS.indexOf(this.sec)); },   // Hesap en sonda: giriş kapalıyken yok
+    // Ajanlar ve Yapay zekâ yalnız sunum görünümünde (kullanıcı nasıl çalıştığını görmez)
+    get secs() { return SECTIONS.filter((k) => this.d.inside || (k !== "ag" && k !== "mo")); },
+    get secIndex() { return Math.max(0, this.secs.indexOf(this.sec)); },   // Hesap en sonda: giriş kapalıyken yok
     get secName() { return NAMES[this.sec]; },
     go(k) {
       if (k === this.sec) return;
       this.flown = true;
       this.sec = k;
       history.replaceState(null, "", "#" + HASH[k]);
+    },
+
+    async toggleInside() {
+      if (this.busy) return;
+      const on = !this.d.inside;
+      this.busy = true;
+      try {
+        await this.post("/api/sunum", { on });
+        location.reload();          // menü ve sayfalar baştan çizilsin
+      } catch (e) {
+        this.say(e.message);
+        this.busy = false;
+      }
     },
 
     // --- ajanlar ----------------------------------------------------------------------------

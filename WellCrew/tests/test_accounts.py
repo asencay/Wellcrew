@@ -496,7 +496,9 @@ def test_health_file_upload(site):
     assert not list(accounts.folder(admin).glob("saglik-yukleme-*"))      # dosya okununca silindi
     assert page_data(site)["account"]["history"]["state"] == "bitti"
     ana = site.get("/api/ana").json()
-    assert ana["coach"]["state"] != "data" and [t["key"] for t in ana["right"]] == ["steps"]
+    assert ana["coach"]["state"] != "data" and [t["key"] for t in ana["right"]] == ["steps", "active_kcal",
+                                                                                     "exercise_min"]
+    assert [t.get("waiting", False) for t in ana["right"]] == [False, True, True]     # gelmeyenler yer tutar
     # aynı dosya yeniden yüklenirse antrenman çift olmaz
     assert site.post("/api/hesap/saglik-dosyasi", headers=raw, content=health_zip()).status_code == 202
     assert wait_history(site)["workouts"] == 1

@@ -67,7 +67,7 @@
       <span class="ctl" x-text="coreTop"></span>
       <span class="ctn disp num" x-text="coreNumber"></span>
       <span class="ctv" x-text="coreWord"></span>
-      <button class="rp" x-show="d.replay.steps.length" :aria-pressed="step >= 0 ? 'true' : 'false'" @click="replay()">
+      <button class="rp" x-show="d.inside && d.replay.steps.length" :aria-pressed="step >= 0 ? 'true' : 'false'" @click="replay()">
         <svg x-show="step >= 0" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2.5" width="9" height="9" rx="2" fill="currentColor"></rect></svg>
         <svg x-show="step < 0" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7.5-4.5z" fill="currentColor"></path></svg>
         <span x-text="step >= 0 ? 'Durdur' : 'Nasıl karar verdim?'"></span>
@@ -111,7 +111,7 @@
 
   <!-- Soldaki ve sağdaki veri kutuları -->
   <template x-for="(t, i) in d.left" :key="t.key">
-    <div class="tile" :class="tileCls(t.key)" :style="tileSt('L', i, t)">
+    <div class="tile" :class="tileCls(t.key) + (t.waiting ? ' wt' : '')" :style="tileSt('L', i, t)">
       <button class="tb" :aria-pressed="sel === t.key ? 'true' : 'false'" aria-controls="cn-hist" @click="pick(t.key)">
         <span class="tx"><span class="tl"><span x-text="t.label"></span></span><span class="tv disp num" x-html="valueHtml(t)"></span><span class="ts"><b x-text="t.when"></b><span x-text="t.sub"></span></span></span>
         <span class="tz" :class="t.spark.kind === 'ring' ? 'ringw' : ''" aria-hidden="true" x-html="spark(t, true)"></span>
@@ -119,7 +119,7 @@
     </div>
   </template>
   <template x-for="(t, i) in d.right" :key="t.key">
-    <div class="tile R" :class="tileCls(t.key)" :style="tileSt('R', i, t)">
+    <div class="tile R" :class="tileCls(t.key) + (t.waiting ? ' wt' : '')" :style="tileSt('R', i, t)">
       <button class="tb" :aria-pressed="sel === t.key ? 'true' : 'false'" aria-controls="cn-hist" @click="pick(t.key)">
         <span class="tx"><span class="tl"><span x-text="t.label"></span></span><span class="tv disp num" x-html="valueHtml(t)"></span><span class="ts"><b x-text="whenOf(t)"></b><span x-text="subOf(t)"></span></span></span>
         <span class="tz" :class="t.spark.kind === 'ring' ? 'ringw' : ''" aria-hidden="true" :style="t.key === 'water' ? 'width: 56px; height: 84px' : ''" x-html="spark(t, true)"></span>
@@ -206,7 +206,7 @@
 </main>
 
 <footer class="wrap foot">
-  <div><span x-text="d.model"></span><span x-show="d.demo">Örnek veri: sayılar gerçek değil.</span></div>
+  <div><span x-show="d.inside" x-text="d.model"></span><span x-show="d.demo">Örnek veri: sayılar gerçek değil.</span></div>
 </footer>
 
 <template x-if="toast"><div class="toast" role="status" x-text="toast"></div></template>

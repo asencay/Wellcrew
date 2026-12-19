@@ -260,4 +260,4 @@ def takvim(tb, llm, week: int = 0) -> dict:
             "shop": shopping(monday), "plan": bool(plan), "canPlan": week == 1 and not plan,
             "reasons": [{"code": c, "label": lab} for c, lab in views.UNDO_REASONS],
             "sport": antrenman.view(today) if week == 0 else None,
-            "model": views.model_note(llm)}
+            "model": views.model_note(llm), "inside": views.inside()}

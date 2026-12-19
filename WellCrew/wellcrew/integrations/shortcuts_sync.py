@@ -324,6 +324,15 @@ def is_phone_folder(p: Path) -> bool:
     return p.is_dir() and (p.name.lower() == "wellcrew" or any(p.glob("saglik-*.txt")))
 
 
+def kcal_plausible(kcal: float, steps: float | None, exercise_min: float | None) -> bool:
+    """Aktif kalori adım ve egzersizle uyumlu mu? 717 adım ve 1 dakika egzersizle 3.219 kcal yakılmaz.
+    Sınır cömert: 600 kcal + adım başına 0,12 + egzersiz dakikası başına 15 kcal (yüzme gibi adımsız sporlar da
+    sığar). Adım ve egzersiz ikisi de yoksa karşılaştıracak bir şey yoktur, değer kabul edilir."""
+    if steps is None and exercise_min is None:
+        return True
+    return kcal <= 600 + 0.12 * (steps or 0) + 15 * (exercise_min or 0)
+
+
 def _merge(day: str, fields: dict, counts: dict, seen_counts: dict):
     """Bir günün ölçümlerini veritabanındakilerle birleştirir. Toplamlar (adım, kalori, uyku) küçülmez;
     ortalamalar (HRV, nabız, VO2max) sadece en az aynı sayıda örnekten hesaplandıysa değişir. Böylece günün
@@ -334,10 +343,21 @@ def _merge(day: str, fields: dict, counts: dict, seen_counts: dict):
         row = None
     old = row or {}
     out = {}
+    steps = max(x for x in (fields.get("steps"), old.get("steps"), -1) if x is not None)
+    exercise = max(x for x in (fields.get("exercise_min"), old.get("exercise_min"), -1) if x is not None)
+    steps, exercise = (None if steps < 0 else steps), (None if exercise < 0 else exercise)
     for k, v in fields.items():
         prev = old.get(k)
         if k == "sleep_stages":
             continue                              # evreler aşağıda, uyku süresiyle birlikte
+        if k == "active_kcal":                    # yanlış toplanmış kalori koçu yanıltmasın
+            prev_ok = prev is None or kcal_plausible(prev, steps, exercise)
+            if not prev_ok:
+                db.clear_metric(day, "active_kcal")
+            if not kcal_plausible(v, steps, exercise):
+                continue
+            out[k] = max(prev, v) if prev_ok and prev is not None else v
+            continue
         if k in KEEP_MAX and prev is not None:
             out[k] = max(prev, v)
         elif k in AVERAGE:
@@ -441,6 +461,22 @@ def import_new(force: bool = False) -> dict:
 MAX_TEXT = 6_000_000       # karakter: son 3 gün birkaç yüz KB, siteden istenen son 90 gün (gecmis) 1-2 MB
 
 
+RAW_KEEP = 4               # telefondan gelen son kaç metin saklanır (hata ayıklamak için, kullanıcının klasöründe)
+
+
+def keep_raw(text: str, now: datetime):
+    """Telefonun gönderdiği ham metni kullanıcının kendi veri klasöründe saklar (son RAW_KEEP tanesi). Bir değer
+    yanlış göründüğünde telefonun tam olarak ne gönderdiğine bakabilmek için. GitHub'a gitmez (data/)."""
+    try:
+        folder = config.db_path().parent / "telefon-gelen"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"saglik-{now.strftime('%Y-%m-%d-%H%M%S')}.txt").write_text(text, encoding="utf-8")
+        for old in sorted(folder.glob("saglik-*.txt"))[:-RAW_KEEP]:
+            old.unlink()
+    except OSError:
+        pass                   # saklanamazsa veri yine içe aktarılır
+
+
 def receive(text: str) -> dict:
     """Telefonun kişiye özel web adresine gönderdiği metni içe aktarır (giriş açık web sürümü).
     Klasör yok: kestirme metni doğrudan sunucuya yollar (her sabah ve akşam, son 3 gün)."""
@@ -449,6 +485,7 @@ def receive(text: str) -> dict:
     if len(text) > MAX_TEXT:
         raise ValueError("Gönderilen veri çok büyük.")
     now = datetime.now().replace(microsecond=0)
+    keep_raw(text, now)
     seen_counts = db.get_setting("shortcuts_counts") or {}
     r = import_text(text.lstrip("\ufeff"), f"saglik-{now.date().isoformat()}.txt", seen_counts)
     if r["rows"]:

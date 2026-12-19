@@ -151,7 +151,7 @@ def test_model_offline_says_so_instead_of_unrelated_text(tb, llm):
 
     demo_data.load("normal", toolbox=tb, llm=llm)
     s = head_coach.chat("Bitkisel çay mide yanmasına iyi gelir mi?", tb, Offline())
-    assert "Ollama kapalı olabilir" in s["reply"]
+    assert s["reply"] == head_coach.OFFLINE_REPLY
     s = head_coach.chat("Preworkout ile parol beraber alsam sorun olur mu?", tb, Offline())
     assert "aerobik" not in s["reply"]
 

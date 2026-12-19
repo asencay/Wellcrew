@@ -511,6 +511,18 @@ def api_invite(request: Request, body: InviteIn):
     return {"invites": invite_list()}
 
 
+class SunumIn(BaseModel):
+    on: bool
+
+
+@router.post("/api/sunum")
+def api_sunum(request: Request, body: SunumIn):
+    """Sunum görünümü (ajanlar, model adı...) yalnız yöneticinin kendi hesabında açılır."""
+    _admin(request)
+    db.set_setting("sunum_gorunumu", body.on)
+    return {"inside": body.on}
+
+
 @router.post("/api/hesap/davet-sil")
 def api_uninvite(request: Request, body: InviteIn):
     _admin(request)

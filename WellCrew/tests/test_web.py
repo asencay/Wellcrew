@@ -61,11 +61,11 @@ def test_layout_puts_missing_types_under_missing():
     # HRV gelmeyen biri: solda yerini alttaki sıradaki veri alır, HRV eksiklerde; sağdaki hareket verisi yerinde kalır
     lay = views.layout({"sleep_hours", "resting_hr", "steps", "exercise_min", "weight_kg"})
     assert lay["left"] == ["sleep_hours", "resting_hr", "weight_kg"]
-    assert lay["right"] == ["steps", "exercise_min"]
+    assert lay["right"] == ["steps", "exercise_min", "active_kcal"] and lay["waiting"] == ["active_kcal"]
     assert "hrv_ms" in lay["missing"] and lay["more"] == ["water"]
-    # hiç veri yok: yuvarlağın yanı boş, yalnız su kutusu alttaki satırda
+    # hiç veri yok: yuvarlağın yanında gelmesi gereken veriler yer tutar, altta yalnız su kutusu
     lay = views.layout(set())
-    assert lay["left"] == [] and lay["right"] == [] and lay["more"] == ["water"]
+    assert lay["left"] == views.LEFT and lay["right"] == views.RIGHT and lay["more"] == ["water"]
 
 
 def test_page_data_low_day(low_day, tb, llm):
@@ -199,9 +199,9 @@ def test_morning_button_runs_check(tb, llm, client):
 def test_no_data_page_still_works(client):
     db.set_setting("demo_today", None)
     d = client.get("/api/ana").json()
-    assert d["ready"]["score"] is None and d["ready"]["word"] == "Veri yok"
-    assert d["left"] == [] and d["right"] == [] and [t["key"] for t in d["more"]] == ["water"]
-    assert len(d["missing"]) == 16
+    assert d["ready"]["score"] is None and d["ready"]["word"] == "Nasılsın?"
+    assert all(t["waiting"] for t in d["left"] + d["right"]) and [t["key"] for t in d["more"]] == ["water"]
+    assert len(d["missing"]) == 10 and d["chips"][0] == "Bugün iyiyim"
     assert d["coach"]["state"] == "run"            # giriş kapalıyken (tek kullanıcı) eskisi gibi
     assert client.get("/").status_code == 200
 

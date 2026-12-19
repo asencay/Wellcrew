@@ -112,7 +112,7 @@ document.addEventListener("alpine:init", () => {
 
     // --- kutular -----------------------------------------------------------------------------
     slot(side, i) { return (side === "L" ? this.d.left : this.d.right)[i] || null; },
-    flowCls(side, i) { const t = this.slot(side, i); return t ? this.tileCls(t.key) : ""; },
+    flowCls(side, i) { const t = this.slot(side, i); return t ? this.tileCls(t.key) + (t.waiting ? " wt" : "") : ""; },
     flowSt(side, i) { const t = this.slot(side, i); return t ? "color: " + t.color : ""; },
     tileCls(key) {
       if (this.sel === key) return "on";

@@ -124,3 +124,27 @@ def test_demo_rows_are_hidden_outside_demo_mode(tb):
     assert [i["steps"] for i in items] == [500]
     db.set_setting("demo_today", "2026-10-21")
     assert len(tb.call("health", "get_metrics", start="2026-10-01", end="2026-10-31")["items"]) == 2
+
+
+@pytest.mark.parametrize("text, metric", [
+    ("aktif kalorinin anlamı ne", "active_kcal"), ("HRV nedir?", "hrv_ms"),
+    ("VO2max ne demek", "vo2max"), ("dinlenik nabız ne işe yarar", "resting_hr"),
+])
+def test_meaning_questions_are_recognized(text, metric):
+    from wellcrew.agents import meaning
+    assert meaning.wants(text) == [metric]
+
+
+@pytest.mark.parametrize("text", ["bugün kaç kalori yaktım", "kaç adım yürüdüm", "squat 80 kg 5x5 yaptım"])
+def test_value_questions_are_not_meaning_questions(text):
+    from wellcrew.agents import meaning
+    assert meaning.wants(text) is None
+
+
+def test_chat_explains_what_active_calories_mean(tb, llm, monkeypatch):
+    monkeypatch.setenv("WELLCREW_TODAY", TODAY.isoformat())
+    db.upsert_metrics(TODAY.isoformat(), source="iphone", steps=6000, active_kcal=320, exercise_min=20)
+    s = head_coach.chat("aktif kalorinin anlamı ne", tb, llm)
+    assert s["intent"] == "anlam"
+    assert "hareket ederek yaktığın enerji" in s["reply"]
+    assert "320 kcal" in s["reply"]

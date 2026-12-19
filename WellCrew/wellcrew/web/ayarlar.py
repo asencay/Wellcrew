@@ -324,4 +324,5 @@ def ayarlar(ok: bool | None, old_url: str) -> dict:
         "model": model_view(ok),
         "profile": profile_view(today),
         "old": old_url,
+        "inside": views.inside(),
     }
