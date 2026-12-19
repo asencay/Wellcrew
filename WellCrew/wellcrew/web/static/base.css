@@ -87,3 +87,8 @@ body { margin: 0; background: #F7F6FA }
 @media (prefers-reduced-motion: reduce) {
   .cn *, .cn *::before, .cn *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; transition-delay: 0ms !important }
 }
+
+/* Dil düğmesi (i18n.js) */
+.wc-lang{position:fixed;right:16px;bottom:16px;z-index:60;min-width:48px;height:40px;padding:0 14px;border:0;border-radius:999px;background:#211A2C;color:#FFFFFF;font:600 14px/1 inherit;letter-spacing:.04em;cursor:pointer;box-shadow:0 6px 18px rgba(33,26,44,.22)}
+.wc-lang:active{transform:scale(.97)}
+.wc-lang:focus-visible{outline:2px solid #D12F62;outline-offset:3px}

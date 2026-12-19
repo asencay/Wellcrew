@@ -225,15 +225,31 @@ class ChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
+def _english(text: str, model) -> str:
+    """Site İngilizceyken koçun cevabı İngilizceye çevrilir (sayılar ve birimler aynı kalır). Model yoksa Türkçe kalır."""
+    if not text or model.is_fake:
+        return text
+    try:
+        out = model.chat([{"role": "system", "content": "Translate the user's Turkish text into natural English. "
+                           "Keep every number, unit and line break. Reply with the translation only."},
+                          {"role": "user", "content": text}], profile="karar")
+        return out.strip() or text
+    except Exception:  # noqa: BLE001 - çeviri olmazsa Türkçe cevap gider
+        return text
+
+
 @app.post("/api/chat")
-def api_chat(body: ChatIn):
+def api_chat(body: ChatIn, request: Request):
     tb, model = toolbox(), llm()
     try:
         state = head_coach.chat(body.text.strip(), tb, model)
     except Exception as e:  # noqa: BLE001 - dil modeli ya da ağ hatası: kullanıcıya kısa ve anlaşılır cevap
         raise HTTPException(503, "Koça şu an ulaşılamadı. Biraz sonra tekrar dene.") from e
     dash.remember("Sohbet", state.get("trace", []), body.text)
-    return {"reply": state.get("reply", ""), "page": views.ana(tb, model)}
+    reply = state.get("reply", "")
+    if request.headers.get("x-lang") == "en":
+        reply = _english(reply, model)
+    return {"reply": reply, "page": views.ana(tb, model)}
 
 
 class UndoIn(BaseModel):
