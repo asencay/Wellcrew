@@ -1,0 +1,73 @@
+/* /hedef: ilk girişte hedef belirleme. Telefonda tek sütun; bilgisayarda da dar ve ortada (kayıt sayfası gibi).
+   Ortak parçalar ayarlar.css'ten (seçim düğmeleri .g3, sayı kutuları .sb/.sv/.stb, koç balonu .cr) ve
+   wheel.css'ten (kaydırmalı çark) gelir. */
+.cn.hd { display: flex; flex-direction: column }
+.cn .hdh, .cn .hm { width: 100%; max-width: 720px; margin: 0 auto; padding: 20px 20px 0; box-sizing: border-box }
+.cn .hdh { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.cn .hdh .hx { text-decoration: none; display: inline-flex; align-items: center }
+.cn .hm { padding-bottom: 64px }
+
+/* üç adımlı ilerleme çizgisi */
+.cn .hpr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 22px 0 0; max-width: 240px }
+.cn .hpr i { height: 5px; border-radius: 3px; background: #E2DDEA; transition: background-color 360ms ease }
+.cn .hpr i.on { background: var(--ac) }
+
+.cn .hs { animation: rise 520ms var(--eo) backwards }
+.cn .hs h1 { margin: 22px 0 0; font-size: 44px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em }
+.cn .hs .lead { margin: 12px 0 0; font-size: 17px; color: #574F68; max-width: 48ch }
+.cn .hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 24px }
+.cn .hrow .g3 { margin-top: 0; flex: 1 }
+.cn .hws { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 16px; max-width: 600px }
+.cn.hd .whl, .cn.hd .sb { background: #FFFFFF }
+.cn .hws.hw2 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px }
+.cn .hws .sb { display: flex; flex-direction: column }
+.cn .hh { margin: 26px 0 0; font-size: 20px; font-weight: 600; font-family: 'Funnel Display', 'Funnel Sans', sans-serif }
+
+.cn .hnav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 30px }
+.cn .hgo { min-width: 160px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center }
+.cn .hnote { font-size: 14px; color: #6E6782 }
+
+/* koçun önerisi: yazarken üç nokta */
+.cn .hco { margin-top: 18px; max-width: none }
+.cn .hco.in { animation: crA 480ms var(--eo) backwards }
+.cn .dots { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle }
+.cn .dots i { width: 6px; height: 6px; border-radius: 50%; background: #8C84A0; animation: blink 1.1s ease-in-out infinite }
+.cn .dots i:nth-child(2) { animation-delay: .15s }
+.cn .dots i:nth-child(3) { animation-delay: .3s }
+@keyframes blink { 0%, 80%, 100% { opacity: .25 } 40% { opacity: 1 } }
+
+/* sağlıklı aralık çubuğu: yeşil bant aralık, koyu nokta şimdiki kilo, ahududu nokta hedef */
+.cn .rng { margin: 18px 0 0; padding: 18px 18px 14px; border-radius: 22px; background: #FFFFFF }
+.cn .rtr { position: relative; height: 12px; margin: 30px 6px 8px; border-radius: 6px; background: #ECE8F3 }
+.cn .rok { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: #8FD0B5; transition: left 420ms var(--eio), width 420ms var(--eio) }
+.cn .rmk { position: absolute; top: 50%; transition: left 420ms var(--eio) }
+.cn .rmk i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; border: 3px solid #FFFFFF; box-sizing: border-box; background: var(--ink) }
+.cn .rmk.tgt i { background: var(--ac) }
+.cn .rmk b { position: absolute; bottom: 14px; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: 13.5px; font-weight: 600 }
+.cn .rmk.tgt b { color: var(--lk) }
+.cn .rmk.tgt.low b { bottom: auto; top: 14px }
+.cn .rng figcaption { display: flex; align-items: center; gap: 8px; margin-top: 22px; font-size: 14px; color: #574F68 }
+.cn .rkey { width: 22px; height: 10px; border-radius: 5px; background: #8FD0B5 }
+
+/* hedef seçimi: 5 seçenek; önerilen olanın altında küçük "Öneri" */
+.cn .g5 { max-width: none }
+.cn .g5 button { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; min-height: 56px }
+.cn .g5 em { font-style: normal; font-size: 11.5px; font-weight: 600; margin-top: 2px; color: var(--lk); transition: color 260ms ease }
+.cn .g5 button[aria-pressed="true"] em { color: #FAD3DE }
+.cn .pace { margin: 10px 0 0; font-size: 14px; color: #574F68 }
+.cn .pace.warn { color: #A23B17 }
+.cn .hdn .cr { max-width: none }
+
+@media (max-width: 760px) {
+  .cn .hs h1 { font-size: 34px }
+  .cn .hws, .cn .hws.hw2 { grid-template-columns: minmax(0, 1fr) }
+  .cn .g5 { grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 28px }
+  .cn .g5 .th { bottom: auto; width: calc((100% - 8px) / 2); height: calc((100% - 8px) / 3); border-radius: 24px; transform: translate(calc(var(--c, 0) * 100%), calc(var(--r, 0) * 100%)) }
+  .cn .g5 button { border-radius: 24px }
+  .cn .row2 { grid-template-columns: minmax(0, 1fr) }
+  .cn .hgo { flex: 1 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cn .hs, .cn .hco.in { animation: none }
+  .cn .dots i { animation: none; opacity: .6 }
+}

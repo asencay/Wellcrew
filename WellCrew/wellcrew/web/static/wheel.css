@@ -1,0 +1,19 @@
+/* Kaydırmalı sayı çarkı (wheel.js): üstte eksi, sayı, artı; altta parmakla kaydırılan cetvel. Ortadaki ahududu
+   çizgi seçili değeri gösterir; kenarlar soluklaşır. Cetvelin çizgileri arka plan desenidir (yüzlerce öğe yok). */
+.cn .whl { padding: 16px 16px 12px; border-radius: 22px; background: #F7F6FA; animation: rise 480ms var(--eo) backwards }
+.cn .whl .sv { margin-top: 4px }
+.cn .wbox { position: relative; margin: 10px -16px 0; touch-action: pan-x }
+.cn .wbox::after { content: ""; position: absolute; left: 50%; top: 0; width: 3px; height: 34px; margin-left: -1.5px; border-radius: 2px; background: var(--ac); pointer-events: none }
+.cn .wbox::before { content: ""; position: absolute; left: 50%; top: -6px; margin-left: -5px; border: 5px solid transparent; border-top: 6px solid var(--ac); border-bottom: 0; pointer-events: none }
+.cn .wr { display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; cursor: grab; outline: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent) }
+.cn .wr::-webkit-scrollbar { display: none }
+.cn .wr.drag { cursor: grabbing }
+.cn .wr::before, .cn .wr::after { content: ""; flex: 0 0 50% }
+.cn .wr:focus-visible { outline: none }
+.cn .wbox:has(.wr:focus-visible) { outline: 3px solid #211A2C; outline-offset: 2px; border-radius: 12px }
+.cn .wt { flex: none; position: relative; height: 56px; margin-left: -1px;
+  background:
+    repeating-linear-gradient(to right, #574F68 0 2px, transparent 2px var(--mj)) var(--mo) 0 / calc(100% - var(--mo)) 30px no-repeat,
+    repeating-linear-gradient(to right, #B9B2C8 0 1.5px, transparent 1.5px var(--t)) 0 6px / 100% 18px no-repeat }
+.cn .wl { position: absolute; top: 34px; transform: translateX(-50%); margin-left: 1px; font-size: 12.5px; font-weight: 600; color: #6E6782; font-variant-numeric: tabular-nums; pointer-events: none; user-select: none }

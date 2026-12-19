@@ -1,0 +1,114 @@
+/* WellCrew giriş, kayıt ve yasal metin sayfaları. Renkler ve düğmeler base.css'ten.
+   Giriş: koçun küresi açılır, logodaki W çizgisi çizilir ve ucundaki nokta (bugün) belirir, sekiz ajan yerine gelir; düğmeye basınca ajanlar ortada toplanır. */
+
+.cn.gt { display: flex; flex-direction: column }
+@keyframes up { from { opacity: 0; transform: translateY(10px); filter: blur(4px) } }
+.cn .up { animation: up 560ms var(--eo) var(--d, 0ms) backwards }
+
+/* --- giriş --------------------------------------------------------------------------------------- */
+.cn .gi { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 48px 20px 24px }
+.cn .orb { width: 176px; height: 176px; margin-bottom: 26px }
+.cn .orb svg { overflow: visible; display: block }
+.cn .orb .disc { transform-box: view-box; transform-origin: 100px 100px; animation: coreIn 800ms var(--eo) 80ms backwards }
+@keyframes coreIn { from { opacity: 0; transform: scale(.9) } }
+.cn .orb .wl { stroke-dasharray: 100; animation: draw 760ms var(--eio) calc(420ms + var(--i, 0) * 180ms) backwards }
+@keyframes draw { from { stroke-dashoffset: 100 } }
+.cn .orb .halo { opacity: 0; transform-box: view-box; transform-origin: 100px 100px; animation: halo 5600ms ease-out 1800ms infinite }
+.cn .orb .halo.h2 { animation-delay: 4600ms }
+@keyframes halo { 0% { opacity: .5; transform: scale(.98) } 100% { opacity: 0; transform: scale(1.16) } }
+.cn .orb .crew { transform-box: view-box; transform-origin: 100px 100px; transition: transform 520ms var(--eio), opacity 520ms ease }
+.cn .orb .crew.go { transform: scale(.42); opacity: .0 }
+.cn .orb .spin { transform-box: view-box; transform-origin: 100px 100px; animation: spin 120s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+.cn .orb .ag { fill: var(--c, #E9E3F0); transform-box: fill-box; transform-origin: center; animation: agIn 520ms var(--eo) var(--d, 0ms) backwards }
+@keyframes agIn { from { opacity: 0; transform: scale(.4) } }
+
+.cn .gi h1 { margin: 0; font-size: 56px; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em }
+.cn .gi .lead { margin: 12px 0 0; font-size: 18px; color: #574F68; max-width: 48ch }
+.cn .note { display: inline-flex; align-items: center; gap: 10px; margin: 26px 0 0; max-width: 420px; text-align: left; background: #FFFFFF; border: 1px solid #E7E3EF; border-radius: 16px; padding: 10px 16px; font-size: 15px }
+.cn .note i { flex: none; width: 8px; height: 8px; border-radius: 50% }
+.cn .note.bad i { background: #C2500B }
+.cn .note.ok i { background: #0F9A63 }
+
+.cn .gbtn { display: inline-grid; grid-template-columns: auto auto; align-items: center; gap: 12px; margin-top: 30px; min-height: 54px; padding: 0 26px 0 20px; border-radius: 999px; border: 1.5px solid #8C84A0; background: #FFFFFF; color: #211A2C; font-weight: 600; font-size: 16.5px; text-decoration: none; -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms var(--eo), border-color 180ms ease, box-shadow 220ms ease }
+.cn .gbtn:active { transform: scale(.97) }
+.cn .gbtn .gg { grid-row: 1; grid-column: 1 }
+.cn .gbtn .la, .cn .gbtn .lb { grid-row: 1; grid-column: 2; transition: opacity 200ms ease, filter 200ms ease }
+.cn .gbtn .lb { opacity: 0; filter: blur(3px) }
+.cn .gbtn.go .la { opacity: 0; filter: blur(3px) }
+.cn .gbtn.go .lb { opacity: 1; filter: none }
+.cn .gbtn.off { opacity: .45; pointer-events: none }
+.cn .fine { margin: 16px 0 0; font-size: 14px; color: #6E6782 }
+
+.cn .gf { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; padding: 20px 20px 28px; font-size: 14px; color: #6E6782 }
+.cn .gf a { color: #574F68; text-decoration: none; border-radius: 6px }
+
+/* --- kayıt --------------------------------------------------------------------------------------- */
+.cn .ky, .cn .kyh { width: 100%; max-width: 640px; margin: 0 auto; padding: 48px 20px 56px; box-sizing: border-box }
+.cn .kyh { padding-top: 20px; padding-bottom: 0 }
+.cn .ky h1 { margin: 0; font-size: 44px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em }
+.cn .ky .who { margin: 8px 0 0; color: #6E6782; font-size: 15px }
+.cn .ky .lead { margin: 18px 0 0; font-size: 17px; color: #574F68; max-width: 46ch }
+.cn .cs { margin-top: 28px; display: flex; flex-direction: column; gap: 10px }
+.cn .cr { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 4px 14px; padding: 16px 16px 16px 18px; border-radius: 20px; background: #FFFFFF; border: 1.5px solid #E7E3EF; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: border-color 200ms ease, background-color 200ms ease, transform 140ms var(--eo) }
+.cn .cr:active { transform: scale(.99) }
+.cn .cr.on { border-color: var(--ink) }
+.cn .cr:has(input:focus-visible) { outline: 3px solid #211A2C; outline-offset: 3px }
+.cn .bx { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #8C84A0; display: grid; place-items: center; transition: background-color 200ms ease, border-color 200ms ease }
+.cn .bx path { stroke: #FFFFFF; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 240ms var(--eo) }
+.cn .cr.on .bx { background: var(--ac); border-color: var(--ac) }
+.cn .cr.on .bx path { stroke-dashoffset: 0 }
+.cn .ct { display: flex; flex-direction: column; min-width: 0 }
+.cn .ct b { font-weight: 600; font-size: 16px }
+.cn .ct span { color: #6E6782; font-size: 14.5px }
+.cn .tg { font-size: 13px; color: #574F68; background: #ECE8F3; border-radius: 999px; padding: 3px 10px; white-space: nowrap }
+.cn .rd { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; color: var(--lk); font-weight: 600; font-size: 14.5px; text-decoration: none; transition: background-color 180ms ease }
+.cn .ka { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px }
+.cn .kb { min-width: 160px }
+.cn .ky .fine { margin-top: 12px }
+
+/* --- yasal metinler --------------------------------------------------------------------------------- */
+.cn .yz { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 36px 48px; padding-top: 36px; padding-bottom: 24px }
+.cn .yz h1 { grid-column: 1 / -1; margin: 0; font-size: 44px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em }
+.cn .yz .ver { grid-column: 1 / -1; margin: -28px 0 0; color: #6E6782; font-size: 15px }
+.cn .toc { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; gap: 2px }
+.cn .toc a { display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; color: #574F68; text-decoration: none; font-size: 15px; transition: background-color 180ms ease, color 180ms ease }
+.cn .yt { max-width: 68ch }
+.cn .yt section { scroll-margin-top: 24px; padding-bottom: 12px }
+.cn .yt section + section { border-top: 1px solid #E7E3EF; padding-top: 20px }
+.cn .yt h2 { margin: 0 0 10px; font-family: 'Funnel Display', 'Funnel Sans', sans-serif; font-size: 26px; font-weight: 600; letter-spacing: -0.01em }
+.cn .yt h3 { margin: 18px 0 6px; font-size: 16.5px; font-weight: 600 }
+.cn .yt p, .cn .yt li { color: #3A3249; font-size: 16px; line-height: 1.6 }
+.cn .yt p { margin: 0 0 10px }
+.cn .yt ul { margin: 0 0 10px; padding-left: 20px }
+.cn .yt li { margin: 4px 0 }
+.cn .yt a { color: var(--lk) }
+.cn .yt .box { background: #FFFFFF; border: 1px solid #E7E3EF; border-radius: 16px; padding: 14px 18px; margin: 12px 0 }
+.cn .yt .box p:last-child { margin-bottom: 0 }
+
+@media (hover: hover) and (pointer: fine) {
+  .cn .gbtn:hover { border-color: #211A2C; box-shadow: 0 6px 20px rgba(42, 31, 61, .10) }
+  .cn .gf a:hover { color: #211A2C; text-decoration: underline }
+  .cn .cr:not(.on):hover { border-color: #8C84A0 }
+  .cn .rd:hover { background: #ECE8F3 }
+  .cn .toc a:hover { background: #ECE8F3; color: #211A2C }
+}
+@media (max-width: 760px) {
+  .cn .yz { grid-template-columns: minmax(0, 1fr); gap: 24px }
+  .cn .yz .ver { margin-top: -16px }
+  .cn .toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px }
+  .cn .toc a { min-height: 40px; background: #ECE8F3; border-radius: 999px; font-size: 14px }
+}
+@media (max-width: 640px) {
+  .cn .orb { width: 140px; height: 140px; margin-bottom: 20px }
+  .cn .orb svg { width: 140px; height: 140px }
+  .cn .gi h1 { font-size: 44px }
+  .cn .ky { padding-top: 28px }
+  .cn .ky h1, .cn .yz h1 { font-size: 34px }
+  .cn .cr { grid-template-columns: auto 1fr auto; padding: 14px 12px 14px 14px }
+  .cn .cr .tg { grid-column: 2; grid-row: 2; justify-self: start }
+  .cn .cr .rd { grid-column: 3; grid-row: 1 / span 2 }
+  .cn .ka .pr, .cn .ka .gh { flex: 1 }
+}

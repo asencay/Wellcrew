@@ -1,0 +1,186 @@
+"""Öğrenme mekanizması: geri almalardan kural çıkarır.
+
+Kullanıcı bir eylemi geri alırken bir sebep seçer. Sebep ve eylemin bağlamı (gün, saat,
+yemek, hareket) 'feedback' tablosuna yazılır. Aynı sebep aynı bağlamda LEARN_THRESHOLD kez
+tekrarlanınca bir bellek kuralı (memory_rules) oluşur. Ajanlar sonraki kararlarında
+constraints() ile bu kuralları okur. Başarı ölçüsü: haftalık geri alma oranının düşmesi.
+"""
+from collections import Counter
+from datetime import date, datetime
+
+from .. import config, db
+from ..clock import WEEKDAYS, monday_of
+from .calendar import slot_of
+
+REASONS = {
+    "saat_uymuyor": "Saat uymuyor",
+    "gun_uymuyor": "Gün uymuyor",
+    "iyi_hissediyorum": "Kendimi iyi hissediyorum",
+    "yemegi_sevmiyorum": "Bu yemeği sevmiyorum",
+    "hareketi_yapamiyorum": "Bu hareketi yapamıyorum",
+    "gerek_yok": "Gerek yoktu",
+    "diger": "Diğer (kendim yazacağım)",
+}
+NOT_COUNTED = {"replan"}          # yeniden planlamada sistemin kendi geri aldıkları oranı etkilemez
+
+SLOTS = {"morning": "sabah", "afternoon": "öğleden sonra", "evening": "akşam"}
+OFFSET_STEP = -5                  # "iyi hissediyorum" her seferinde eşiği 5 puan düşürür
+OFFSET_MIN = -15
+
+
+def memory_enabled() -> bool:
+    return db.get_setting("memory_enabled", True)
+
+
+def context_of(action: dict) -> dict:
+    """Eylemden öğrenmede kullanılacak bağlam: hangi gün, hangi saat, hangi yemek ya da hareket."""
+    p = action["payload"]
+    ts = p.get("new_start") or (p.get("event") or {}).get("start")
+    ctx = {"action_type": action["action_type"], "routine": action["routine"]}
+    if ts:
+        dt = datetime.fromisoformat(ts)
+        ctx.update(weekday=dt.weekday(), hour=dt.hour, slot=slot_of(dt.hour))
+    for key in ("dish", "exercise"):
+        if p.get(key):
+            ctx[key] = p[key]
+    return ctx
+
+
+def _has_rule(rule_type, key, value):
+    return any(r["params"].get(key) == value for r in db.active_rules(rule_type))
+
+
+def _add(rule_type, params, text):
+    db.add_rule(rule_type, params, text)
+    return text
+
+
+def learn(action: dict, reason_code: str, reason_text: str = "", llm=None) -> list[str]:
+    """Geri almayı kaydeder; yeni kural oluştuysa kuralların Türkçe açıklamalarını döndürür."""
+    ctx = context_of(action)
+    db.add_feedback(action["id"], reason_code, ctx)
+    learned = []
+
+    if reason_code == "saat_uymuyor" and "slot" in ctx:
+        same = [f for f in db.feedback_by_code(reason_code) if f["context"].get("slot") == ctx["slot"]]
+        avoided = {r["params"]["slot"] for r in db.active_rules("avoid_slot")}
+        if (len(same) >= config.LEARN_THRESHOLD and ctx["slot"] not in avoided
+                and len(avoided) < len(SLOTS) - 1):
+            learned.append(_add("avoid_slot", {"slot": ctx["slot"]},
+                                f"{SLOTS[ctx['slot']].capitalize()} saatlerine antrenman koyma"))
+
+    elif reason_code == "gun_uymuyor" and "weekday" in ctx:
+        same = [f for f in db.feedback_by_code(reason_code) if f["context"].get("weekday") == ctx["weekday"]]
+        avoided = {r["params"]["weekday"] for r in db.active_rules("avoid_weekday")}
+        if len(same) >= config.LEARN_THRESHOLD and ctx["weekday"] not in avoided and len(avoided) < 3:
+            learned.append(_add("avoid_weekday", {"weekday": ctx["weekday"]},
+                                f"{WEEKDAYS[ctx['weekday']]} günlerine antrenman koyma"))
+
+    elif reason_code == "iyi_hissediyorum":
+        if readiness_offset() > OFFSET_MIN:
+            learned.append(_add("readiness_offset", {"delta": OFFSET_STEP},
+                                "Hazırlık eşiğini 5 puan düşür (kendini iyi hissettiğini söyledin)"))
+
+    elif reason_code == "yemegi_sevmiyorum" and ctx.get("dish"):
+        if not _has_rule("exclude_food", "food", ctx["dish"]):
+            learned.append(_add("exclude_food", {"food": ctx["dish"]}, f"'{ctx['dish']}' yemeğini menüye koyma"))
+
+    elif reason_code == "hareketi_yapamiyorum" and ctx.get("exercise"):
+        if not _has_rule("exclude_exercise", "exercise", ctx["exercise"]):
+            learned.append(_add("exclude_exercise", {"exercise": ctx["exercise"]},
+                                f"'{ctx['exercise']}' hareketini programa koyma"))
+
+    elif reason_code == "diger" and reason_text.strip():
+        rule = rule_from_text(reason_text, llm)
+        if rule:
+            learned.append(rule)
+    return learned
+
+
+def rule_from_text(text: str, llm=None):
+    """Serbest yazılmış sebebi dil modeliyle bir kurala çevirir (ör. "9'dan önce olmasın")."""
+    from ..llm import get_llm
+    from ..schemas import FeedbackRule
+    llm = llm or get_llm()
+    messages = [
+        {"role": "system", "content":
+            "The user undid an action of a fitness coach app and wrote the reason in Turkish. "
+            "Turn it into ONE scheduling or menu rule. rule_type options: earliest_hour (no workouts before "
+            "this hour, value = hour 0-23), latest_start_hour (no workouts starting after this hour), "
+            "avoid_weekday (value = 0 Monday ... 6 Sunday), avoid_slot (value = morning, afternoon or evening), "
+            "exclude_food (value = food name in Turkish), exclude_exercise (value = exercise name), "
+            "none (no clear rule). Never invent a rule the text does not state."},
+        {"role": "user", "content": text},
+    ]
+    try:
+        r = llm.structured(messages, FeedbackRule)
+    except Exception:
+        return None
+    v = (r.value or "").strip()
+    if r.rule_type == "none" or not v:
+        return None
+    try:
+        if r.rule_type in ("earliest_hour", "latest_start_hour"):
+            hour = int(float(v))
+            if not 0 <= hour <= 23:
+                return None
+            word = "önce" if r.rule_type == "earliest_hour" else "sonra"
+            return _add(r.rule_type, {"hour": hour}, f"Saat {hour}:00'dan {word} antrenman koyma")
+        if r.rule_type == "avoid_weekday":
+            day = int(float(v))
+            return _add("avoid_weekday", {"weekday": day}, f"{WEEKDAYS[day]} günlerine antrenman koyma")
+        if r.rule_type == "avoid_slot" and v in SLOTS:
+            return _add("avoid_slot", {"slot": v}, f"{SLOTS[v].capitalize()} saatlerine antrenman koyma")
+        if r.rule_type == "exclude_food":
+            return _add("exclude_food", {"food": v.lower()}, f"'{v}' içeren yemekleri menüye koyma")
+        if r.rule_type == "exclude_exercise":
+            return _add("exclude_exercise", {"exercise": v.lower()}, f"'{v}' hareketini programa koyma")
+    except (ValueError, IndexError):
+        return None
+    return None
+
+
+def readiness_offset() -> int:
+    total = sum(r["params"]["delta"] for r in db.active_rules("readiness_offset"))
+    return max(OFFSET_MIN, total)
+
+
+def constraints() -> dict:
+    """Ajanların uyması gereken öğrenilmiş kurallar. Bellek kapalıysa hep varsayılanlar döner."""
+    c = {"earliest_hour": config.DAY_START_HOUR, "latest_start_hour": config.DAY_END_HOUR - 1,
+         "avoid_weekdays": set(), "avoid_slots": set(), "readiness_offset": 0,
+         "exclude_foods": set(), "exclude_exercises": set()}
+    if not memory_enabled():
+        return c
+    for r in db.active_rules():
+        p = r["params"]
+        if r["rule_type"] == "earliest_hour":
+            c["earliest_hour"] = max(c["earliest_hour"], p["hour"])
+        elif r["rule_type"] == "latest_start_hour":
+            c["latest_start_hour"] = min(c["latest_start_hour"], p["hour"])
+        elif r["rule_type"] == "avoid_weekday":
+            c["avoid_weekdays"].add(p["weekday"])
+        elif r["rule_type"] == "avoid_slot":
+            c["avoid_slots"].add(p["slot"])
+        elif r["rule_type"] == "exclude_food":
+            c["exclude_foods"].add(p["food"])
+        elif r["rule_type"] == "exclude_exercise":
+            c["exclude_exercises"].add(p["exercise"])
+    c["readiness_offset"] = readiness_offset()
+    return c
+
+
+def undo_rate_by_week(actions=None) -> list[dict]:
+    """Her hafta için: kaç eylem yapıldı, kaçı geri alındı, oran."""
+    actions = db.list_actions(limit=100000) if actions is None else actions
+    weeks = Counter()
+    undone = Counter()
+    for a in actions:
+        if a["undo_reason_code"] in NOT_COUNTED:
+            continue
+        week = monday_of(date.fromisoformat(a["payload"].get("week_of") or a["ts"][:10])).isoformat()
+        weeks[week] += 1
+        if a["status"] == "undone":
+            undone[week] += 1
+    return [{"week": w, "actions": weeks[w], "undone": undone[w],
+             "rate": round(undone[w] / weeks[w], 3) if weeks[w] else 0.0} for w in sorted(weeks)]

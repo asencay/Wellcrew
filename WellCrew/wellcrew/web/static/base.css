@@ -1,0 +1,94 @@
+/* WellCrew "Canlı" arayüzü: bütün sayfaların ortak parçaları (renkler, yazı, üst menü, düğmeler, çekmece).
+   Tasarım: C. Canlı (15 Aralık 2026). Açık zemin #F7F6FA, yazı ve seçili şeyler #211A2C (--ink).
+   Renkler (16 Aralık, Ahmet: "her tarafta aynı mor renk olmasın"): marka ahududu ve mercan logodan gelir;
+   düğmeler --ac (beyaz yazıyla okunur), bağlantılar --lk; her ajanın kendi rengi --a0...--a7 (Ayarlar'daki sırayla).
+   Hareket kuralları: giriş ve çıkışlarda ease-out (--eo), ekranda yer değiştirmede ease-in-out (--eio),
+   çekmecelerde iOS benzeri eğri (--dr). "Hareketi azalt" seçili cihazlarda hareketler kapanır. */
+
+body { margin: 0; background: #F7F6FA }
+[x-cloak] { display: none !important }
+
+.cn {
+  --eo: cubic-bezier(.23, 1, .32, 1);
+  --eio: cubic-bezier(.77, 0, .175, 1);
+  --dr: cubic-bezier(.32, .72, 0, 1);
+  --ink: #211A2C; --br: #E5446D; --co: #FA8A6A; --ac: #D12F62; --ac-h: #B8264F; --lk: #B42752; --tint: #FBDCE4;
+  /* ajanlar: Baş Koç, Kayıt, Toparlanma, Takvim, Antrenman, Beslenme, Veri, Güvenlik (beyaz simge okunur) */
+  --a0: #D12F62; --a1: #2F6FDB; --a2: #008F73; --a3: #5560D8; --a4: #D9581F; --a5: #278A44; --a6: #1F86A8; --a7: #7D5BE6;
+  min-height: 100vh; background: #F7F6FA; color: #211A2C;
+  font-family: 'Funnel Sans', 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; overflow-x: clip;
+}
+.cn ::selection { background: var(--tint) }
+.cn button, .cn input, .cn select, .cn textarea { font: inherit; color: inherit }
+.cn button { cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms var(--eo), background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 220ms ease, opacity 180ms ease }
+.cn button:active { transform: scale(.97) }
+.cn button:disabled { cursor: default; opacity: .45 }
+.cn button:disabled:active { transform: none }
+.cn :focus-visible { outline: 3px solid #211A2C; outline-offset: 3px }
+.cn .num { font-variant-numeric: tabular-nums }
+.cn .disp { font-family: 'Funnel Display', 'Funnel Sans', sans-serif }
+.cn .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+.cn .wrap { max-width: 1200px; margin: 0 auto; padding: 0 40px; box-sizing: content-box }
+
+/* Üst menü */
+.cn .top { padding-top: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px }
+.cn .top-l { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px }
+.cn .brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; border-radius: 999px }
+.cn .brand b { font-family: 'Funnel Display', 'Funnel Sans', sans-serif; font-weight: 600; font-size: 21px; letter-spacing: -0.01em }
+.cn .navs { display: flex; flex-wrap: wrap; gap: 4px }
+.cn .nv { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; color: #574F68; text-decoration: none; font-weight: 500; font-size: 15.5px; transition: background-color 180ms ease, color 180ms ease }
+.cn .nv.cur { background: var(--ink); color: #FFFFFF }
+.cn .smp { font-size: 14px; color: #A23B17; background: #FFEAE2; border-radius: 999px; padding: 4px 12px }
+.cn .top-r { display: flex; align-items: center; gap: 12px }
+/* Hesap düğmesi (giriş açıkken): adının baş harfi */
+.cn .me { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--ac); color: #FFFFFF; font-family: 'Funnel Display', 'Funnel Sans', sans-serif; font-weight: 600; font-size: 17px; text-decoration: none; transition: transform 140ms var(--eo), box-shadow 220ms ease }
+.cn .me:active { transform: scale(.95) }
+
+/* Açılıp kapanan bölüm (çekmece): yükseklik 0fr <-> 1fr */
+.cn .dr { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 480ms var(--dr) }
+.cn .dr.shut { grid-template-rows: 0fr }
+.cn .dr > div { min-height: 0; overflow: hidden; visibility: visible; transition: visibility 0s linear 0s }
+.cn .dr.shut > div { visibility: hidden; transition: visibility 0s linear 480ms }
+
+/* Üst üste duran katmanlar (ör. "Geri al" -> "Neden?" -> "Geri alındı") */
+.cn .lay { grid-area: 1 / 1; transition: opacity 280ms var(--eo), filter 280ms var(--eo), transform 280ms var(--eo), visibility 0s linear 0s }
+.cn .lay.off { opacity: 0; filter: blur(4px); transform: translateY(6px); visibility: hidden; pointer-events: none;
+  transition: opacity 180ms var(--eo), filter 180ms var(--eo), transform 180ms var(--eo), visibility 0s linear 180ms }
+
+/* Düğmeler */
+.cn .pr { border: 0; background: var(--ac); color: #FFFFFF; font-weight: 600; min-height: 44px; padding: 0 20px; border-radius: 999px }
+.cn .gh { border: 1.5px solid #8C84A0; background: #FFFFFF; color: #211A2C; font-weight: 500; min-height: 44px; padding: 0 18px; border-radius: 999px }
+.cn .chip { border: 1.5px solid #8C84A0; background: #FFFFFF; color: #211A2C; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 15px }
+.cn .chip.on { background: var(--ink) !important; border-color: var(--ink) !important; color: #FFFFFF !important }
+.cn .xb, .cn .xb2, .cn .yx { width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; display: grid; place-items: center; color: #574F68; flex: none }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); filter: blur(4px) } }
+.cn .rise { animation: rise 560ms var(--eo) backwards }
+
+/* Alt bilgi */
+.cn .foot { padding-top: 56px; padding-bottom: 32px }
+.cn .foot > div { border-top: 1px solid #E7E3EF; padding-top: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; color: #6E6782; font-size: 14px }
+
+/* Hata ve bilgi mesajı (sağ altta kısa süre görünür) */
+.cn .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 40px));
+  background: #211A2C; color: #FFFFFF; border-radius: 16px; padding: 12px 18px; font-size: 15px; box-shadow: 0 8px 24px rgba(33, 26, 44, .18);
+  animation: toastIn 320ms var(--eo) both }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 12px) } }
+
+@media (hover: hover) and (pointer: fine) {
+  .cn a.nv:not(.cur):hover { background: #ECE8F3; color: #211A2C }
+  .cn .pr:hover { background: var(--ac-h) !important }
+  .cn .gh:hover, .cn .chip:not(.on):hover { border-color: #211A2C !important }
+  .cn .xb:hover, .cn .xb2:hover, .cn .yx:hover { background: #ECE8F3; color: #211A2C }
+  .cn .me:hover { box-shadow: 0 0 0 4px var(--tint) }
+}
+@media (max-width: 760px) { .cn .wrap { padding-left: 20px; padding-right: 20px } }
+@media (prefers-reduced-motion: reduce) {
+  .cn *, .cn *::before, .cn *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; transition-delay: 0ms !important }
+}
+
+/* Dil düğmesi (i18n.js) */
+.wc-lang{position:fixed;right:16px;bottom:16px;z-index:60;min-width:48px;height:40px;padding:0 14px;border:0;border-radius:999px;background:#211A2C;color:#FFFFFF;font:600 14px/1 inherit;letter-spacing:.04em;cursor:pointer;box-shadow:0 6px 18px rgba(33,26,44,.22)}
+.wc-lang:active{transform:scale(.97)}
+.wc-lang:focus-visible{outline:2px solid #D12F62;outline-offset:3px}
