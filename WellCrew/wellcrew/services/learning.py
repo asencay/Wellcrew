@@ -156,12 +156,12 @@ def readiness_offset() -> int:
     return max(OFFSET_MIN, total)
 
 
-def constraints() -> dict:
-    """Ajanların uyması gereken öğrenilmiş kurallar. Bellek kapalıysa hep varsayılanlar döner."""
+def constraints(learned: bool = True) -> dict:
+    """Ajanların uyması gereken öğrenilmiş kurallar. Bellek kapalıysa ya da learned=False ise varsayılanlar döner."""
     c = {"earliest_hour": config.DAY_START_HOUR, "latest_start_hour": config.DAY_END_HOUR - 1,
          "avoid_weekdays": set(), "avoid_slots": set(), "avoid_day_slots": set(), "readiness_offset": 0,
          "exclude_foods": set(), "exclude_exercises": set()}
-    if not memory_enabled():
+    if not learned or not memory_enabled():
         return c
     for r in rules():
         p = r["params"]

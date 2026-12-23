@@ -98,6 +98,8 @@ def route(text: str, llm) -> dict:
         return found("food", "bir yiyecek sorusu; işi Beslenme ajanı devraldı.", "nutrition")
     if ABOUT.search(plain):
         return found("other", "koçun neler yapabildiği soruluyor.")
+    if db.get_setting("agent_asked"):                # "evet", "10 olsun": ajanın son cevabındaki sorunun cevabı
+        return found("action", "koçun sorusuna cevap verildi; araçlarını kullanarak sürdürecek.")
     return ask_model(text, t, general, llm)
 
 

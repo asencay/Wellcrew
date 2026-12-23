@@ -85,10 +85,16 @@ class Tools:
                      "editable": e["id"] in ours} for e in cal.events(start_day, end_day)]
 
         @tool
-        def find_free_time(day: str, minutes: int = 60) -> list[str]:
-            """Free start times on a day (YYYY-MM-DD) for a session of this length, best ones first."""
-            return cal.free_slots(date.fromisoformat(day), minutes, learning.constraints(),
-                                  int(db.get_profile()["preferred_hour"]))[:5]
+        def find_free_time(day: str, minutes: int = 60, near_hour: int = 0) -> list[str] | str:
+            """Free start times on a day (YYYY-MM-DD) for a session of this length, best ones first.
+            near_hour: the hour the user wants, like 9 for "in the morning"; 0 if they did not say."""
+            when, hour = date.fromisoformat(day), near_hour or int(db.get_profile()["preferred_hour"])
+            free = cal.free_slots(when, minutes, learning.constraints(), hour)[:5]
+            anyway = [] if free else cal.free_slots(when, minutes, learning.constraints(learned=False), hour)[:5]
+            if not anyway:
+                return free
+            return ("Blocked by a rule the user gave you (see the memories). Say which rule and ask if they still want "
+                    f"it. Free without the rule: {', '.join(anyway)}")
 
         @tool
         def move_workout(event_id: str, new_start: str) -> str:
@@ -225,7 +231,7 @@ def next_step(state) -> str:
 def short(name: str, result) -> str:
     """Aracın sonucunun günlüğe yazılan özeti (modele sonucun tamamı gider)."""
     if isinstance(result, str):
-        return result[:160]
+        return "kullanıcının bir kuralı bu günü kapatıyor" if result.startswith("Blocked") else result[:160]
     if name == "find_free_time":
         return ", ".join(r[11:] for r in result) or "boş saat yok"
     if name == "read_health":

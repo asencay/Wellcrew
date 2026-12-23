@@ -355,7 +355,7 @@ def data_pack(tb, today: date | None = None) -> dict:
     try:
         end = clock.monday_of(today) + timedelta(days=6)
         evs = tb.call("calendar", "list_events", start=today.isoformat(), end=end.isoformat())["events"]
-        planned = [f"{_short(e['start'][:10])} {e['start'][11:16]} {e['title'].split('·', 1)[-1].strip()}"
+        planned = [f"{clock.nice_time(e['start'])} {e['title'].split('·', 1)[-1].strip()}"
                    for e in evs if e.get("kind") in ("training", "cardio", "light")]
         if planned:
             pack["bu_haftanın_kalan_antrenman_planı"] = planned

@@ -28,6 +28,7 @@ def chat(text: str, toolbox=None, llm=None) -> dict:
                             {"text": text, "today": today.isoformat(), "messages": [*history, HumanMessage(text)]},
                             title=text, config={"configurable": {"user_id": memory.user_id()}})
     db.add_chat("assistant", state["reply"])
+    db.set_setting("agent_asked", state.get("intent") in ("action", "ask") and "?" in state["reply"])
     return state
 
 

@@ -78,6 +78,16 @@ def test_time_check_looks_at_the_whole_session(tb, workout):
             tools.check_time(time, 60)
 
 
+def test_free_time_follows_the_users_rules_and_says_when_a_rule_blocks_the_day(tb, workout):
+    day = clock.today() + timedelta(days=9)                                         # planlanmamış hafta: gün boş
+    find = assistant.Tools(tb, FakeLLM(), clock.today()).by_name["find_free_time"]
+    assert find.invoke({"day": f"{day}", "minutes": 30, "near_hour": 9})[0] == f"{day}T09:00"
+    memory.add("kural", "O gün antrenman koyma", rule_type="avoid_weekday", params={"weekday": day.weekday()})
+    blocked = find.invoke({"day": f"{day}", "minutes": 30, "near_hour": 9})
+    assert blocked.startswith("Blocked by a rule") and f"{day}T09:00" in blocked
+    assert i18n.lookup(f"Araç find_free_time(day={day}): {assistant.short('find_free_time', blocked)}")
+
+
 def test_agent_answer_is_written_by_code_when_numbers_are_wrong(tb, workout):
     day = workout["start"][:10]
     model = Scripted(("move_workout", {"event_id": workout["id"], "new_start": f"{day}T20:30"}), "Saat 21:45'e aldım.")
@@ -92,6 +102,10 @@ def test_long_term_memory_is_kept_per_user_and_read_by_the_agent(tb, tmp_path):
     model = Scripted("Pazartesi akşamı futbolun var, antrenmanı salıya koyayım mı?")
     head_coach.chat("haftaya bir koşu ekle", tb, model)
     assert "Pazartesi akşamları futbol oynuyor." in model.seen[0][0].content       # uzun süreli hafıza istemde
+    model = Scripted("Tamam, salıyı düşünürüm.")
+    assert head_coach.chat("evet", tb, model)["intent"] == "action"                 # koçun sorusunun cevabı ajana döner
+    assert "salıya koyayım mı?" in model.seen[0][-2].content                        # kısa süreli hafıza: son mesajlar
+    assert head_coach.chat("evet", tb, Scripted())["intent"] == "other"             # koç bir şey sormadıysa dönmez
     from wellcrew import config
     with config.as_user(tmp_path / "users" / "2"):                                  # başka kullanıcı göremez
         db.init_db()
