@@ -45,7 +45,7 @@ ACTION = re.compile(
     r"\bsev(iyorum|erim|miyorum|mem)\b|\bhoslanm\w+|\btercih ed")                             # kalıcı tercihler
 # Takvimini ya da koçun aklındakileri soran mesajlar: ajan araçlarına ve uzun süreli hafızasına bakıp cevaplar
 LOOK_UP = re.compile(r"\btakvim\w*\b.*\bne(ler)? var|\b(hakkimda|benimle ilgili|beni|benden)\b.*\b(bil|hatirl|tani|ogren)|"
-                     r"\bne(ler)? (hatirl|ogren)")
+                     r"\bne(ler)? (hatirl|ogren)|\b(bil|hatirl)iyor musun")
 ASKS_WHAT = re.compile(r"\b(ne|neyi|hangi|nasil|neden|niye|kac)\b")
 # Sağlıkla ilgili genel sorular (ilaç, takviye, gıda...) "alan dışı" sayılmaz; koç somut cevap verir.
 HEALTHISH = re.compile(r"sağlı|saglı|yararl|faydal|zararl|vitamin|mineral|takviye|kefir|yoğurt|süt|ayran|çay|kahve|"

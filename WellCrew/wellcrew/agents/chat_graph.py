@@ -167,6 +167,8 @@ def build(tb, llm, today: date, store=None):
             reply = "Merhaba! " + HELP
         elif router.ABOUT.search(rule_parser.fold(s["text"])):
             reply = "Ben senin sağlık ve spor koçunum. " + HELP
+        elif llm.is_fake:                                         # modele ulaşılamıyor, kurallar da anlamadı
+            reply = f"{knowledge.OFFLINE_REPLY} {HELP}"
         elif len(t.split()) <= 12 and not router.QUESTION_MARK.search(t):
             reply = "Bunu tam anlayamadım. " + HELP
         else:

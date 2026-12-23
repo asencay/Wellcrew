@@ -1,5 +1,6 @@
 from wellcrew import config, db
 from wellcrew.agents import head_coach, knowledge, nutrition
+from wellcrew.llm import FakeLLM
 from wellcrew.services import demo_data
 
 
@@ -22,8 +23,16 @@ def test_food_question_is_calculated_not_guessed(tb, llm):
     s = head_coach.chat("akşam cig kofte yesem mi", tb, llm)
     assert s["reply"].startswith("Çiğ köfte (yaklaşık 200 g): 340 kcal")
     assert "günlük hedefin" in s["reply"]
-    s = head_coach.chat("bitcoin alayım mı?", tb, llm)
-    assert "sağlık ve sporla ilgili değil" in s["reply"]
+
+
+def test_off_topic_question_is_not_answered(tb, llm):
+    class Other(FakeLLM):
+        is_fake = False
+
+        def structured(self, messages, schema, **k):
+            return schema(intent="other", topic="general")
+    assert "sağlık ve sporla ilgili değil" in head_coach.chat("bitcoin alayım mı?", tb, Other())["reply"]
+    assert "yeniden sorar mısın" in head_coach.chat("bitcoin alayım mı?", tb, llm)["reply"]    # model kapalıyken
 
 
 def test_protein_question_gets_concrete_foods_not_general_advice(tb, llm):
