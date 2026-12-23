@@ -3,7 +3,6 @@
    @click gibi işaretleri buradaki veriye bağlar: veri değişince ekran kendiliğinden güncellenir.
    Düğmeler /api/... adreslerine istek gönderir (sohbet, geri alma, su, sabah kontrolü). */
 
-const fmtTR = (n, digits = 0) => Number(n).toLocaleString("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const SLOT_TOP = [48, 222, 396];
 const SLOT_DELAY = { L: [60, 140, 220], R: [100, 180, 260] };
@@ -127,14 +126,14 @@ document.addEventListener("alpine:init", () => {
       return "--c: " + t.color + "; " + (side === "L" ? "left" : "right") + ": 0px; top: " + SLOT_TOP[i] + "px; animation-delay: " + SLOT_DELAY[side][i] + "ms";
     },
     valueHtml(t) {
-      if (t.key === "water") return esc(fmtTR(this.waterShown)) + "<i>ml</i>";
+      if (t.key === "water") return esc(wcNum(this.waterShown, 0)) + "<i>ml</i>";
       return t.value.map(([n, u]) => esc(n) + (u ? "<i>" + esc(u) + "</i>" : "")).join("");
     },
     whenOf(t) { return t.key === "water" && this.adds > 0 ? "Şimdi" : t.when; },
     subOf(t) {
       if (t.key !== "water") return t.sub;
       const left = Math.max(0, t.goal - t.ml);
-      return left > 0 ? "Kalan " + fmtTR(left / 1000, left % 1000 ? (left % 100 ? 2 : 1) : 0) + " L" : "Hedef tamam";
+      return left > 0 ? "Kalan " + wcNum(left / 1000) + " L" : "Hedef tamam";
     },
     spark(t, hero) {
       const s = t.spark || {}, H = hero ? 60 : 52;
@@ -215,7 +214,7 @@ document.addEventListener("alpine:init", () => {
       if (!h.band) return "";
       return "bottom: " + ((h.band[0] - h.lo) / (h.hi - h.lo) * 100).toFixed(1) + "%; height: " + ((h.band[1] - h.band[0]) / (h.hi - h.lo) * 100).toFixed(1) + "%";
     },
-    get hAria() { const h = this.h; return h.title + ", son 14 gün. " + h.big.join(" ") + ". " + (h.when || "") + ". " + (h.ref || "") + "."; },
+    get hAria() { const h = this.h; return h.title + ": " + h.big.join(" ") + ". " + (h.when || "") + ". " + (h.ref || "") + "."; },
 
     toggleMiss() { this.missOpen = !this.missOpen; if (this.missOpen) this.missK++; },
 

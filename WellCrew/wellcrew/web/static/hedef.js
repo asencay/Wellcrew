@@ -5,7 +5,6 @@
 const KEYS = ["age", "height_cm", "weight_kg", "target_weight_kg", "weeks_to_target", "training_days",
   "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity", "level", "limitations"];
 const WEIGHT_GOALS = ["kilo_ver", "kilo_al"];
-const trNum = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ","));
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("hedef", () => ({
@@ -43,9 +42,9 @@ document.addEventListener("alpine:init", () => {
       const v = this.p[k];
       if (v == null) return "–";
       if (k === "preferred_hour") return String(v).padStart(2, "0") + ":00";
-      return trNum(v);
+      return wcNum(v);
     },
-    kg(v) { return v == null ? "" : trNum(v) + " kg"; },
+    kg(v) { return v == null ? "" : wcNum(v) + " kg"; },
     atMin(k) { return this.p[k] - this.st(k).step < this.st(k).min - 1e-9; },
     atMax(k) { return this.p[k] + this.st(k).step > this.st(k).max + 1e-9; },
     step(k, dir) {
@@ -112,7 +111,7 @@ document.addEventListener("alpine:init", () => {
     get tooFast() { return this.p.goal === "kilo_ver" ? this.perWeek > 1 : this.perWeek > 0.5; },
     get pace() {
       if (!this.weightGoal) return "";
-      const w = String(parseFloat(this.perWeek.toFixed(2))).replace(".", ",");
+      const w = wcNum(this.perWeek);
       const verb = this.p.goal === "kilo_ver" ? "vermek" : "almak";
       if (this.tooFast) return "Haftada " + w + " kg " + verb + " hızlı. " + (this.p.goal === "kilo_ver" ? "Haftada 0,5-1 kg" : "Haftada 0,25-0,5 kg") + " daha sağlıklı: haftayı artır.";
       return "Haftada yaklaşık " + w + " kg " + verb + " demek.";

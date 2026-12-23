@@ -14,8 +14,7 @@ const CAL_BACK = {
   hata: "Google'a şu an ulaşılamadı. Biraz sonra yeniden dene.",
 };
 const MAX_UPLOAD = 1024 * 1024 * 1024;     // Sağlık dosyası en çok 1 GB (sunucudaki sınırla aynı)
-const AY = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
-const dayShort = (iso) => (iso ? Number(iso.slice(8, 10)) + " " + AY[Number(iso.slice(5, 7)) - 1] : "");
+const dayShort = (iso) => (iso ? new Date(iso + "T12:00").toLocaleDateString(EN ? "en-GB" : "tr-TR", { day: "numeric", month: "short" }) : "");
 const WEIGHT_GOALS = ["kilo_ver", "kilo_al"];      // hedef kilo ve kaç haftada yalnız bunlarda
 const FORM_KEYS = ["age", "height_cm", "weight_kg", "target_weight_kg", "weeks_to_target", "training_days",
   "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity", "level", "limitations"];
@@ -115,7 +114,7 @@ document.addEventListener("alpine:init", () => {
       a.on = on; this.ping = i; this.pk++; this.ck++;
       this.busy = true;
       try {
-        const r = await this.post("/api/agents", { name: a.name, on });
+        const r = await this.post("/api/agents", { name: a.key, on });
         this.d.agents = r.agents;
       } catch (e) {
         a.on = !on; this.ck++;
@@ -127,7 +126,7 @@ document.addEventListener("alpine:init", () => {
 
     // --- ajan grafiği -------------------------------------------------------------------------
     get flowIndex() { return this.d.flow.graphs.findIndex((x) => x.k === this.g); },
-    took(ms) { return ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1).replace(".", ",") + " sn"; },
+    took(ms) { return ms < 1000 ? ms + " ms" : wcNum(ms / 1000, 1) + " sn"; },
     pickGraph(k) {      // iş akışı seçilince onun bugünkü son çalışması da seçilir
       this.g = k;
       this.run = this.d.flow.runs.find((r) => r.graph === k) || null;
@@ -191,7 +190,7 @@ document.addEventListener("alpine:init", () => {
     get modelNote() {
       const m = this.d.model;
       if (m.mode !== "ai") return "Yapay zekâ kapalı; koç kurallarla cevap veriyor.";
-      if (m.ok === false) return m.ai.name + " şu an cevap vermiyor; koç kurallarla cevap veriyor.";
+      if (m.ok === false) return "Yapay zekâ şu an cevap vermiyor; koç kurallarla cevap veriyor.";
       return "Yapay zekâ: " + m.ai.name + " (" + m.ai.sub + ")" + (m.ai.tag === "Yerli altyapı" ? ", yerli altyapı" : "");
     },
     async pickModel(mode) {
@@ -230,7 +229,7 @@ document.addEventListener("alpine:init", () => {
       if (!this.weightGoal) return "";
       const wrong = this.p.goal === "kilo_ver" ? this.p.target_weight_kg >= this.p.weight_kg : this.p.target_weight_kg <= this.p.weight_kg;
       if (wrong) return this.p.goal === "kilo_ver" ? "Hedef kilo şimdiki kilondan az olmalı." : "Hedef kilo şimdiki kilondan fazla olmalı.";
-      const w = String(parseFloat(this.perWeek.toFixed(2))).replace(".", ",");
+      const w = wcNum(this.perWeek);
       const verb = this.p.goal === "kilo_ver" ? "vermek" : "almak";
       if (this.tooFast) return "Haftada " + w + " kg " + verb + " hızlı. " + (this.p.goal === "kilo_ver" ? "Haftada 0,5-1 kg" : "Haftada 0,25-0,5 kg") + " daha sağlıklı: haftayı artır.";
       return "Haftada yaklaşık " + w + " kg " + verb + " demek.";
@@ -240,7 +239,7 @@ document.addEventListener("alpine:init", () => {
       const v = this.p[k];
       if (v == null) return "–";
       if (k === "preferred_hour") return String(v).padStart(2, "0") + ":00";
-      return Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ",");
+      return wcNum(v);
     },
     atMin(k) { return this.p[k] - this.st(k).step < this.st(k).min - 1e-9; },
     atMax(k) { return this.p[k] + this.st(k).step > this.st(k).max + 1e-9; },
@@ -275,7 +274,7 @@ document.addEventListener("alpine:init", () => {
     },
     get dirty() { return FORM_KEYS.some((k) => (k === "target_weight_kg" || k === "weeks_to_target") && !this.weightGoal ? false : String(this.p[k]) !== String(this.saved[k])); },
     // --- hesap (giriş açıkken) -------------------------------------------------------------------
-    get initial() { return ((this.d.account.name || this.d.account.email).trim().charAt(0) || "?").toLocaleUpperCase("tr"); },
+    get initial() { return ((this.d.account.user || this.d.account.email).trim().charAt(0) || "?").toLocaleUpperCase("tr"); },
     get cal() { return this.d.account.calendar; },
     get calTitle() {
       if (!this.cal.ready) return "Henüz ayarlanmadı";
@@ -305,7 +304,7 @@ document.addEventListener("alpine:init", () => {
     },
     get delOk() {
       const t = this.delText.trim();
-      return t.toLocaleLowerCase("tr") === "sil" || t.toLocaleLowerCase("tr") === "sıl" || t.toLowerCase() === "sil";
+      return ["sil", "sıl"].includes(t.toLocaleLowerCase("tr")) || ["sil", "delete"].includes(t.toLowerCase());
     },
     // what: "url" (kişiye özel adres) ya da "recipe" (kestirmeyi yazarak oluşturma metni)
     async copy(what) {
@@ -340,12 +339,12 @@ document.addEventListener("alpine:init", () => {
       const h = this.hx;
       if (h.state === "yukleniyor") return "Yükleniyor: %" + (h.pct || 0);
       if (h.state === "sirada") return "Yüklendi, sırada bekliyor.";
-      if (h.state === "okuyor") return h.records ? "Okunuyor: " + h.records.toLocaleString("tr") + " kayıt" : "Okunuyor…";
+      if (h.state === "okuyor") return h.records ? "Okunuyor: " + wcNum(h.records) + " kayıt" : "Okunuyor…";
       if (h.state === "hata") return h.text;
       if (h.state === "bitti") {
         if (!h.days) return "Dosyada son 120 güne ait veri yok.";
-        return h.days + " gün" + (h.workouts ? " ve " + h.workouts + " antrenman" : "") + " alındı (" +
-          dayShort(h.first) + " – " + dayShort(h.last) + ").";
+        return "Alındı: " + h.days + " gün" + (h.workouts ? ", " + h.workouts + " antrenman" : "") + ", " +
+          dayShort(h.first) + " – " + dayShort(h.last);
       }
       return "Sağlık uygulamandaki eski verileri bir kez yükle; koçun seni hemen tanısın.";
     },

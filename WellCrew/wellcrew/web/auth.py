@@ -416,7 +416,7 @@ def account_view(request: Request, user: dict) -> dict:
     from .ayarlar import phone_view
     from .gecmis import view as history_view
     view = {
-        "name": user.get("name") or user["email"].split("@")[0], "email": user["email"], "admin": user["admin"],
+        "user": user.get("name") or user["email"].split("@")[0], "email": user["email"], "admin": user["admin"],
         "calendar": {"ready": oauth_ready(), "on": google_api.user_connected(),
                      "reconnect": bool(db.get_setting("google_reconnect", False))},
         "phone": {**phone_setup(request, user), **phone_view(clock.today())},
@@ -470,7 +470,7 @@ def api_calendar_off(request: Request):
     return {"calendar": {"ready": oauth_ready(), "on": False, "reconnect": False}}
 
 
-DELETE_WORDS = {"sil", "sıl", "si\u0307l"}      # SİL, SIL ve sil: Türkçe ve İngilizce klavyeyle yazılabilir
+DELETE_WORDS = {"sil", "sıl", "si\u0307l", "delete"}      # SİL, SIL ve sil: Türkçe ve İngilizce klavyeyle yazılabilir
 
 
 class DeleteIn(BaseModel):

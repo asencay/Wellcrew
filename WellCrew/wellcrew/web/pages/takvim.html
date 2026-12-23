@@ -23,7 +23,7 @@
     <a class="brand" href="/" aria-label="WellCrew ana sayfa"><!--MARK--><b>WellCrew</b></a>
     <nav class="navs" aria-label="Sayfalar"><a class="nv" href="/">Ana sayfa</a><a class="nv cur" aria-current="page" href="/takvim">Takvim</a><a class="nv" href="/ayarlar">Ayarlar</a></nav>
   </div>
-  <div class="top-r"><span class="smp" x-show="d.demo">Örnek veri</span><!--ME--></div>
+  <div class="top-r"><span class="smp" x-show="d.demo">Örnek veri</span><button class="lang" id="wc-lang" type="button">EN</button><!--ME--></div>
 </header>
 
 <main class="wrap tk">
@@ -118,7 +118,7 @@
                       <button class="rw rb" :class="{ x: r.x }" :aria-expanded="open === r.id ? 'true' : 'false'" @click="toggle(r.id)"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template><svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></button>
                     </template>
                     <template x-if="!r.ex.length">
-                      <div class="rw" :class="{ x: r.x }"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template><template x-if="r.del"><button class="xb sx" :disabled="busy" :aria-label="r.title + ' etkinliğini sil'" @click="delEvent(r.id)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></template></span></div>
+                      <div class="rw" :class="{ x: r.x }"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template><template x-if="r.del"><button class="xb sx" :disabled="busy" :aria-label="'Etkinliği sil: ' + r.title" @click="delEvent(r.id)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></template></span></div>
                     </template>
                     <div class="dr" :class="open === r.id ? '' : 'shut'" x-show="r.ex.length">
                       <div><div class="xl"><template x-for="(x, k) in r.ex" :key="k"><div class="xr" :title="x.note"><span class="xd num" x-text="x.dose"></span><b x-text="x.name"></b><span class="xk num" x-text="x.kg"></span><span class="xh" x-show="x.how" x-text="x.how"></span></div></template></div></div>
@@ -158,7 +158,7 @@
                 <span class="dt" :class="r.cardio ? 'lk-k' : 'lk-w'"></span>
                 <div class="snm"><b x-text="r.name"></b><span x-show="r.src" x-text="r.src"></span></div>
                 <span class="sds num" x-text="r.dose"></span>
-                <button class="xb sx" :disabled="busy" :aria-label="r.name + ' kaydını sil'" @click="delWorkout(r.id)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
+                <button class="xb sx" :disabled="busy" :aria-label="'Kaydı sil: ' + r.name" @click="delWorkout(r.id)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
               </div>
             </template>
           </section>

@@ -15,6 +15,7 @@ Güvenlik notları:
 - Sayfalar sıkı bir içerik güvenlik politikasıyla (CSP) gönderilir: yalnız bu sunucudan dosya yüklenir.
 """
 import html
+import json
 import threading
 import time
 import traceback
@@ -22,6 +23,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -32,7 +34,7 @@ from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from .. import dashboard as dash
-from . import antrenman, auth, cards, gecmis, graphs, hedef
+from . import antrenman, auth, cards, gecmis, graphs, hedef, i18n
 from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
 from . import views
@@ -89,6 +91,23 @@ def favicon():
                         headers={"Cache-Control": "public, max-age=86400"})
 app.include_router(auth.router)
 app.include_router(gecmis.router)       # Sağlık dosyası yükleme (giriş açık ya da kapalı)
+
+
+@app.middleware("http")
+async def _language(request: Request, call_next):
+    """İngilizce seçiliyse /api cevaplarındaki yazıları çevirir. UserMiddleware'in içinde: çeviriler kullanıcının
+    veritabanında saklanır."""
+    response = await call_next(request)
+    if (not i18n.wanted(request) or not request.url.path.startswith("/api/")
+            or response.headers.get("content-type") != "application/json"):
+        return response
+    body = b"".join([part async for part in response.body_iterator])
+    data = await run_in_threadpool(lambda: i18n.translate(json.loads(body), llm()))
+    answer = JSONResponse(data, status_code=response.status_code)
+    answer.raw_headers += [h for h in response.raw_headers if h[0] not in (b"content-length", b"content-type")]
+    return answer
+
+
 app.add_middleware(auth.UserMiddleware)     # içte: isteği kullanıcısının klasöründe çalıştırır (giriş açıkken)
 STATUS_EVERY = 60           # saniye: modelin durumu arka planda bu aralıkla sorulur
 _status: dict = {}          # {"ok": model hazır mı, "t": en son ne zaman soruldu}
@@ -150,7 +169,10 @@ def llm():
 
 
 def page(request: Request, name: str, data: dict) -> HTMLResponse:
-    """Sayfayı verisiyle verir; giriş açıkken üst menüye hesap düğmesi eklenir."""
+    """Sayfayı verisiyle verir; giriş açıkken üst menüye hesap düğmesi eklenir. İngilizcede veri çevrilir (sayfadaki
+    sabit yazıları tarayıcı çevirir: static/i18n.js)."""
+    if i18n.wanted(request):
+        data = i18n.translate(data, llm())
     return render_page(name, data, fill={"<!--ME-->": auth.me_html(auth.current_user(request))
                                          if config.AUTH else ""})
 
@@ -220,30 +242,17 @@ class ChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
-def _english(text: str, model) -> str:
-    """Site İngilizceyken koçun cevabı İngilizceye çevrilir (sayılar ve birimler aynı kalır). Model yoksa Türkçe kalır."""
-    if not text or model.is_fake:
-        return text
-    try:
-        out = model.chat([{"role": "system", "content": "Translate the user's Turkish text into natural English. "
-                           "Keep every number, unit and line break. Reply with the translation only."},
-                          {"role": "user", "content": text}], profile="karar")
-        return out.strip() or text
-    except Exception:  # noqa: BLE001 - çeviri olmazsa Türkçe cevap gider
-        return text
-
-
 @app.post("/api/chat")
 def api_chat(body: ChatIn, request: Request):
     tb, model = toolbox(), llm()
+    text = body.text.strip()
+    if i18n.wanted(request):
+        text = i18n.turkish(text, model)
     try:
-        state = head_coach.chat(body.text.strip(), tb, model)
+        state = head_coach.chat(text, tb, model)
     except Exception as e:  # noqa: BLE001 - dil modeli ya da ağ hatası: kullanıcıya kısa ve anlaşılır cevap
         raise HTTPException(503, "Koça şu an ulaşılamadı. Biraz sonra tekrar dene.") from e
-    reply = state.get("reply", "")
-    if request.headers.get("x-lang") == "en":
-        reply = _english(reply, model)
-    return {"reply": reply, "action": views.chat_action(state), "page": ana_data()}
+    return {"reply": state.get("reply", ""), "action": views.chat_action(state), "page": ana_data()}
 
 
 class UndoIn(BaseModel):

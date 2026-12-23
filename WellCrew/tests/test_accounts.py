@@ -80,6 +80,14 @@ def sign_up(client, email=ADMIN, name="Ahmet Deneme", takvim=False):
     return r.json()["next"]
 
 
+def test_sign_up_in_english(site):
+    """Kayıttan önce kullanıcının veritabanı yoktur; İngilizce sayfa yine de çalışır."""
+    site.cookies.set("wc-lang", "en")
+    assert sign_up(site) == "/hedef"
+    assert site.post("/api/hedef/oneri", headers=H, json={"sex": "male", "age": 25, "height_cm": 170, "weight_kg": 70}
+                     ).json()["text"].startswith("Your weight (70 kg) is in the healthy range")
+
+
 # --- hesap modülü -----------------------------------------------------------------------------------
 
 def test_invites_sessions_and_tokens(monkeypatch):

@@ -59,7 +59,7 @@ def agents() -> list[dict]:
     for i, (name, _, _) in enumerate(dash.AGENTS):
         role, icon = ROLES[name]
         switch = name in head_coach.SWITCHABLE
-        out.append({"i": i, "name": name, "role": role, "icon": ICON[icon], "lock": not switch,
+        out.append({"i": i, "key": name, "name": name, "role": role, "icon": ICON[icon], "lock": not switch,
                     "on": head_coach.agent_on(name) if switch else True, "note": NOTES.get(name, "")})
     return out
 

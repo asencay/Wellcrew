@@ -46,7 +46,7 @@
 
 /* --- kayıt --------------------------------------------------------------------------------------- */
 .cn .ky, .cn .kyh { width: 100%; max-width: 640px; margin: 0 auto; padding: 48px 20px 56px; box-sizing: border-box }
-.cn .kyh { padding-top: 20px; padding-bottom: 0 }
+.cn .kyh { padding-top: 20px; padding-bottom: 0; display: flex; align-items: center; justify-content: space-between }
 .cn .ky h1 { margin: 0; font-size: 44px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em }
 .cn .ky .who { margin: 8px 0 0; color: #6E6782; font-size: 15px }
 .cn .ky .lead { margin: 18px 0 0; font-size: 17px; color: #574F68; max-width: 46ch }

@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS feedback (
     id INTEGER PRIMARY KEY, ts TEXT, action_id INTEGER, reason_code TEXT, context TEXT);
 CREATE TABLE IF NOT EXISTS agent_log (
     id INTEGER PRIMARY KEY, run_id TEXT, ts TEXT, graph TEXT, title TEXT, node TEXT, text TEXT, ms INTEGER);
+CREATE TABLE IF NOT EXISTS translations (tr TEXT PRIMARY KEY, en TEXT);
 CREATE TABLE IF NOT EXISTS plans (week_start TEXT PRIMARY KEY, plan TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY, ts TEXT, text TEXT, action_ids TEXT, seen INTEGER DEFAULT 0);
@@ -380,6 +381,18 @@ def feedback_by_code(reason_code):
 # --- ajan günlüğü -------------------------------------------------------------
 
 LOG_DAYS = 30
+
+
+def translations(texts: list[str]) -> dict[str, str]:
+    """Saklanan çeviriler: {Türkçe metin: İngilizcesi} (web/i18n.py)."""
+    with connect() as c:
+        rows = c.execute(f"SELECT tr, en FROM translations WHERE tr IN ({','.join('?' * len(texts))})", texts)
+        return {r["tr"]: r["en"] for r in rows}
+
+
+def save_translations(pairs: dict[str, str]):
+    with connect() as c:
+        c.executemany("INSERT OR REPLACE INTO translations VALUES (?,?)", pairs.items())
 
 
 def add_log(run_id, graph, title, node, lines: list[str], ms):

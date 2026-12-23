@@ -119,7 +119,8 @@ def handle(sentence: str, toolbox, llm, today: date) -> dict:
     lines = save(e, toolbox, today)
     when = {0: "bugün", -1: "dün", -2: "önceki gün"}.get(e.day_offset, f"{-e.day_offset} gün önce")
     slot = f" ({MEAL_SLOTS[e.meal].lower()})" if e.meal else ""
+    box = "Su" if all(f.name == "su" for f in e.foods) else "Yemek"
     reply = (f"Kaydettim, {when}{slot}:\n" + "\n".join(f"- {line}" for line in lines)
              + ("\n\nTakvim > Antrenmanlarım'da görebilirsin." if e.type == "workout"
-                else "\n\nAna sayfadaki Yemek kutusunda görebilirsin."))
+                else f"\n\nAna sayfadaki {box} kutusunda görebilirsin."))
     return {"reply": reply, "saved": True, "entry": e.model_dump()}

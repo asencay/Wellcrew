@@ -136,7 +136,7 @@ def build(tb, llm):
     def summarize(s):
         tg = s["nutrition"]["targets"]
         sessions = [x for x in s["training"]["sessions"] if x.get("start")]
-        lines = [f"{nice_time(x['start'])} {x['title']}" for x in sorted(sessions, key=lambda x: x["start"])]
+        lines = [f"{nice_time(x['start'])}: {x['title']}" for x in sorted(sessions, key=lambda x: x["start"])]
         notes = []
         if s["deload"]:
             notes.append("Geçen hafta hazırlığın çok gün düşük olduğu için bu hafta hafif hafta.")
