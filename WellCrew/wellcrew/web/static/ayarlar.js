@@ -1,10 +1,11 @@
-/* WellCrew Ayarlar sayfası (C. Canlı): Ajanlar, Öğrenme, Yapay zekâ, Profil ve (giriş açıkken) Hesap.
+/* WellCrew Ayarlar sayfası (C. Canlı): Ajanlar, Ajan grafiği, Öğrenme, Yapay zekâ, Profil ve (giriş açıkken) Hesap.
    Sunucu sayfanın verisini HTML'in içine gömer (<script id="wc-data">); Alpine.js bu veriyi ekrana bağlar.
    Düğmeler önce ekranı değiştirir, sonra sunucuya yazar; sunucu hata verirse ekran eski hâline döner. */
 
-const SECTIONS = ["ag", "le", "mo", "pr", "he"];
-const NAMES = { ag: "Ajanlar", le: "Öğrenme", mo: "Yapay zekâ", pr: "Profil", he: "Hesap" };
-const HASH = { ag: "ajanlar", le: "ogrenme", mo: "yapay-zeka", pr: "profil", he: "hesap" };
+const SECTIONS = ["ag", "gr", "le", "mo", "pr", "he"];
+const INSIDE = ["ag", "gr", "mo"];       // yalnız sunum görünümünde (kullanıcı nasıl çalıştığını görmez)
+const NAMES = { ag: "Ajanlar", gr: "Ajan grafiği", le: "Öğrenme", mo: "Yapay zekâ", pr: "Profil", he: "Hesap" };
+const HASH = { ag: "ajanlar", gr: "ajan-grafigi", le: "ogrenme", mo: "yapay-zeka", pr: "profil", he: "hesap" };
 // Google Takvim izninden dönüşte adresteki ?takvim=... sonucu
 const CAL_BACK = {
   ok: "Google Takvim bağlandı. Antrenmanların artık orada da görünecek.",
@@ -17,7 +18,7 @@ const AY = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Ek
 const dayShort = (iso) => (iso ? Number(iso.slice(8, 10)) + " " + AY[Number(iso.slice(5, 7)) - 1] : "");
 const WEIGHT_GOALS = ["kilo_ver", "kilo_al"];      // hedef kilo ve kaç haftada yalnız bunlarda
 const FORM_KEYS = ["age", "height_cm", "weight_kg", "target_weight_kg", "weeks_to_target", "training_days",
-  "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity"];
+  "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity", "level", "limitations"];
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("ayarlar", () => ({
@@ -28,7 +29,7 @@ document.addEventListener("alpine:init", () => {
     ck: 0,              // açık ajan sayısı her değişince artar (sayı kısa bir hareketle yenilenir)
     ping: -1, pk: 0,    // kapatılıp açılan ajanın küredeki noktası halka atar
     mk: 0,              // yapay zekâ seçimi her değişince artar (akış yeniden oynar)
-    logOpen: false,
+    g: "chat", run: null,      // ajan grafiği: gösterilen iş akışı ve yolu boyanan çalışma
     out: [],            // silinirken küçülen kural çipleri
     busy: false,
     toast: "",
@@ -46,6 +47,7 @@ document.addEventListener("alpine:init", () => {
       else this.sec = "ag";
       if (want && (want !== "he" || this.d.account) && this.secs.includes(want)) { this.sec = want; this.flown = want !== "ag"; }
       this.resetForm(this.d.profile.v);
+      if (this.d.flow && this.d.flow.runs.length) this.pickRun(this.d.flow.runs[0]);
       if (this.d.account) {
         this.setup = this.d.account.phone.state !== "ok";
         this.lnk = this.d.account.phone.link || "";
@@ -76,8 +78,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     // --- bölümler ---------------------------------------------------------------------------
-    // Ajanlar ve Yapay zekâ yalnız sunum görünümünde (kullanıcı nasıl çalıştığını görmez)
-    get secs() { return SECTIONS.filter((k) => this.d.inside || (k !== "ag" && k !== "mo")); },
+    get secs() { return SECTIONS.filter((k) => this.d.inside || !INSIDE.includes(k)); },
     get secIndex() { return Math.max(0, this.secs.indexOf(this.sec)); },   // Hesap en sonda: giriş kapalıyken yok
     get secName() { return NAMES[this.sec]; },
     go(k) {
@@ -122,6 +123,36 @@ document.addEventListener("alpine:init", () => {
       } finally {
         this.busy = false;
       }
+    },
+
+    // --- ajan grafiği -------------------------------------------------------------------------
+    get flowIndex() { return this.d.flow.graphs.findIndex((x) => x.k === this.g); },
+    took(ms) { return ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1).replace(".", ",") + " sn"; },
+    pickGraph(k) {      // iş akışı seçilince onun bugünkü son çalışması da seçilir
+      this.g = k;
+      this.run = this.d.flow.runs.find((r) => r.graph === k) || null;
+      this.$nextTick(() => this.paint());
+    },
+    pickRun(r) {
+      this.g = r.graph;
+      this.run = r;
+      this.$nextTick(() => this.paint());
+    },
+    // çalışmanın geçtiği düğümleri ve okları sırayla boyar (graphs.py çizimdeki adları data-n ve data-e olarak yazar)
+    paint() {
+      const svg = this.$refs.graph && this.$refs.graph.querySelector("svg");
+      if (!svg) return;
+      const path = this.run ? this.run.path : [];
+      const moves = path.slice(1).map((n, i) => path[i] + ">" + n);
+      const mark = (el, i) => { el.classList.toggle("on", i >= 0); el.style.setProperty("--i", Math.max(0, i)); };
+      svg.classList.toggle("ran", path.length > 0);
+      svg.querySelectorAll("[data-n]").forEach((el) => mark(el, path.indexOf(el.dataset.n)));
+      const first = svg.querySelector("[data-n]");
+      svg.querySelectorAll("[data-e]").forEach((el) => {
+        const i = moves.indexOf(el.dataset.e);
+        mark(el, i);
+        if (i >= 0) svg.insertBefore(el, first);        // boyanan ok gri okların üstünde dursun
+      });
     },
 
     // --- öğrenme ----------------------------------------------------------------------------
@@ -237,7 +268,12 @@ document.addEventListener("alpine:init", () => {
       }
       this.done = false;
     },
-    get dirty() { return FORM_KEYS.some((k) => (k === "target_weight_kg" || k === "weeks_to_target") && !this.weightGoal ? false : this.p[k] !== this.saved[k]); },
+    toggleArea(k) {
+      const on = this.p.limitations.includes(k);
+      this.p.limitations = on ? this.p.limitations.filter((x) => x !== k) : [...this.p.limitations, k].sort();
+      this.done = false;
+    },
+    get dirty() { return FORM_KEYS.some((k) => (k === "target_weight_kg" || k === "weeks_to_target") && !this.weightGoal ? false : String(this.p[k]) !== String(this.saved[k])); },
     // --- hesap (giriş açıkken) -------------------------------------------------------------------
     get initial() { return ((this.d.account.name || this.d.account.email).trim().charAt(0) || "?").toLocaleUpperCase("tr"); },
     get cal() { return this.d.account.calendar; },

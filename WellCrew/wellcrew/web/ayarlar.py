@@ -2,9 +2,9 @@
 
 Her bölümün verisi burada hazırlanır; değişiklikler server.py'deki /api/... adreslerine gider.
 - Ajanlar: ekipteki 8 ajan. Toparlanma ve Takvim ajanı kapatılabilir (kapalıyken ne olduğu NOTES'ta yazar,
-  davranışı head_coach'taki sabah kontrolü uygular); diğerleri hep açık. Altta ajan günlüğü (agent_log): bugün
-  çalışan iş akışlarının adımları.
-- Öğrenme: hafıza düğmesi, öğrenilen kurallar (silinebilir) ve öğrenme deneyinin sonucu. Deney bir SİMÜLASYONDUR
+  davranışı head_coach'taki sabah kontrolü uygular); diğerleri hep açık.
+- Ajan grafiği: iş akışlarının çizimi ve ajan günlüğü (graphs.py).
+- Öğrenme: hafıza düğmesi, öğrendikleri (silinebilir) ve öğrenme deneyinin sonucu. Deney bir SİMÜLASYONDUR
   (20 sanal kullanıcı); sonucu results/learning_experiment.json'dan okunur, grafik ve altında bunu söyler.
 - Yapay zekâ: model (EVREN ya da bu bilgisayardaki Ollama) ya da "Yalnız kurallar" (modelsiz yedek).
 - Profil: yaş, boy, kilo, hedef ve antrenman tercihleri. Kaydedince koç yeni günlük hedefi söyler.
@@ -14,8 +14,8 @@ import json
 import math
 from datetime import date, timedelta
 
-from .. import clock, config, db
-from ..agents import head_coach, nutrition
+from .. import catalog, clock, config, db, memory
+from ..agents import head_coach, limits, nutrition
 from ..services import learning
 from .. import dashboard as dash
 from ..dashboard import cap
@@ -64,11 +64,6 @@ def agents() -> list[dict]:
     return out
 
 
-def log(today: date) -> list[dict]:
-    """Ajan günlüğü: bugün çalışan iş akışlarının adımları, eskiden yeniye."""
-    return dash.steps(list(reversed(db.list_log(60, day=today.isoformat()))))
-
-
 # --- öğrenme ---------------------------------------------------------------------------------------
 
 SLOT_WORD = {"morning": "Sabah", "afternoon": "Öğleden sonra", "evening": "Akşam"}
@@ -96,9 +91,13 @@ def rule_label(r: dict) -> str:
     return r["text"]
 
 
-def rules() -> list[dict]:
-    return [{"id": r["id"], "label": rule_label(r), "text": r["text"], "icon": ICON[RULE_ICON.get(r["rule_type"], "clock")]}
-            for r in learning.rules()]
+def learned() -> list[dict]:
+    """Uzun süreli hafızadakiler: geri almalardan öğrenilen kurallar ve kullanıcının sohbette söyledikleri."""
+    rules = [{"id": r["id"], "label": rule_label(r), "text": r["text"],
+              "icon": ICON[RULE_ICON.get(r["rule_type"], "clock")]} for r in learning.rules()]
+    facts = [{"id": m["id"], "label": m["text"].rstrip("."), "text": m["text"], "icon": ICON["pen"]}
+             for m in memory.recall("bilgi")]
+    return rules + facts
 
 
 def pct(v: float) -> str:
@@ -228,6 +227,7 @@ CHOICES = {
     "sex": [("male", "Erkek"), ("female", "Kadın")],
     "equipment": [("salon", "Spor salonu"), ("dambil", "Evde dambıl"), ("ekipmansiz", "Ekipmansız")],
     "activity": [("az", "Az"), ("orta", "Orta"), ("cok", "Çok")],
+    "level": [("yeni", "Yeni başlıyorum"), ("duzenli", "Düzenli yapıyorum")],
 }
 OPTIONAL = ("target_weight_kg", "weeks_to_target")      # yalnız "Kilo ver" ve "Kilo al" hedeflerinde kullanılır
 WEIGHT_GOALS = ("kilo_ver", "kilo_al")
@@ -246,14 +246,18 @@ def phone_view(today: date) -> dict:
     return {"state": "ok" if day >= today - timedelta(days=1) else "old", "text": f"Son veri {when} {sync[11:16]}"}
 
 
-def profile_view(today: date) -> dict:
+def form_view() -> dict:
+    """Profil formunun alanları: Ayarlar > Profil ve /hedef aynı formu kullanır."""
     p = db.get_profile()
-    values = {k: p.get(k) for k in list(STEPPERS) + list(CHOICES)}
-    return {"v": values,
+    return {"v": {k: p.get(k) for k in [*STEPPERS, *CHOICES, "limitations"]},
             "steppers": {k: {"label": lab, "unit": unit, "min": lo, "max": hi, "step": step}
                          for k, (lab, unit, lo, hi, step) in STEPPERS.items()},
             "choices": {k: [{"k": v, "label": lab} for v, lab in opts] for k, opts in CHOICES.items()},
-            "phone": phone_view(today)}
+            "areas": [{"k": k, "label": lab} for k, lab in catalog.AREAS.items()]}
+
+
+def profile_view(today: date) -> dict:
+    return {**form_view(), "phone": phone_view(today)}
 
 
 def clean_profile(raw: dict) -> dict:
@@ -271,6 +275,9 @@ def clean_profile(raw: dict) -> dict:
         if raw.get(k) not in {v for v, _ in opts}:
             raise ValueError("Bilinmeyen seçim.")
         out[k] = raw[k]
+    out["limitations"] = sorted(raw.get("limitations") or [])
+    if not set(out["limitations"]) <= set(catalog.AREAS):
+        raise ValueError("Bilinmeyen bölge.")
     if out["goal"] not in WEIGHT_GOALS:
         out["target_weight_kg"] = out["weeks_to_target"] = None
     elif out["target_weight_kg"] is not None:
@@ -281,15 +288,22 @@ def clean_profile(raw: dict) -> dict:
     return out
 
 
-def save_profile(raw: dict) -> str:
-    """Profili kaydeder ve koçun kısa cevabını döndürür (yeni günlük kalori ve protein hedefi)."""
+def save_profile(raw: dict, tb) -> str:
+    """Profili kaydeder ve koçun kısa cevabını döndürür (yeni günlük kalori ve protein hedefi). Yeni işaretlenen
+    zorlanan bölgeler takvimdeki antrenmanlara da hemen yansır."""
     values = clean_profile(raw)
+    new_areas = set(values["limitations"]) - set(db.get_profile()["limitations"] or [])
     db.save_profile(values)
     db.set_setting("profile_confirmed", True)
+    changed = [area for area in sorted(new_areas) if limits.report(area, tb, clock.today())["action_ids"]]
     tg = nutrition.targets(db.get_profile())
     kcal = f"{tg['kcal']:,}".replace(",", ".")
-    return (f"Kaydettim. Günlük hedefin artık {kcal} kcal ve {tg['protein_g']} g protein. "
+    text = (f"Kaydettim. Günlük hedefin artık {kcal} kcal ve {tg['protein_g']} g protein. "
             "Gelecek haftanın planı da buna göre yapılır.")
+    if changed:
+        names = " ve ".join(catalog.AREAS[a].lower() for a in changed)
+        text += f" Takvimindeki antrenmanlardan {names} bölgeni zorlayan hareketleri çıkardım."
+    return text
 
 
 # --- sayfanın bütünü -------------------------------------------------------------------------------
@@ -300,9 +314,8 @@ def ayarlar(ok: bool | None) -> dict:
         "today": today.isoformat(),
         "demo": db.demo_mode(),
         "agents": agents(),
-        "log": log(today),
         "memory": learning.memory_enabled(),
-        "rules": rules(),
+        "rules": learned(),
         "sim": simulation(),
         "model": model_view(ok),
         "profile": profile_view(today),

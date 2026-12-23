@@ -9,7 +9,7 @@ from .. import config, db
 from . import ayarlar
 
 # Profili hiç kaydedilmemiş yeni kullanıcı çarkları buradan başlar (varsayılan profil Ahmet'in eski değerleri)
-START = {"age": 25, "height_cm": 170, "weight_kg": 70}
+START = {"age": 25, "height_cm": 170, "weight_kg": 70, "level": "yeni", "training_days": 3, "session_minutes": 45}
 
 
 def needs_goal() -> bool:
@@ -18,18 +18,12 @@ def needs_goal() -> bool:
 
 
 def page_data(name: str = "") -> dict:
-    p = db.get_profile()
-    confirmed = bool(db.get_setting("profile_confirmed"))
-    values = {k: p.get(k) for k in list(ayarlar.STEPPERS) + list(ayarlar.CHOICES)}
+    form = ayarlar.form_view()
+    values, confirmed = form["v"], bool(db.get_setting("profile_confirmed"))
+    phone_weight = values["weight_kg"] if db.get_setting("shortcuts_weight_at") else START["weight_kg"]
     if not confirmed:
-        values.update(START, sex=None)
-        if db.get_setting("shortcuts_weight_at"):      # telefondan kilo geldiyse çark oradan başlar
-            values["weight_kg"] = p["weight_kg"]
-    return {"first": (name or "").strip().split(" ")[0] if name else "", "v": values, "confirmed": confirmed,
-            "steppers": {k: {"label": lab, "unit": unit, "min": lo, "max": hi, "step": step}
-                         for k, (lab, unit, lo, hi, step) in ayarlar.STEPPERS.items()},
-            "choices": {k: [{"k": v, "label": lab} for v, lab in opts] for k, opts in ayarlar.CHOICES.items()},
-            "auth": bool(config.AUTH)}
+        values.update({**START, "sex": None, "weight_kg": phone_weight})   # telefondan kilo geldiyse çark oradan başlar
+    return {**form, "first": (name or "").strip().split(" ")[0], "confirmed": confirmed, "auth": bool(config.AUTH)}
 
 
 class AdviceIn(BaseModel):

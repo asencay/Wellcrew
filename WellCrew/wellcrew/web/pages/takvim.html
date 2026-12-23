@@ -121,7 +121,7 @@
                       <div class="rw" :class="{ x: r.x }"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template><template x-if="r.del"><button class="xb sx" :disabled="busy" :aria-label="r.title + ' etkinliğini sil'" @click="delEvent(r.id)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></template></span></div>
                     </template>
                     <div class="dr" :class="open === r.id ? '' : 'shut'" x-show="r.ex.length">
-                      <div><div class="xl"><template x-for="(x, k) in r.ex" :key="k"><div class="xr" :title="x.note"><span class="xd num" x-text="x.dose"></span><b x-text="x.name"></b><span class="xk num" x-text="x.kg"></span></div></template></div></div>
+                      <div><div class="xl"><template x-for="(x, k) in r.ex" :key="k"><div class="xr" :title="x.note"><span class="xd num" x-text="x.dose"></span><b x-text="x.name"></b><span class="xk num" x-text="x.kg"></span><span class="xh" x-show="x.how" x-text="x.how"></span></div></template></div></div>
                     </div>
                   </div>
                 </template>

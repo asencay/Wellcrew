@@ -14,7 +14,7 @@ from .. import clock, config, db
 from ..agents import head_coach, meaning, nutrition, recovery
 from ..clock import MONTHS
 from ..metrics import BY_KEY, METRICS, fmt
-from ..services import learning
+from ..services import actions, learning
 from .. import dashboard as dash
 from ..dashboard import cap
 
@@ -558,9 +558,27 @@ def coach(today: date, ready: dict) -> dict:
     lead = dash.lead(ready)
     parts = ([lead[1]] if lead else []) + [cap(dash.relative(p["summary"], today)) + "."]
     parts += [cap(dash.relative(a["summary"], today)) + "." for a in dec["others"][:2]]
-    return {"state": "moved", "text": " ".join(parts), "pill": pill_text(p, today), "actionId": p["id"],
-            "undonePill": pill_text(p, today, undone=True), "kind": p["action_type"],
+    return {"state": "moved", "text": " ".join(parts), **action_view(p, today)}
+
+
+def action_view(a: dict, today: date) -> dict:
+    """Geri alınabilir eylemin düğmesi: kısa metni, geri alınınca yazacağı metin ve sorulacak nedenler."""
+    return {"actionId": a["id"], "kind": a["action_type"], "pill": pill_text(a, today),
+            "undonePill": pill_text(a, today, undone=True),
             "reasons": [{"code": c, "label": lab} for c, lab in UNDO_REASONS]}
+
+
+def chat_action(state: dict) -> dict | None:
+    """Sohbette yapılan değişiklik: cevabın altında "Geri al" ile görünür. Birkaç değişiklik varsa birlikte geri
+    alınır. "Haftamı planla"nın düğmesi yoktur: plan takvimden tek tek düzenlenir."""
+    ids = state.get("action_ids") or []
+    if not ids or state.get("intent") == "plan":
+        return None
+    out = action_view(db.get_action(ids[0]), clock.today())
+    if len(ids) > 1:
+        actions.link(ids)
+        out.update(pill=f"{len(ids)} değişiklik yaptım", undonePill="Hepsi geri alındı")
+    return out
 
 
 def replay(today: date, hero: list[str]) -> dict:

@@ -170,7 +170,7 @@ def test_sign_up_with_consent(site):
     assert adv["goal"] == "kilo_ver" and adv["target"] < 92 and "kg" in adv["text"]
     body = {"age": 22, "height_cm": 178, "weight_kg": 92, "target_weight_kg": adv["target"],
             "weeks_to_target": adv["weeks"], "training_days": 3, "session_minutes": 45, "preferred_hour": 19,
-            "sex": "male", "goal": "kilo_ver", "equipment": "salon", "activity": "az"}
+            "sex": "male", "goal": "kilo_ver", "equipment": "salon", "activity": "az", "level": "yeni"}
     assert site.post("/api/profile", headers=H, json=body).status_code == 200
     r = site.get("/")
     assert r.status_code == 200 and 'class="me"' in r.text and 'x-data="hedef"' not in r.text

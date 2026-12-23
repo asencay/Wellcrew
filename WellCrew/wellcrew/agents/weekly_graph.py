@@ -57,8 +57,11 @@ def build(tb, llm):
         review = {"summary": summary, "who": safety.who_check(summary), "low_days": low_days,
                   "undo_rate": rates[-1] if rates else None}
         cons_json = {k: sorted(v) if isinstance(v, set) else v for k, v in cons.items()}
+        profile = tb.call("health", "get_profile")
+        passed = max(0, (today - date.fromisoformat(s["week_start"])).days)      # hafta ortasında başlayan kullanıcı
+        profile["training_days"] = min(profile["training_days"], 7 - passed)
         return {"review": review, "deload": low_days >= config.LOW_STREAK_FOR_DELOAD, "cons": cons_json,
-                "profile": tb.call("health", "get_profile"), "fixes": {}, "tries": 0,
+                "profile": profile, "fixes": {}, "tries": 0,
                 "trace": [f"Baş Koç: geçen haftaya baktı ({summary['strength_days']} kuvvet günü, "
                           f"{summary['cardio_minutes']} dk kardiyo, {low_days} düşük hazırlık günü)."]}
 

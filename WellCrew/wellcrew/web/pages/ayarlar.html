@@ -37,6 +37,7 @@
       <div class="mn" role="tablist" aria-orientation="vertical" aria-label="Ayar bölümleri">
         <span class="ind" aria-hidden="true" :style="'transform: translateY(' + (secIndex * 60) + 'px)'"></span>
         <button class="mi" role="tab" x-show="d.inside" :aria-selected="sec === 'ag' ? 'true' : 'false'" aria-controls="cs-panel" @click="go('ag')" style="animation-delay: 100ms"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM12 3.5V6M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2L18 18M6 18l1.8-1.8M16.2 7.8L18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Ajanlar</span></button>
+        <button class="mi" role="tab" x-show="d.inside" :aria-selected="sec === 'gr' ? 'true' : 'false'" aria-controls="cs-panel" @click="go('gr')" style="animation-delay: 120ms"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 20.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8.3 7l7.4 4M8.3 17l7.4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Ajan grafiği</span></button>
         <button class="mi" role="tab" :aria-selected="sec === 'le' ? 'true' : 'false'" aria-controls="cs-panel" @click="go('le')" style="animation-delay: 140ms"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1M17.5 3.5v3.4h-3.4M6.5 20.5v-3.4h3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Öğrenme</span></button>
         <button class="mi" role="tab" x-show="d.inside" :aria-selected="sec === 'mo' ? 'true' : 'false'" aria-controls="cs-panel" @click="go('mo')" style="animation-delay: 180ms"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM10 4v3M14 4v3M10 17v3M14 17v3M4 10h3M4 14h3M17 10h3M17 14h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Yapay zekâ</span></button>
         <button class="mi" role="tab" :aria-selected="sec === 'pr' ? 'true' : 'false'" aria-controls="cs-panel" @click="go('pr')" style="animation-delay: 220ms"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5zM5 20c1.1-3.4 3.8-5.2 7-5.2s5.9 1.8 7 5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Profil</span></button>
@@ -73,8 +74,8 @@
 
       <template x-if="sec === 'ag'">
         <div :class="flown ? 'pv' : 'pv0'">
-          <div class="ph"><h2 class="disp">Ajanlar</h2><span class="pill" x-show="d.log.length" x-text="'Bugün ' + d.log.length + ' iş'"></span></div>
-          <div>
+          <div class="ph"><h2 class="disp">Ajanlar</h2></div>
+          <div class="ags">
             <template x-for="(a, i) in d.agents" :key="a.name">
               <div class="ar" :class="(a.on ? '' : 'off') + (flown ? '' : ' fly')">
                 <span class="ai" :style="flySt(i) + '; --c: var(--a' + i + ')'"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path :d="a.icon" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
@@ -85,15 +86,36 @@
               </div>
             </template>
           </div>
-          <button class="lgb" :aria-expanded="logOpen ? 'true' : 'false'" aria-controls="cs-log" @click="logOpen = !logOpen"><span>Bugünün kaydı</span><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
-          <div class="dr" :class="logOpen ? '' : 'shut'" id="cs-log"><div>
-            <div class="lgl" x-show="d.log.length">
-              <template x-for="(e, i) in d.log" :key="i">
-                <p class="le" :style="'animation-delay: ' + (80 + i * 55) + 'ms'"><span class="tm num" x-text="e.time"></span><span class="li" :style="'--c: var(--a' + e.agent + ')'"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path :d="d.agents[e.agent].icon" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span><b x-text="e.name"></b><span class="tx" x-text="e.text"></span></span></p>
+        </div>
+      </template>
+
+      <template x-if="sec === 'gr'">
+        <div class="pv">
+          <div class="ph"><h2 class="disp">Ajan grafiği</h2>
+            <div class="g3 gtb" role="group" aria-label="İş akışı" :style="'--n: ' + d.flow.graphs.length"><span class="th" aria-hidden="true" :style="'--i: ' + flowIndex"></span><template x-for="x in d.flow.graphs" :key="x.k"><button :aria-pressed="g === x.k ? 'true' : 'false'" @click="pickGraph(x.k)" x-text="x.label"></button></template></div>
+          </div>
+          <div class="gra" :class="g === 'chat' ? 'tall' : ''">
+            <div class="gsw" x-ref="graph" x-html="d.flow.graphs[flowIndex].svg" x-init="$nextTick(() => paint())"></div>
+            <div class="grl">
+              <h3>Bugünkü çalışmalar</h3>
+              <template x-for="r in d.flow.runs" :key="r.id">
+                <button class="grn" :aria-pressed="run && run.id === r.id ? 'true' : 'false'" @click="pickRun(r)"><span class="num" x-text="r.time"></span><b x-text="r.title"></b><span class="num" x-text="took(r.ms)"></span></button>
+              </template>
+              <p class="emp" x-show="!d.flow.runs.length">Bugün henüz bir çalışma yok. Koça bir şey yazınca izlediği yol burada görünür.</p>
+            </div>
+            <div class="grs">
+              <template x-if="run && run.graph === g">
+                <div :key="run.id">
+                  <h3>Adımlar</h3>
+                  <div class="lgl">
+                    <template x-for="(e, i) in run.steps" :key="run.id + i">
+                      <p class="le" :style="'animation-delay: ' + (i * 160) + 'ms'"><span class="tm num" x-text="took(e.ms)"></span><span class="li" :style="'--c: var(--a' + e.agent + ')'"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path :d="d.agents[e.agent].icon" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span><b x-text="e.name"></b><span class="tx" x-text="e.text"></span></span></p>
+                    </template>
+                  </div>
+                </div>
               </template>
             </div>
-            <p class="emp" x-show="!d.log.length">Bugün henüz bir iş yok. Sabah kontrolünden sonra ajanların adımları burada görünür.</p>
-          </div></div>
+          </div>
         </div>
       </template>
 
@@ -101,6 +123,7 @@
         <div class="pv">
           <div class="ph"><h2 class="disp">Öğrenme</h2><span class="msw"><span>Hafıza</span><button class="sw" role="switch" :aria-checked="d.memory ? 'true' : 'false'" aria-label="Hafıza" :disabled="busy" @click="toggleMemory()"><span class="tk"></span><span class="kn"></span></button></span></div>
           <div class="dr" :class="d.memory ? 'shut' : ''"><div><p class="note" style="margin: 0 0 14px"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v5M12 8h.01M12 20.5a8.5 8.5 0 1 1 0-17 8.5 8.5 0 0 1 0 17z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Hafıza kapalıyken öğrendiği kuralları kullanmaz.</span></p></div></div>
+          <div :class="d.inside ? 'lea' : ''">
           <div class="chc" x-show="d.inside">
             <p class="chh">Geri alınan öneriler</p>
             <template x-if="d.sim">
@@ -113,12 +136,15 @@
             </template>
             <p class="cap" x-show="!d.sim">Öğrenme deneyinin sonucu henüz yok.</p>
           </div>
+          <div>
           <h3>Öğrendikleri</h3>
           <div class="rls" :class="d.memory ? '' : 'dim'">
             <template x-for="(r, i) in d.rules" :key="r.id">
               <span class="rc" :class="out.includes(r.id) ? 'out' : ''" :style="'animation-delay: ' + (260 + i * 60) + 'ms'" :title="r.text"><svg class="ri" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path :d="r.icon" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span x-text="r.label"></span><button class="rx" :aria-label="'Unut: ' + r.label" @click="forget(r)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg></button></span>
             </template>
-            <p class="emp" x-show="!d.rules.length">Henüz kural yok. Koçun bir kararını geri aldıkça, nedenine göre kural öğrenir.</p>
+            <p class="emp" x-show="!d.rules.length">Henüz bir şey öğrenmedi. Koçun bir kararını geri aldıkça ya da sohbette kendinden söz ettikçe burada birikir.</p>
+          </div>
+          </div>
           </div>
         </div>
       </template>
@@ -162,6 +188,8 @@
         <div class="pv">
           <div class="ph"><h2 class="disp">Profil</h2><span class="src"><span class="sri"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M9 20.5h6M8.5 6h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 9.5V12l1.8 1.3" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span>Apple Sağlık</span><span class="stt" :class="d.profile.phone.state"><i></i><span x-text="d.profile.phone.text"></span></span></span></div>
 
+          <div class="two">
+          <div>
           <div class="pg">
             <template x-for="(k, i) in ['age', 'height_cm', 'weight_kg']" :key="k">
               <div class="whl" :style="'animation-delay: ' + (80 + i * 60) + 'ms'">
@@ -196,6 +224,8 @@
               </div>
             </div>
           </div></div>
+          </div>
+          <div>
           <h3>Antrenman</h3>
           <div class="pg">
             <template x-for="(k, i) in ['training_days', 'session_minutes', 'preferred_hour']" :key="k">
@@ -209,6 +239,12 @@
             <div><span class="sl">Ekipman</span><div class="g3" role="group" aria-label="Ekipman" :style="'--n: ' + d.profile.choices.equipment.length"><span class="th" aria-hidden="true" :style="thumb('equipment')"></span><template x-for="c in d.profile.choices.equipment" :key="c.k"><button :aria-pressed="p.equipment === c.k ? 'true' : 'false'" @click="choose('equipment', c.k)" x-text="c.label"></button></template></div></div>
             <div><span class="sl">Gün içinde ne kadar hareketlisin?</span><div class="g3" role="group" aria-label="Gün içinde ne kadar hareketlisin?" :style="'--n: ' + d.profile.choices.activity.length"><span class="th" aria-hidden="true" :style="thumb('activity')"></span><template x-for="c in d.profile.choices.activity" :key="c.k"><button :aria-pressed="p.activity === c.k ? 'true' : 'false'" @click="choose('activity', c.k)" x-text="c.label"></button></template></div></div>
           </div>
+          <div class="row2">
+            <div><span class="sl">Antrenman deneyimin</span><div class="g3" role="group" aria-label="Antrenman deneyimin" style="--n: 2"><span class="th" aria-hidden="true" :style="thumb('level')"></span><template x-for="c in d.profile.choices.level" :key="c.k"><button :aria-pressed="p.level === c.k ? 'true' : 'false'" @click="choose('level', c.k)" x-text="c.label"></button></template></div></div>
+            <div><span class="sl">Ağrıyan ya da zorlanan bir yerin var mı?</span><div class="ars" role="group" aria-label="Zorlanan bölge"><template x-for="a in d.profile.areas" :key="a.k"><button type="button" class="chip" :class="p.limitations.includes(a.k) ? 'on' : ''" :aria-pressed="p.limitations.includes(a.k) ? 'true' : 'false'" @click="toggleArea(a.k)" x-text="a.label"></button></template></div></div>
+          </div>
+          </div>
+          </div>
           <div class="svr"><button class="pr svb" :class="done ? 'done' : ''" :disabled="(!dirty && !done) || saving" @click="save()"><span class="a">Kaydet</span><span class="b"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Kaydedildi</span></span></button></div>
           <template x-if="reply">
             <div class="cr" :class="rk % 2 ? 'cA' : 'cB'" role="status"><span class="cav"><!--MARK:28--></span><p><b>Koç</b><span class="tx" x-text="reply"></span></p></div>
@@ -219,6 +255,8 @@
       <template x-if="sec === 'he' && d.account">
         <div class="pv">
           <div class="ph"><h2 class="disp">Hesap</h2></div>
+          <div class="two">
+          <div>
           <div class="hu">
             <span class="av disp" aria-hidden="true" x-text="initial"></span>
             <span class="hn"><b x-text="d.account.name"></b><span x-text="d.account.email"></span></span>
@@ -314,6 +352,8 @@
           </div>
           <p class="emp hxh">Son 3 ay yukarıdaki kestirmeyle gelir; bu dosya yalnız daha eski veriler ve Apple Watch antrenmanların için. iPhone'da Sağlık uygulamasını aç, sağ üstte profil resmine dokun ve en alttaki Tüm Sağlık Verilerini Dışa Aktar'ı seç. Oluşan zip dosyasını Dosyalar'a kaydet, sonra burada seç. Dosya okununca silinir; yalnız son 120 günün günlük özetleri ve antrenmanların kalır.</p>
 
+          </div>
+          <div>
           <template x-if="d.account.invites">
             <div>
               <h3>Davetliler</h3>
@@ -358,6 +398,8 @@
                 </div>
               </div>
             </div></div>
+          </div>
+          </div>
           </div>
         </div>
       </template>

@@ -19,6 +19,7 @@ import threading
 import time
 import traceback
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -31,7 +32,7 @@ from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from .. import dashboard as dash
-from . import antrenman, auth, gecmis, hedef
+from . import antrenman, auth, cards, gecmis, graphs, hedef
 from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
 from . import views
@@ -160,7 +161,7 @@ def page(request: Request, name: str, data: dict) -> HTMLResponse:
 def ana_page(request: Request):
     if hedef.needs_goal():              # yeni kullanıcı: önce boyunu, kilosunu ve hedefini girsin
         return RedirectResponse("/hedef", status_code=303)
-    return page(request, "ana", views.ana(toolbox(), llm()))
+    return page(request, "ana", ana_data())
 
 
 @app.get("/hedef", response_class=HTMLResponse)
@@ -184,6 +185,8 @@ def takvim_page(request: Request):
 @app.get("/ayarlar", response_class=HTMLResponse)
 def ayarlar_page(request: Request):
     data = ayarlar_view.ayarlar(_status.get("ok"))
+    if data["inside"]:
+        data["flow"] = graphs.view(clock.today())
     if config.AUTH:
         data["account"] = auth.account_view(request, auth.current_user(request))
     return page(request, "ayarlar", data)
@@ -208,8 +211,9 @@ def health():
 # --- ana sayfanın istekleri ------------------------------------------------------------------------
 
 @app.get("/api/ana")
-def api_ana():
-    return views.ana(toolbox(), llm())
+def ana_data() -> dict:
+    tb = toolbox()
+    return {**views.ana(tb, llm()), "cards": cards.view(tb)}
 
 
 class ChatIn(BaseModel):
@@ -239,7 +243,7 @@ def api_chat(body: ChatIn, request: Request):
     reply = state.get("reply", "")
     if request.headers.get("x-lang") == "en":
         reply = _english(reply, model)
-    return {"reply": reply, "page": views.ana(tb, model)}
+    return {"reply": reply, "action": views.chat_action(state), "page": ana_data()}
 
 
 class UndoIn(BaseModel):
@@ -259,7 +263,7 @@ def api_undo(action_id: int, body: UndoIn):
     state = views.coach(today, ready)
     state["text"] = dash.relative(res["message"], today)       # "16 Aralık Çarşamba" -> "yarın"
     return {"message": state["text"], "coach": state, "ready": views.ready_view(ready),
-            "chips": views.chips(state["state"], state.get("kind"))}
+            "chips": views.chips(state["state"], state.get("kind")), "cards": cards.view(tb)}
 
 
 class WaterIn(BaseModel):
@@ -333,15 +337,20 @@ def api_shopping(item_id: int, body: ShopIn):
     return {"ok": True}
 
 
+class WeeklyIn(BaseModel):
+    first: bool = False         # yeni kullanıcının ilk planı: cumaya kadar bu haftanın kalanı da planlanır
+
+
 @app.post("/api/weekly")
-def api_weekly():
-    """Gelecek haftanın planı (normalde pazar akşamı kendiliğinden yapılır): antrenmanlar, menü, alışveriş listesi."""
-    tb, model = toolbox(), llm()
+def api_weekly(body: WeeklyIn):
+    """Haftalık plan (normalde pazar akşamı kendiliğinden yapılır): antrenmanlar, menü, alışveriş listesi."""
+    tb, model, today = toolbox(), llm(), clock.today()
+    week = 0 if body.first and today.weekday() <= 4 else 1
     try:
-        r = head_coach.weekly(clock.today(), tb, model)
+        r = head_coach.weekly(today, tb, model, clock.monday_of(today) + timedelta(days=7 * week))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(503, "Haftalık plan şu an yapılamadı. Biraz sonra tekrar dene.") from e
-    return {"summary": r.get("summary", ""), "page": takvim_view.takvim(tb, model, 1)}
+    return {"summary": r.get("summary", ""), "page": takvim_view.takvim(tb, model, week)}
 
 
 # --- ayarlar sayfasının istekleri ------------------------------------------------------------------
@@ -373,8 +382,8 @@ def api_memory(body: SwitchIn):
 @app.post("/api/rules/{rule_id}/forget")
 def api_forget_rule(rule_id: str):
     if not memory.forget(rule_id):
-        raise HTTPException(404, "Bu kural yok.")
-    return {"rules": ayarlar_view.rules()}
+        raise HTTPException(404, "Bu kayıt yok.")
+    return {"rules": ayarlar_view.learned()}
 
 
 class ModelIn(BaseModel):
@@ -393,7 +402,7 @@ def api_model(body: ModelIn):
 @app.post("/api/profile")
 def api_profile(body: dict = Body(...)):
     try:
-        reply = ayarlar_view.save_profile(body)
+        reply = ayarlar_view.save_profile(body, toolbox())
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     return {"reply": reply, "profile": ayarlar_view.profile_view(clock.today())}

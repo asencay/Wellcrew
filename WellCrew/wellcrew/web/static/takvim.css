@@ -12,6 +12,7 @@
 .cn .lay2 { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start }
 .cn .wk { flex: 999 1 640px; min-width: 0 }
 .cn .side { flex: 1 1 320px; max-width: 340px; min-width: 0 }
+@media (min-width: 1680px) { .cn .side { flex: 0 0 400px; max-width: 400px } }
 .cn .wscroll { overflow-x: auto; padding: 4px; margin: -4px }
 .cn .wgrid { min-width: 640px }
 
@@ -142,6 +143,7 @@
 .cn .xr .xd { color: #6E6782; white-space: nowrap }
 .cn .xr b { font-weight: 500 }
 .cn .xr .xk { color: #574F68 }
+.cn .xr .xh { grid-column: 2 / -1; font-size: 13.5px; line-height: 1.45; color: #6E6782 }      /* yeni başlayana tarif */
 .cn .mn { margin-top: 18px }
 .cn .mnh { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: #574F68; padding-bottom: 4px }
 .cn .mnh span:first-child { font-weight: 600; color: #211A2C }

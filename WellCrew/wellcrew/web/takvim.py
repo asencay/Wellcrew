@@ -10,7 +10,7 @@ a koçun işi (ör. yemek hazırlığı), g koçun taşıdığı antrenmanın es
 from datetime import date, timedelta
 
 from .. import clock, db
-from ..catalog import MEAL_SLOTS
+from ..catalog import HOW, MEAL_SLOTS
 from ..clock import MONTHS, WEEKDAYS
 from ..metrics import fmt
 from .. import dashboard as dash
@@ -133,7 +133,9 @@ def move_card(a: dict, today: date, days: list[date]) -> dict:
 # --- günün listesi ------------------------------------------------------------------------------------
 
 def exercises(ev: dict, sessions: dict) -> list[dict]:
-    """Antrenmanın hareketleri: '3×8', 'Squat', '80 kg' (koçun notu üstüne gelince görünür)."""
+    """Antrenmanın hareketleri: '3×8', 'Squat', '80 kg' (koçun notu üstüne gelince görünür). Yeni başlayana
+    hareketin tek cümlelik tarifi de gider."""
+    beginner = db.get_profile()["level"] == "yeni"
     xs = (ev.get("details") or {}).get("exercises") or (sessions.get(ev["id"]) or {}).get("exercises") or []
     out = []
     for x in xs:
@@ -142,7 +144,8 @@ def exercises(ev: dict, sessions: dict) -> list[dict]:
         else:
             dose = ""
         kg = f"{x['weight_kg']:g}".replace(".", ",") + " kg" if x.get("weight_kg") else ""
-        out.append({"dose": dose, "name": cap(x["name"]), "kg": kg, "note": x.get("note", "")})
+        out.append({"dose": dose, "name": cap(x["name"]), "kg": kg, "note": x.get("note", ""),
+                    "how": HOW.get(x["name"], "") if beginner else ""})
     return out
 
 

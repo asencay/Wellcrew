@@ -95,16 +95,34 @@
 .cn .sw[aria-checked="true"] .kn { transform: translateX(22px) }
 .cn .sw:disabled { opacity: 1 }
 
-/* Bugünün kaydı */
-.cn .lgb { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; margin-top: 12px; padding: 0 18px; border: 0; border-radius: 16px; background: #F7F6FA; color: #211A2C; font-weight: 600; font-size: 15.5px; animation: rise 480ms var(--eo) 760ms backwards }
-.cn .lgb svg { transition: transform 360ms var(--eo) }
-.cn .lgb[aria-expanded="true"] svg { transform: rotate(180deg) }
+/* Ajan grafiği: iş akışının çizimi (graphs.py), bugünkü çalışmalar ve seçilen çalışmanın adımları */
+.cn .g3.gtb { margin: 0; width: min(100%, 460px) }
+.cn .gra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 32px; align-items: start }
+.cn .gsw { overflow-x: auto }
+.cn .gsv { display: block; width: 100%; min-width: 760px; height: auto }
+.cn .gn rect { fill: #FFFFFF; stroke: #D3CCDF; stroke-width: 1.5 }
+.cn .gn circle { fill: var(--c) }
+.cn .gn text { font-size: 13.5px; font-weight: 500; fill: #211A2C }
+.cn .ge { fill: none; stroke: #C9C2D6; stroke-width: 1.6 }
+.cn .ge.cond { stroke-dasharray: 5 4 }
+.cn .gn rect, .cn .gn circle, .cn .gn text, .cn .ge { transition: fill 260ms ease, stroke 260ms ease, opacity 260ms ease }
+.cn .ran .gn:not(.on), .cn .ran .ge:not(.on) { opacity: .5 }
+.cn .gn.on rect { fill: var(--c); stroke: var(--c) }
+.cn .gn.on circle { fill: #FFFFFF }
+.cn .gn.on text { fill: #FFFFFF; font-weight: 600 }
+.cn .ge.on { stroke: #211A2C; stroke-width: 2.4; stroke-dasharray: none }
+.cn .gn.on *, .cn .ge.on { transition-delay: calc(var(--i, 0) * 160ms) }
+.cn .grl h3, .cn .grs h3 { margin: 12px 0 8px }
+.cn .grn { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 14px; border: 0; border-radius: 14px; background: transparent; text-align: left; font-size: 15px }
+.cn .grn span { font-size: 14px; color: #6E6782 }
+.cn .grn b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cn .grn[aria-pressed="true"] { background: #F2EFF7 }
+.cn .grn[aria-pressed="true"] b { font-weight: 600 }
 .cn .lgl { position: relative; padding: 10px 0 2px }
-.cn .lgl::before { content: ""; position: absolute; left: 73px; top: 32px; bottom: 24px; width: 2px; background: #ECE8F3; transform-origin: top }
-.cn .dr:not(.shut) .lgl::before { animation: lnD 720ms var(--eo) backwards }
+.cn .lgl::before { content: ""; position: absolute; left: 81px; top: 32px; bottom: 24px; width: 2px; background: #ECE8F3; transform-origin: top }
 @keyframes lnD { from { transform: scaleY(0) } }
-.cn .le { position: relative; display: grid; grid-template-columns: 48px 28px minmax(0, 1fr); align-items: center; column-gap: 12px; min-height: 44px; margin: 0; padding: 4px 0; font-size: 15px; line-height: 1.4 }
-.cn .dr:not(.shut) .le { animation: rise 440ms var(--eo) backwards }
+.cn .le { position: relative; display: grid; grid-template-columns: 56px 28px minmax(0, 1fr); align-items: center; column-gap: 12px; min-height: 44px; margin: 0; padding: 4px 0; font-size: 15px; line-height: 1.4 }
+.cn .le { animation: rise 440ms var(--eo) backwards }
 .cn .le .tm { font-size: 14px; color: #6E6782 }
 .cn .le .li { width: 28px; height: 28px; border-radius: 50%; background: var(--c, var(--ink)); display: grid; place-items: center }
 .cn .le .li path { stroke: #FFFFFF }
@@ -232,6 +250,7 @@
 .cn .hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 22px }
 .cn .pn .hdr h3 { margin: 0 }
 .cn .hdr .hka { text-decoration: none; display: inline-flex; align-items: center; min-height: 40px }
+.cn .ars { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
 .cn .pace { margin: 10px 0 0; font-size: 14px; color: #574F68 }
 .cn .pace.warn { color: #A23B17 }
 .cn .g3 .th { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n)); border-radius: 999px; background: var(--ink); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 420ms var(--eio) }
@@ -262,7 +281,7 @@
   .cn .dl:hover { border-color: #8F2D0B !important }
   .cn .yl:hover { text-decoration: underline }
   .cn .old:hover { background: #ECE8F3; color: #211A2C }
-  .cn .lgb:hover { background: #F0EDF5 }
+  .cn .grn[aria-pressed="false"]:hover { background: #F7F6FA }
   .cn .rx:hover { background: #E4DEEE; color: #211A2C }
   .cn .mo[aria-checked="false"]:not(:disabled):hover { box-shadow: inset 0 0 0 1.5px #8C84A0 }
   .cn .stb:not(:disabled):hover { border-color: #211A2C }
@@ -353,8 +372,6 @@
   .cn .pn { padding: 22px 18px 24px; border-radius: 26px }
   .cn .mg, .cn .pg, .cn .pg2, .cn .row2 { grid-template-columns: minmax(0, 1fr) }
   .cn .fn b { font-size: 14px }
-  .cn .le { grid-template-columns: 44px 28px minmax(0, 1fr) }
-  .cn .lgl::before { left: 69px }
   .cn .g3 button { font-size: 14px }
   .cn .mn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible }
   .cn .mi { padding: 0 14px }
@@ -371,4 +388,22 @@
   .cn .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 28px }
   .cn .g4 .th { bottom: auto; width: calc((100% - 8px) / 2); height: calc((100% - 8px) / var(--rows, 2)); border-radius: 24px; transform: translate(calc(var(--c, 0) * 100%), calc(var(--r, 0) * 100%)) }
   .cn .g4 button { border-radius: 24px }
+}
+
+/* Geniş ekran: bölümler iki sütuna açılır, sağ ve sol boş kalmaz */
+@media (min-width: 1680px) {
+  .cn .st { grid-template-columns: 264px minmax(0, 1fr) }
+  .cn .ags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 56px }
+  .cn .ags .ar:nth-of-type(2) { border-top: 0 }
+  .cn .ar.fly .ai { animation-name: rise }
+  .cn .gra { grid-template-columns: minmax(0, 1fr) 420px; grid-template-areas: "g r" "s r"; grid-template-rows: auto 1fr }
+  .cn .gra.tall { grid-template-areas: "g r" "g s" }
+  .cn .gsw { grid-area: g }
+  .cn .grl { grid-area: r }
+  .cn .grs { grid-area: s }
+  .cn .grl h3 { margin-top: 0 }
+  .cn .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px }
+  .cn .two > div > h3:first-child, .cn .two > div > template:first-child + div > h3 { margin-top: 0 }
+  .cn .lea { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 0 56px }
+  .cn .lea h3 { margin-top: 0 }
 }

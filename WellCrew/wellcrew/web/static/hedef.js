@@ -3,7 +3,7 @@
    3) haftan. Kaydetme Ayarlar > Profil'deki gibi /api/profile ile olur; sonra koçun cevabı ve ana sayfa. */
 
 const KEYS = ["age", "height_cm", "weight_kg", "target_weight_kg", "weeks_to_target", "training_days",
-  "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity"];
+  "session_minutes", "preferred_hour", "sex", "goal", "equipment", "activity", "level", "limitations"];
 const WEIGHT_GOALS = ["kilo_ver", "kilo_al"];
 const trNum = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ","));
 
@@ -65,6 +65,10 @@ document.addEventListener("alpine:init", () => {
       if (this.p[k] === v) return;
       this.p[k] = v;
       if (k === "goal" && WEIGHT_GOALS.includes(v)) this.defaultTarget();
+    },
+    toggleArea(k) {
+      const on = this.p.limitations.includes(k);
+      this.p.limitations = on ? this.p.limitations.filter((x) => x !== k) : [...this.p.limitations, k].sort();
     },
     get goals() { return this.d.choices.goal; },
     get weightGoal() { return WEIGHT_GOALS.includes(this.p.goal); },

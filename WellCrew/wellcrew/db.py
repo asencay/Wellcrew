@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import config
+from . import clock, config
 from .metrics import COLUMNS as METRIC_COLUMNS
 
 SCHEMA = """
@@ -323,7 +323,8 @@ def log_action(routine, agent, action_type, summary, reason, payload) -> int:
     with connect() as c:
         cur = c.execute(
             "INSERT INTO actions (ts,routine,agent,action_type,summary,reason,payload) VALUES (?,?,?,?,?,?,?)",
-            (now(), routine, agent, action_type, summary, reason, json.dumps(payload, ensure_ascii=False)))
+            (clock.now().isoformat(), routine, agent, action_type, summary, reason,
+             json.dumps(payload, ensure_ascii=False)))
         return cur.lastrowid
 
 
@@ -383,7 +384,6 @@ LOG_DAYS = 30
 
 def add_log(run_id, graph, title, node, lines: list[str], ms):
     """Bir iş akışı adımını yazar (adımın birden çok satırı olabilir). 30 günden eski kayıtlar silinir."""
-    from . import clock
     with connect() as c:
         c.executemany("INSERT INTO agent_log (run_id,ts,graph,title,node,text,ms) VALUES (?,?,?,?,?,?,?)",
                       [(run_id, clock.now().isoformat(), graph, title[:90], node, line, ms) for line in lines or [""]])

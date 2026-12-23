@@ -26,7 +26,55 @@
   <div class="top-r"><span class="smp" x-show="d.demo">Örnek veri</span><!--ME--></div>
 </header>
 
-<main>
+<main class="lyt">
+<!-- Sol sütun: yeni kullanıcının adımları, sıradaki antrenman, bu hafta (cards.py) -->
+<aside class="rail" aria-label="Planın">
+  <template x-if="d.cards.start">
+    <section class="cd cs">
+      <div class="ch"><h2 class="disp">Başlarken</h2><span class="num" x-text="(d.cards.start.steps.length - d.cards.start.left) + '/' + d.cards.start.steps.length"></span></div>
+      <ol class="stp">
+        <template x-for="(s, i) in d.cards.start.steps" :key="s.title">
+          <li :class="s.done ? 'ok' : (i === nextStep ? 'now' : '')">
+            <span class="sn num"><span x-show="!s.done" x-text="i + 1"></span><span x-show="s.done"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></span>
+            <span class="sx"><b x-text="s.title"></b><span x-show="!s.done" x-text="s.sub"></span></span>
+            <template x-if="!s.done && s.href"><a class="sg" :href="s.href" x-text="'Aç'" :aria-label="s.title"></a></template>
+            <template x-if="!s.done && s.do"><button class="sg" :disabled="busy" @click="s.do === 'plan' ? firstPlan() : focusChat()" x-text="s.do === 'plan' ? 'Planla' : 'Yaz'" :aria-label="s.title"></button></template>
+            <template x-if="!s.done && s.count"><span class="sc num" x-text="s.count"></span></template>
+          </li>
+        </template>
+      </ol>
+    </section>
+  </template>
+
+  <section class="cd">
+    <div class="ch"><h2 class="disp">Sıradaki antrenman</h2><a class="lnk" href="/takvim">Takvim</a></div>
+    <template x-if="d.cards.next">
+      <div>
+        <p class="nx"><i :class="'k-' + d.cards.next.kind" aria-hidden="true"></i><b x-text="d.cards.next.title"></b></p>
+        <p class="nw num"><span x-text="d.cards.next.when"></span><span x-text="d.cards.next.minutes + ' dk'"></span></p>
+        <ul class="exs">
+          <template x-for="e in d.cards.next.ex" :key="e.name"><li><span x-text="e.name"></span><b class="num" x-text="[e.dose, e.kg].filter(Boolean).join(', ')"></b></li></template>
+        </ul>
+        <p class="cm" x-show="d.cards.next.more" x-text="'+' + d.cards.next.more + ' hareket'"></p>
+      </div>
+    </template>
+    <template x-if="!d.cards.next">
+      <div><p class="ce">Takvimde sırada bir antrenman yok.</p><button class="gh" x-show="!d.cards.start" :disabled="busy" @click="firstPlan()">Haftamı planla</button></div>
+    </template>
+  </section>
+
+  <section class="cd">
+    <div class="ch"><h2 class="disp">Bu hafta</h2></div>
+    <ul class="wds">
+      <template x-for="w in d.cards.week.days" :key="w.wd"><li :class="w.state + (w.today ? ' td' : '')"><span x-text="w.wd"></span><b class="num"><span x-show="w.state !== 'done'" x-text="w.n"></span><span x-show="w.state === 'done'" aria-label="yapıldı"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></b></li></template>
+    </ul>
+    <template x-for="b in d.cards.week.bars" :key="b.label">
+      <div class="br"><p><span x-text="b.label"></span><b class="num" x-text="b.now + '/' + b.goal + (b.unit ? ' ' + b.unit : '')"></b></p><span class="bt" aria-hidden="true"><i :style="'--p: ' + Math.min(1, b.now / b.goal)"></i></span></div>
+    </template>
+  </section>
+</aside>
+
+<div class="mid">
 <section class="hero" aria-label="Bugün">
 
   <!-- Kutulardan çekirdeğe akan çizgiler (her kutunun kendi renginde) -->
@@ -80,7 +128,7 @@
        çoğalınca sayfanın en altında kalıyordu (Ahmet, 16 Aralık). -->
   <div class="mbk">
     <template x-if="q && mode === 'ans'"><div class="you"><span><b>Sen:</b> <span x-text="q"></span></span><button class="yx" aria-label="Günün özetine dön" @click="toDay()"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></div></template>
-    <div class="msg" :class="msgLong ? 'long' : ''" aria-live="polite">
+    <div class="msg" :class="(msgLong ? 'long' : '') + (text.includes('\n') ? ' list' : '')" aria-live="polite">
       <template x-if="thinking"><span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="sr">Koç düşünüyor</span></span></template>
       <template x-for="ln in lines" :key="ln.k"><p class="ln" :class="ln.li ? 'li' : ''"><template x-for="w in ln.words" :key="w.k"><span class="wd" :style="w.st" x-text="w.t"></span></template></p></template>
     </div>
@@ -92,16 +140,16 @@
         <div class="pill"><span class="pi" style="background: #ECE8F3"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M5.6 7.6l1.4 1.4M18.4 7.6L17 9M3 15h2.5M18.5 15H21M7.5 15a4.5 4.5 0 019 0M3 19h18" fill="none" stroke="#2A1F3D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt">Sabah kontrolü</span><button class="pb" @click="runMorning()" :disabled="busy"><span x-show="!busy">Şimdi yap</span><span class="dots" x-show="busy" aria-label="Koç çalışıyor"><i></i><i></i><i></i></span></button></div>
       </div>
       <div class="lay" :class="pill === 'moved' ? '' : 'off'" :aria-hidden="pill === 'moved' ? 'false' : 'true'">
-        <div class="pill"><span class="pi" style="background: #FBE9DE"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c0-5 3.6-8.5 8.5-8.5H19M15.5 3L19 6.5 15.5 10" fill="none" stroke="#C2500B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="d.coach.pill"></span><button class="pb" @click="stopReplay(); pill = 'ask'">Geri al</button></div>
+        <div class="pill"><span class="pi" style="background: #FBE9DE"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c0-5 3.6-8.5 8.5-8.5H19M15.5 3L19 6.5 15.5 10" fill="none" stroke="#C2500B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="act.pill"></span><button class="pb" @click="stopReplay(); pill = 'ask'">Geri al</button></div>
       </div>
       <div class="lay" :class="pill === 'ask' ? '' : 'off'" :aria-hidden="pill === 'ask' ? 'false' : 'true'">
         <div class="pill" style="padding-left: 18px; gap: 8px"><span class="pt" style="margin-right: 4px">Neden?</span>
-          <template x-for="(r, i) in (d.coach.reasons || [])" :key="r.code"><button class="rs" :style="'animation-delay: ' + (60 + i * 55) + 'ms'" :disabled="busy" @click="undo(r.code)" x-text="r.label"></button></template>
+          <template x-for="(r, i) in (act.reasons || [])" :key="r.code"><button class="rs" :style="'animation-delay: ' + (60 + i * 55) + 'ms'" :disabled="busy" @click="undo(r.code)" x-text="r.label"></button></template>
           <button class="xb2" aria-label="Vazgeç" @click="pill = 'moved'"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
         </div>
       </div>
       <div class="lay" :class="pill === 'undone' ? '' : 'off'" :aria-hidden="pill === 'undone' ? 'false' : 'true'">
-        <div class="pill" style="padding-right: 20px"><span class="pi" style="background: #DDF1E9"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0B7A4E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="d.coach.undonePill || d.coach.pill"></span></div>
+        <div class="pill" style="padding-right: 20px"><span class="pi" style="background: #DDF1E9"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0B7A4E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="act.undonePill || act.pill"></span></div>
       </div>
     </div>
     <div class="askw">
@@ -203,6 +251,38 @@
     </div>
   </div>
 </section>
+
+</div>
+
+<!-- Sağ sütun: bugünün menüsü, koçun yaptıkları ve bildikleri (cards.py) -->
+<aside class="rail" aria-label="Menü ve koç">
+  <section class="cd">
+    <div class="ch"><h2 class="disp">Bugünün menüsü</h2></div>
+    <template x-if="d.cards.menu">
+      <div>
+        <ul class="mnu"><template x-for="m in d.cards.menu.meals" :key="m.slot"><li><span x-text="m.slot"></span><b x-text="m.dish"></b></li></template></ul>
+        <p class="cm num" x-text="d.cards.menu.total"></p>
+      </div>
+    </template>
+    <template x-if="!d.cards.menu"><p class="ce">Haftalık plan yapılınca günün yemekleri burada görünür.</p></template>
+  </section>
+
+  <section class="cd">
+    <div class="ch"><h2 class="disp">Koçun yaptıkları</h2></div>
+    <ul class="dn">
+      <template x-for="a in d.cards.done" :key="a.id">
+        <li :class="a.undone ? 'un' : ''"><span class="di" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path :d="a.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="dt"><b x-text="a.text"></b><span class="num" x-text="a.when + (a.undone ? ', geri aldın' : '')"></span></span></li>
+      </template>
+    </ul>
+    <p class="ce" x-show="!d.cards.done.length">Koç takviminde henüz bir değişiklik yapmadı.</p>
+  </section>
+
+  <section class="cd">
+    <div class="ch"><h2 class="disp">Koçun bildikleri</h2><a class="lnk" href="/ayarlar#ogrenme">Düzenle</a></div>
+    <ul class="kn"><template x-for="k in d.cards.knows" :key="k.label"><li><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path :d="k.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span x-text="k.label"></span></li></template></ul>
+    <p class="ce" x-show="!d.cards.knows.length">Kendinden söz et, aklında tutar: "Pazartesi akşamları futbol oynuyorum."</p>
+  </section>
+</aside>
 
 </main>
 

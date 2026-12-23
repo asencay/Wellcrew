@@ -110,7 +110,11 @@
   <!-- 3. Haftan -->
   <section class="hs" x-show="n === 3">
     <h1 class="disp">Haftan</h1>
-    <p class="lead">Koç antrenmanlarını takvimine bu günlere ve saate göre yerleştirir.</p>
+    <p class="lead">Koç antrenmanlarını takvimine bunlara göre yerleştirir.</p>
+    <div class="row2">
+      <div><span class="sl">Antrenman deneyimin</span><div class="g3" role="group" aria-label="Antrenman deneyimin" style="--n: 2"><span class="th" aria-hidden="true" :style="thumb('level')"></span><template x-for="c in d.choices.level" :key="c.k"><button :aria-pressed="p.level === c.k ? 'true' : 'false'" @click="choose('level', c.k)" x-text="c.label"></button></template></div></div>
+      <div><span class="sl">Ağrıyan ya da zorlanan bir yerin var mı?</span><div class="ars" role="group" aria-label="Zorlanan bölge"><template x-for="a in d.areas" :key="a.k"><button type="button" class="chip" :class="p.limitations.includes(a.k) ? 'on' : ''" :aria-pressed="p.limitations.includes(a.k) ? 'true' : 'false'" @click="toggleArea(a.k)" x-text="a.label"></button></template></div></div>
+    </div>
     <div class="pg">
       <template x-for="(k, i) in ['training_days', 'session_minutes', 'preferred_hour']" :key="k">
         <div class="sb" :style="'animation-delay: ' + (60 + i * 60) + 'ms'">

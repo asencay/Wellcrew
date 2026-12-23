@@ -340,8 +340,11 @@ def test_ayarlar_page_html(low_day, client):
     d = _page_data(r.text)
     assert len(d["agents"]) == 8 and all(a["on"] for a in d["agents"])
     assert [a["name"] for a in d["agents"] if not a["lock"]] == ["Toparlanma ajanı", "Takvim ajanı"]
-    # bugünün kaydı: sabah kontrolünün adımları, sabah saatiyle
-    assert d["log"] and d["log"][0]["time"] == "07:30" and d["log"][0]["name"] == "Toparlanma ajanı"
+    # ajan grafiği: üç iş akışının çizimi ve bugünkü çalışmalar (sabah kontrolü, sabah saatiyle)
+    assert [g["k"] for g in d["flow"]["graphs"]] == ["chat", "morning", "weekly"]
+    run = d["flow"]["runs"][0]
+    assert run["graph"] == "morning" and run["time"] == "07:30" and run["steps"][0]["name"] == "Toparlanma ajanı"
+    assert run["path"] == ["measure", "decide", "act", "check", "notify"]
     assert d["sim"] is None and d["memory"] is True and d["rules"] == []
     assert d["profile"]["phone"] == {"state": "demo", "text": "Örnek veri"}
     assert client.get("/static/ayarlar.js").status_code == 200 and client.get("/static/ayarlar.css").status_code == 200
@@ -377,11 +380,20 @@ def test_icons_are_served(client):
         assert r.headers["content-type"] == "image/png" and _png_size(r.content) == icon["sizes"]
 
 
-def test_log_adds_last_chat_job(low_day, client):
+def test_graph_shows_the_path_of_a_chat_message(low_day, client):
+    """Her düğümün çizimde yeri var; günlükteki yol çizimdeki düğüm ve ok adlarıyla eşleşir."""
+    from wellcrew.web import graphs
     client.post("/api/chat", json={"text": "Dün kaç adım attım?"}, headers=H)
-    from wellcrew.web import ayarlar
-    names = [e["name"] for e in ayarlar.log(clock.today())]
-    assert names[0] == "Toparlanma ajanı" and "Veri ajanı" in names
+    run = graphs.runs(clock.today().isoformat())[0]
+    assert run["graph"] == "chat" and run["title"] == "Dün kaç adım attım?"
+    assert run["path"] == ["safety_scan", "router", "data", "safety_review"]
+    for name in graphs.TITLES:
+        nodes = [n for n in graphs.compiled(name).get_graph().nodes if not n.startswith("__")]
+        svg = graphs.svg(name)
+        assert all(f'data-n="{n}"' in svg for n in nodes)
+        assert set(nodes) <= set(graphs.OWNER)
+    svg = graphs.svg("chat")
+    assert all(f'data-e="{a}>{b}"' in svg for a, b in zip(run["path"], run["path"][1:]))
 
 
 def test_learning_chart_reads_simulation_results():
@@ -423,7 +435,7 @@ def test_model_choice(client):
 def test_profile_save(client):
     body = {"age": 23, "height_cm": 180, "weight_kg": 76.5, "target_weight_kg": 70, "weeks_to_target": 12,
             "training_days": 3, "session_minutes": 45, "preferred_hour": 19, "sex": "male", "goal": "kas",
-            "equipment": "dambil", "activity": "az"}
+            "equipment": "dambil", "activity": "az", "level": "yeni", "limitations": []}
     r = client.post("/api/profile", json=body, headers=H)
     assert r.status_code == 200
     reply = r.json()["reply"]
@@ -539,3 +551,58 @@ def test_manual_event_input_is_checked(client):
                  {"date": day, "time": "18:00", "minutes": 60, "title": ""},
                  {"date": "2030-01-01", "time": "18:00", "minutes": 60, "title": "uzak"}]:
         assert client.post("/api/etkinlik", headers=H, json=body).status_code == 422, body
+
+
+# --- ana sayfanın yan kartları (cards.py) ---------------------------------------------------------------
+
+def test_side_cards_with_data(low_day, client):
+    c = client.get("/api/ana").json()["cards"]
+    assert c["start"] is None                                   # örnek veride "Başlarken" yok
+    assert c["next"]["title"] == "Hafif seans" and c["next"]["when"] == "Bugün 18:00"
+    assert [d["state"] for d in c["week"]["days"]].count("done") >= 1
+    assert [b["label"] for b in c["week"]["bars"]] == ["Kuvvet antrenmanı", "Hareket"]
+    assert len(c["menu"]["meals"]) == 4
+    assert any("taşıdım" in a["text"] for a in c["done"])
+
+
+def test_new_user_steps_and_first_week(client):
+    """Boş hesap: sıradaki adımlar görünür; "İlk haftanı planla" bu haftanın kalan günlerine plan yapar."""
+    steps = client.get("/api/ana").json()["cards"]["start"]["steps"]
+    assert [s["done"] for s in steps] == [False] * 5
+    r = client.post("/api/weekly", json={"first": True}, headers=H)
+    assert r.status_code == 200
+    today, days = clock.today(), r.json()["page"]["days"]
+    assert not any(d["ev"] for d in days if d["date"] < today.isoformat())
+    steps = client.get("/api/ana").json()["cards"]["start"]["steps"]
+    assert steps[2]["done"] and not steps[3]["done"]
+
+
+def test_injury_from_chat_changes_the_plan_and_can_be_undone(low_day, client):
+    r = client.post("/api/chat", json={"text": "dizim ağrıyor"}, headers=H).json()
+    assert r["action"]["pill"].endswith("bölgeni zorlayan hareketleri çıkardım")
+    assert db.get_profile()["limitations"] == ["diz"]
+    u = client.post(f"/api/actions/{r['action']['actionId']}/undo", json={"reason": "diger"}, headers=H)
+    assert u.status_code == 200 and db.get_profile()["limitations"] == []
+
+
+def test_injury_in_profile_changes_the_plan(low_day, client):
+    v = _page_data(client.get("/ayarlar").text)["profile"]["v"]
+    r = client.post("/api/profile", json={**v, "limitations": ["diz"]}, headers=H)
+    assert "Takvimindeki antrenmanlardan diz bölgeni zorlayan hareketleri çıkardım" in r.json()["reply"]
+    names = {x["name"].lower() for d in client.get("/api/takvim").json()["days"] for row in d["rows"] for x in row["ex"]
+             if d["date"] >= clock.today().isoformat()}
+    assert "squat" not in names
+    assert client.post("/api/profile", json={**v, "limitations": ["kulak"]}, headers=H).status_code == 400
+
+
+def test_beginner_sees_how_to_do_each_exercise(low_day, client):
+    rows = lambda: [x for d in client.get("/api/takvim").json()["days"] for r in d["rows"] for x in r["ex"]]   # noqa: E731
+    assert not any(x["how"] for x in rows())
+    db.save_profile({"level": "yeni"})
+    assert any(x["how"] for x in rows())
+
+
+def test_facts_from_chat_can_be_forgotten(client):
+    key = memory.add("bilgi", "Pazartesi akşamları futbol oynuyor.")
+    assert [r["label"] for r in _page_data(client.get("/ayarlar").text)["rules"]] == ["Pazartesi akşamları futbol oynuyor"]
+    assert client.post(f"/api/rules/{key}/forget", headers=H).json() == {"rules": []}
