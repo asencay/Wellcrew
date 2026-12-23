@@ -68,7 +68,7 @@ def learn(action: dict, reason_code: str, reason_text: str = "", llm=None) -> li
 
     if reason_code == "saat_uymuyor" and "slot" in ctx:
         same = [f for f in db.feedback_by_code(reason_code) if f["context"].get("slot") == ctx["slot"]]
-        avoided = {r["params"]["slot"] for r in rules("avoid_slot")}
+        avoided = {r["params"]["slot"] for r in rules("avoid_slot") if r["params"].get("weekday") is None}
         if (len(same) >= config.LEARN_THRESHOLD and ctx["slot"] not in avoided
                 and len(avoided) < len(SLOTS) - 1):
             learned.append(_add("avoid_slot", {"slot": ctx["slot"]},
@@ -114,7 +114,9 @@ def rule_from_text(text: str, llm=None):
             "this hour, value = hour 0-23), latest_start_hour (no workouts starting after this hour), "
             "avoid_weekday (value = 0 Monday ... 6 Sunday), avoid_slot (value = morning, afternoon or evening), "
             "exclude_food (value = food name in Turkish), exclude_exercise (value = exercise name), "
-            "none (no clear rule). Never invent a rule the text does not state."},
+            "none (no clear rule). weekday: 0 Monday ... 6 Sunday if the avoid_slot rule is only for that day, else null. "
+            "A regular activity blocks its own time only: 'Pazartesi akşamları futbol oynuyorum' = avoid_slot, evening, "
+            "weekday 0. Never invent a rule the text does not state."},
         {"role": "user", "content": text},
     ]
     try:
@@ -135,7 +137,8 @@ def rule_from_text(text: str, llm=None):
             day = int(float(v))
             return _add("avoid_weekday", {"weekday": day}, f"{WEEKDAYS[day]} günlerine antrenman koyma")
         if r.rule_type == "avoid_slot" and v in SLOTS:
-            return _add("avoid_slot", {"slot": v}, f"{SLOTS[v].capitalize()} saatlerine antrenman koyma")
+            slot = SLOTS[v].capitalize() if r.weekday is None else f"{WEEKDAYS[r.weekday]} {SLOTS[v]}"
+            return _add("avoid_slot", {"slot": v, "weekday": r.weekday}, f"{slot} saatlerine antrenman koyma")
         if r.rule_type == "exclude_food":
             return _add("exclude_food", {"food": v.lower()}, f"'{v}' içeren yemekleri menüye koyma")
         if r.rule_type == "exclude_exercise":
@@ -153,7 +156,7 @@ def readiness_offset() -> int:
 def constraints() -> dict:
     """Ajanların uyması gereken öğrenilmiş kurallar. Bellek kapalıysa hep varsayılanlar döner."""
     c = {"earliest_hour": config.DAY_START_HOUR, "latest_start_hour": config.DAY_END_HOUR - 1,
-         "avoid_weekdays": set(), "avoid_slots": set(), "readiness_offset": 0,
+         "avoid_weekdays": set(), "avoid_slots": set(), "avoid_day_slots": set(), "readiness_offset": 0,
          "exclude_foods": set(), "exclude_exercises": set()}
     if not memory_enabled():
         return c
@@ -165,8 +168,10 @@ def constraints() -> dict:
             c["latest_start_hour"] = min(c["latest_start_hour"], p["hour"])
         elif r["rule_type"] == "avoid_weekday":
             c["avoid_weekdays"].add(p["weekday"])
-        elif r["rule_type"] == "avoid_slot":
+        elif r["rule_type"] == "avoid_slot" and p.get("weekday") is None:
             c["avoid_slots"].add(p["slot"])
+        elif r["rule_type"] == "avoid_slot":                      # yalnız bir gün: (0, "evening") = pazartesi akşamı
+            c["avoid_day_slots"].add((p["weekday"], p["slot"]))
         elif r["rule_type"] == "exclude_food":
             c["exclude_foods"].add(p["food"])
         elif r["rule_type"] == "exclude_exercise":

@@ -2,8 +2,9 @@ from datetime import date, timedelta
 
 import pytest
 
-from wellcrew import config, db, memory
+from wellcrew import clock, config, db, memory
 from wellcrew.agents import checks, head_coach, nutrition, recovery, safety
+from wellcrew.agents.calendar_agent import CalendarAgent
 from wellcrew.services import actions, demo_data, learning
 
 
@@ -81,6 +82,16 @@ def test_time_rule_after_two_undos(tb, llm):
     assert starts and all(int(s[11:13]) < 17 for s in starts)
 
 
+def test_rule_for_one_evening_does_not_block_the_others(tb, llm):
+    """"Pazartesi akşamları futbol oynuyorum": yalnız pazartesi akşamı boş bırakılır."""
+    assert learning.rule_from_text("Pazartesi akşamları futbol oynuyorum", llm) == (
+        "Pazartesi akşam saatlerine antrenman koyma")
+    monday, cal = clock.next_monday(clock.today()), CalendarAgent(tb, "pazar", "")
+    hours = {day: [int(s[11:13]) for s in cal.free_slots(monday + timedelta(days=day), 60, learning.constraints(), 18)]
+             for day in (0, 1)}
+    assert hours[0] and max(hours[0]) < 17 and 18 in hours[1]
+
+
 def test_memory_off_ignores_rules():
     memory.add("kural", "x", rule_type="avoid_slot", params={"slot": "evening"})
     db.set_setting("memory_enabled", False)
@@ -131,5 +142,9 @@ def test_should_i_train_today(tb, llm):
     head_coach.morning(today, tb, llm, force=True)
     reply = head_coach.chat("Bugün antrenman yapmalı mıyım?", tb, llm)["reply"]
     assert reply.startswith("Bugün ağır antrenman yapma") and "taşıdım" in reply and "Hafif seans" in reply
+    moved = next(a["payload"] for a in db.list_actions(5) if a["action_type"] == "move_event")
+    db.update_event(moved["event_id"], start=moved["new_start"][:11] + "21:00", end=moved["new_start"][:11] + "22:00")
+    for question in ("Bugün antrenman yapmalı mıyım?", "Neden taşıdın?"):                    # son saati söyler
+        assert "21:00 saatine taşıdım" in head_coach.chat(question, tb, llm)["reply"]
     demo_data.load("normal", toolbox=tb, llm=llm)
     assert "hazırsın" in head_coach.chat("Bugün spor yapayım mı?", tb, llm)["reply"].lower()

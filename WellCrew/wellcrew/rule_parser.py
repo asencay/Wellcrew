@@ -281,23 +281,25 @@ def fake_FeedbackRule(text, messages=None) -> dict:
     t = lower(text)
     m = re.search(r"(\d{1,2})(?:[:.]\d{2})?\s*['’]?\s*(?:den|dan|ten|tan)\s*önce", t)
     if m:
-        return {"rule_type": "earliest_hour", "value": m.group(1)}
+        return _rule("earliest_hour", m.group(1))
     m = re.search(r"(\d{1,2})(?:[:.]\d{2})?\s*['’]?\s*(?:den|dan|ten|tan)\s*sonra", t)
     if m:
-        return {"rule_type": "latest_start_hour", "value": m.group(1)}
-    for word, day in WEEKDAY_WORDS:
-        if re.search(r"\b" + word, t):
-            return {"rule_type": "avoid_weekday", "value": str(day)}
-    for word, slot in SLOT_WORDS:
-        if re.search(r"\b" + word, t):
-            return {"rule_type": "avoid_slot", "value": slot}
+        return _rule("latest_start_hour", m.group(1))
+    day = next((day for word, day in WEEKDAY_WORDS if re.search(r"\b" + word, t)), None)
+    slot = next((slot for word, slot in SLOT_WORDS if re.search(r"\b" + word, t)), None)
+    if slot:
+        return _rule("avoid_slot", slot, day)
+    if day is not None:
+        return _rule("avoid_weekday", str(day))
     exercise = catalog.find_exercise(t)
     if exercise:
-        return {"rule_type": "exclude_exercise", "value": exercise}
-    for food in sorted(catalog.INGREDIENTS, key=len, reverse=True):
-        if food in t:
-            return {"rule_type": "exclude_food", "value": food}
-    return {"rule_type": "none", "value": None}
+        return _rule("exclude_exercise", exercise)
+    food = next((food for food in sorted(catalog.INGREDIENTS, key=len, reverse=True) if food in t), None)
+    return _rule("exclude_food", food) if food else _rule("none", None)
+
+
+def _rule(rule_type: str, value: str | None, weekday: int | None = None) -> dict:
+    return {"rule_type": rule_type, "value": value, "weekday": weekday}
 
 
 # --- Güvenlik ------------------------------------------------------------------------------

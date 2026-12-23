@@ -50,6 +50,7 @@ class FeedbackRule(BaseModel):
     rule_type: Literal["earliest_hour", "latest_start_hour", "avoid_weekday", "avoid_slot",
                        "exclude_food", "exclude_exercise", "none"]
     value: str | None
+    weekday: int | None            # avoid_slot yalnız bir gün içinse: 0 pazartesi ... 6 pazar
 
 
 # --- Güvenlik denetçisi: mesajda acil durum işareti var mı? ---

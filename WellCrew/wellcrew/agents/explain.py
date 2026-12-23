@@ -4,7 +4,7 @@ import re
 from datetime import date, timedelta
 
 from .. import clock, db, rule_parser
-from ..services import learning
+from ..services import actions, learning
 from . import recovery
 from .calendar_agent import CalendarAgent
 from .checks import capitalize, first_sentences
@@ -46,7 +46,7 @@ def explain_last(text: str, today: date) -> str:
     order = ([asked] if asked else []) + PRIMARY_ORDER
     acts.sort(key=lambda a: (order.index(a["action_type"]) if a["action_type"] in order else len(order), a["id"]))
     when = "Bu sabah" if acts[0]["routine"] == "sabah" and morning_today else "Son kontrolde"
-    done = [a for a in acts if a["status"] == "done"]
+    done = [actions.current(a) for a in acts if a["status"] == "done"]
     if not done:
         p = acts[0]
         return (f"{when} {_lower_first(clock.relative(p['summary'], today))}; sen geri aldın ve planın eski hâline "
@@ -70,7 +70,7 @@ def train_today(today: date, tb) -> str:
     todays = [f"{name}, {start[11:16]}" for start, name in names if start[:10] == today.isoformat()]
     if r["low"]:
         out = [f"Bugün ağır antrenman yapma: hazırlık skorun {r['score']}/100, sınır {r['threshold']}."]
-        out += [f"{capitalize(clock.relative(a['summary'], today))}." for a in db.list_actions(10)
+        out += [f"{capitalize(clock.relative(actions.current(a)['summary'], today))}." for a in db.list_actions(50)
                 if a["action_type"] == "move_event" and a["routine"] == "sabah" and a["status"] == "done"
                 and a["payload"].get("week_of") == today.isoformat()]
     elif r["score"] is None:

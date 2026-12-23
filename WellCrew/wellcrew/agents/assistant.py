@@ -28,6 +28,7 @@ from .checks import SENTENCE, grounded
 
 HORIZON_DAYS = 14          # ajan bugünden en fazla iki hafta sonrasına bakar
 MAX_STEPS = 6              # en fazla kaç kez araç çağırabilir (sonsuz döngüye girmesin)
+TYPES = {"training": "workout", "cardio": "walk", "light": "light session"}
 
 PROMPT = """You are the head coach of WellCrew, a fitness app. The user asks you to DO something for them.
 Today is {today}, {weekday}. The time is {time}.
@@ -35,8 +36,8 @@ Days: {days}.
 
 Rules:
 1. Use the tools to do the job. Never say that you did something unless a tool did it.
-2. Before you move, lighten or cancel a workout, call read_calendar to find its id. Only events with
-   "editable": true can be changed; the others belong to the user.
+2. Before you move, lighten or cancel a workout, call read_calendar to find its id. "Antrenman" means the event
+   whose type is "workout"; a walk is a "walk". Only events with "editable": true can be changed.
 3. If the user gives no time, call find_free_time and take the first slot.
 4. If the user tells you a lasting fact, preference or limit, call remember.
 5. If the request is unclear, ask ONE short question instead of guessing.
@@ -76,9 +77,9 @@ class Tools:
         def read_calendar(start_day: str, end_day: str) -> list[dict]:
             """List the events in the user's calendar between two days (YYYY-MM-DD), with their ids."""
             ours = {e["id"] for e in cal.training_events(start_day, end_day)}
-            return [{"id": e["id"], "title": e["title"], "weekday": f"{date.fromisoformat(e['start'][:10]):%A}",
-                     "start": e["start"], "end": e["end"][11:16], "editable": e["id"] in ours}
-                    for e in cal.events(start_day, end_day)]
+            return [{"id": e["id"], "title": e["title"], "type": TYPES.get(e["kind"], "user's own event"),
+                     "weekday": f"{date.fromisoformat(e['start'][:10]):%A}", "start": e["start"], "end": e["end"][11:16],
+                     "editable": e["id"] in ours} for e in cal.events(start_day, end_day)]
 
         @tool
         def find_free_time(day: str, minutes: int = 60) -> list[str]:

@@ -6,6 +6,7 @@ haber verilir. Birbirine bağlı eylemler (ör. ağır antrenmanı taşıma + bu
 geri alınır.
 """
 from .. import db
+from ..clock import nice_time
 from ..toolbox import ToolError, get_toolbox
 from . import learning
 
@@ -50,6 +51,16 @@ def undo(action_id: int, reason_code: str, reason_text: str = "", toolbox=None, 
     if learned:
         message += " Bundan sonra: " + "; ".join(learned) + "."
     return {"ok": True, "message": message, "learned": learned}
+
+
+def current(action: dict) -> dict:
+    """Taşıma eyleminin şimdiki hâli: kullanıcı antrenmanı sonra başka saate aldıysa metinde son saati yazar."""
+    p = action["payload"]
+    event = db.get_event(p["event_id"]) if action["action_type"] == "move_event" else None
+    if not event:
+        return action
+    return {**action, "payload": {**p, "new_start": event["start"], "new_end": event["end"]},
+            "summary": action["summary"].replace(nice_time(p["new_start"]), nice_time(event["start"]))}
 
 
 def link(action_ids: list[int]):

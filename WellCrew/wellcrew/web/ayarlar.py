@@ -75,7 +75,8 @@ def rule_label(r: dict) -> str:
     """Kuralın kısa adı ("Brokoli yok", "Akşam antrenman yok"); uzun açıklaması r['text']."""
     p, kind = r["params"], r["rule_type"]
     if kind == "avoid_slot":
-        return f"{SLOT_WORD.get(p['slot'], p['slot'])} antrenman yok"
+        slot = SLOT_WORD[p["slot"]]
+        return f"{slot if p.get('weekday') is None else clock.WEEKDAYS[p['weekday']] + ' ' + slot.lower()} antrenman yok"
     if kind == "avoid_weekday":
         return f"{clock.WEEKDAYS[p['weekday']]} antrenman yok"
     if kind == "earliest_hour":

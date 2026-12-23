@@ -41,9 +41,10 @@ class CalendarAgent:
         """O günün boş başlangıç saatleri, tercih edilen saate yakın olan önce. Öğrenilmiş kurallara uyar."""
         if day.weekday() in cons["avoid_weekdays"]:
             return []
+        avoid = cons["avoid_slots"] | {slot for weekday, slot in cons["avoid_day_slots"] if weekday == day.weekday()}
         return self.tb.call("calendar", "free_slots", day=day.isoformat(), minutes=minutes,
                             earliest_hour=cons["earliest_hour"], latest_start_hour=cons["latest_start_hour"],
-                            avoid_slots=sorted(cons["avoid_slots"]), preferred_hour=preferred_hour)["slots"]
+                            avoid_slots=sorted(avoid), preferred_hour=preferred_hour)["slots"]
 
     def find_slot(self, day: date, minutes: int, cons: dict, preferred_hour: int | None) -> str | None:
         return next(iter(self.free_slots(day, minutes, cons, preferred_hour)), None)

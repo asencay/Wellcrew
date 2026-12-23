@@ -111,7 +111,8 @@ def test_router_sends_requests_to_the_agent_not_past_events(llm):
 
 def test_task_audit_looks_at_what_changed_not_at_what_was_said(tmp_path):
     """İş denetimi: "taşıdım" demek yetmez, takvimde gerçekten taşınmış olmalı."""
-    tasks = [agent_tasks.TASKS[11], agent_tasks.TASKS[5]]
+    tasks = [(["Perşembe günkü dersimi cumaya taşı"], []),
+             (["Yarın akşam 8'e 30 dakikalık yürüyüş ekle"], [("eklendi", "*ürüyüş*", agent_tasks.WED, "20:00")])]
     model = Scripted("Dersini cumaya taşıdım.",
                      ("add_session", {"name": "yürüyüş", "start": f"{demo_data.demo_day() + timedelta(days=1)}T20:00",
                                       "minutes": 30}), "Yürüyüş eklendi.")

@@ -27,5 +27,7 @@ def test_intent_routing():
 
 def test_checkin_and_feedback_rules():
     assert fake_CheckinParse("Bacaklarım çok ağrıyor, biraz stresliyim") == {"soreness": 5, "stress": 3, "mood": None}
-    assert fake_FeedbackRule("sabah 9'dan önce koyma") == {"rule_type": "earliest_hour", "value": "9"}
+    assert fake_FeedbackRule("sabah 9'dan önce koyma") == {"rule_type": "earliest_hour", "value": "9", "weekday": None}
+    assert fake_FeedbackRule("pazartesi akşamları futbol oynuyorum") == {"rule_type": "avoid_slot", "value": "evening",
+                                                                          "weekday": 0}
     assert fake_FeedbackRule("çarşamba derslerim var")["value"] == "2"

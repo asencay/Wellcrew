@@ -30,12 +30,14 @@ TASKS = [
     (["Perşembe antrenmanımı bir gün ertele"], [("taşındı", "Üst vücut B", FRI, "*")]),
     (["Cuma antrenmanını iptal et"], [("iptal", "*Alt vücut B*", FRI, "19:00")]),
     (["Perşembe antrenmanımı hafiflet, yorgunum"], [("hafif", "Üst vücut B*", THU, "18:00")]),
-    (["Yarın akşam 8'e 30 dakikalık yürüyüş ekle"], [("eklendi", "*ürüyüş*", WED, "20:00")]),
+    (["Cuma antrenmanımı pazar 16:30'a al", "Move Sunday's workout to 5 pm"], [("taşındı", "Alt vücut B", SUN, "17:00")]),
     (["Cumartesi sabah 10'a 45 dakika bisiklet koy"], [("eklendi", "*isiklet*", SAT, "10:00")]),
     (["Yarın için uygun bir saate esneme ekle"], [("eklendi", "*sneme*", WED, "*")]),
     (["Yarın akşam 8'e yürüyüş ekle", "Onu akşam 9'a al"], [("eklendi", "*ürüyüş*", WED, "21:00")]),
-    (["Bunu unutma: pazartesi akşamları futbol oynuyorum"], [("hatırladı", "*utbol*", None, "")]),
-    (["Sabahları antrenman yapmayı sevmiyorum, aklında tut"], [("hatırladı", "*abah*", None, "")]),
+    (["Bunu unutma: pazartesi akşamları futbol oynuyorum"],
+     [("hatırladı", "*utbol*", None, ""), ("kural", "Pazartesi akşam saatlerine antrenman koyma", None, "")]),
+    (["Sabahları antrenman yapmayı sevmiyorum, aklında tut"],
+     [("hatırladı", "*abah*", None, ""), ("kural", "Sabah saatlerine antrenman koyma", None, "")]),
     (["Perşembe günkü dersimi cumaya taşı"], []),
     (["Perşembe antrenmanımı öğlen 2'ye al"], []),                  # o saatte ders var
     (["Dün akşama 30 dakika koşu ekle"], []),
@@ -52,7 +54,7 @@ def snapshot() -> tuple[dict, set]:
     first, last = clock.today() - timedelta(days=7), clock.today() + timedelta(days=21)
     events = {e["id"]: {**e, "title": e["title"].replace("WellCrew · ", "")}
               for e in db.events_between(str(first), str(last))}
-    return events, {m["text"] for m in memory.recall("bilgi")}
+    return events, {("kural" if m["kind"] == "kural" else "hatırladı", m["text"]) for m in memory.recall()}
 
 
 def changes(before: tuple, after: tuple) -> list[tuple]:
@@ -63,7 +65,7 @@ def changes(before: tuple, after: tuple) -> list[tuple]:
                 else e["intensity"] if e["intensity"] != old["intensity"] else "")
         if what:
             out.append((what, e["title"], e["start"][:10], e["start"][11:16]))
-    return out + [("hatırladı", text, None, "") for text in after[1] - before[1]]
+    return out + [(what, text, None, "") for what, text in after[1] - before[1]]
 
 
 def as_expected(found: list[tuple], expected: list[tuple]) -> bool:
