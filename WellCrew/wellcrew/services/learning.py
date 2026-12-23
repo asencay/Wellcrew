@@ -56,7 +56,9 @@ def _has_rule(rule_type, key, value):
 
 
 def _add(rule_type, params, text):
-    memory.add("kural", text, rule_type=rule_type, params=params)
+    """Kuralı hafızaya yazar. Aynı kural ikinci kez yazılmaz; yalnız hazırlık eşiği her seferinde 5 puan daha iner."""
+    if rule_type == "readiness_offset" or text not in [r["text"] for r in rules(rule_type)]:
+        memory.add("kural", text, rule_type=rule_type, params=params)
     return text
 
 
@@ -116,7 +118,8 @@ def rule_from_text(text: str, llm=None):
             "exclude_food (value = food name in Turkish), exclude_exercise (value = exercise name), "
             "none (no clear rule). weekday: 0 Monday ... 6 Sunday if the avoid_slot rule is only for that day, else null. "
             "A regular activity blocks its own time only: 'Pazartesi akşamları futbol oynuyorum' = avoid_slot, evening, "
-            "weekday 0. Never invent a rule the text does not state."},
+            "weekday 0. Liking one time is not a rule against the others: 'Akşamları tercih ederim' = none. "
+            "Never invent a rule the text does not state."},
         {"role": "user", "content": text},
     ]
     try:

@@ -12,6 +12,7 @@ Bir metin sırayla şunlarla çevrilir:
 import json
 import re
 from calendar import day_name, month_name
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -130,6 +131,7 @@ ENGLISH = ("Translate the Turkish texts of a fitness coaching app into natural, 
            "Clock times stay as they are: 17:00, never 5 pm. "
            "Koç = Coach, hazırlık skoru = readiness score, antrenman = workout.")
 AGAIN = " Your last answer changed a number or missed a text. Copy every digit; a number in words stays in words."
+SMALL = "zero one two three four five six seven eight nine ten eleven twelve".split()
 
 
 def ask_model(texts: list[str], llm, task: str) -> list[str] | None:
@@ -150,10 +152,16 @@ def clock24(text: str) -> str:
                   f"{int(m[1]) % 12 + 12 * (m[3] in 'pP'):02d}:{m[2] or '00'}", text, flags=re.I)
 
 
-def digits(text: str) -> list[int]:
+def digits(text: str) -> Counter:
     """Metindeki sayılar. Saatler 12 saatlik sayılır: "akşam 6" ile "18:00", "sabah 7" ile "07:00" aynıdır."""
     text = re.sub(r"\b(\d{1,2}):(\d\d)\b", lambda m: f"{int(m[1]) % 12 or 12}:{m[2]}".removesuffix(":00"), text)
-    return sorted(int(n) for n in re.findall(r"\d+", text))
+    return Counter(int(n) for n in re.findall(r"\d+", text))
+
+
+def same_numbers(tr: str, en: str) -> bool:
+    """Çeviride sayılar değişmemeli. Küçük sayı İngilizcede yazıyla da olabilir: "4 antrenman" -> "four workouts"."""
+    missing, extra = digits(tr) - digits(en), digits(en) - digits(tr)
+    return not extra and all(n < len(SMALL) and re.search(rf"\b{SMALL[n]}\b", en, re.I) for n in missing)
 
 
 def from_model(texts: list[str], llm) -> dict[str, str]:
@@ -165,7 +173,7 @@ def from_model(texts: list[str], llm) -> dict[str, str]:
         if out is None:
             break
         for tr, en in zip(left, map(clock24, out)):
-            done[tr] = en if digits(tr) == digits(en) else None
+            done[tr] = en if same_numbers(tr, en) else None
     return {tr: en or tr for tr, en in done.items()}
 
 

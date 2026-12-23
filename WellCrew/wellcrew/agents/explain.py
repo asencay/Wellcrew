@@ -14,7 +14,7 @@ WHY = re.compile(r"\b(neden|niye|niçin|ne diye)\b.*\b(taşı|ertele|kaydır|de�
                  r"yap|ver)(d|t)[ıiuü]n|"
                  r"\b(neden|niye|niçin) (pazar|salı|çarşamba|perşembe|cuma)\w*( günü)?( değil)?\s*\?*$")
 # "Bu hafta ne değiştirdin?", "Benim için neler yaptın?" (fold edilmiş metinde)
-CHANGES = re.compile(r"\b(ne(ler\w*|yi)?|bir ?sey(ler)?)\b.*\b(degistir|yap|tasi|ekle)(d|t)in\b|\bhangi degisiklik")
+CHANGES = re.compile(r"\b(ne(ler\w*|yi)?|bir ?sey\w*)\b.*\b(degistir|yap|tasi|ekle)(d|t)in\b|\bhangi degisiklik")
 WHY_KIND = [(re.compile(r"taşı|ertele|kaydır"), "move_event"), (re.compile(r"değiştir|hafiflet|iptal"), "change_events"),
             (re.compile(r"ekle|koy"), "create_event")]
 PRIMARY_ORDER = ["move_event", "change_events", "create_event", "create_tasks"]

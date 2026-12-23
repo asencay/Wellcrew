@@ -107,8 +107,10 @@ def test_wrong_number_is_asked_again_and_times_stay_24_hour():
 @pytest.mark.parametrize("turkish, model, english", [
     ("Antrenmanın sabah 7'de, geç kalma.", "It starts at 7 am, don't be late.", "It starts at 07:00, don't be late."),
     ("Antrenmanın akşam 6'da, geç kalma.", "It starts at 18:00, don't be late.", "It starts at 18:00, don't be late."),
+    ("Haftada 4 antrenman yapıyorsun, 60 dakika.", "Four workouts a week, 60 minutes.", "Four workouts a week, 60 minutes."),
+    ("Haftada 4 antrenman yapıyorsun, 60 dakika.", "Five workouts a week, 60 minutes.", "Haftada 4 antrenman yapıyorsun, 60 dakika."),
 ])
-def test_hour_in_words_is_the_same_number(turkish, model, english):
+def test_same_number_may_be_written_another_way(turkish, model, english):
     assert i18n.english({turkish}, FakeTranslator(model)) == {turkish: english}
 
 

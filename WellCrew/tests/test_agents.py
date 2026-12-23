@@ -84,8 +84,10 @@ def test_time_rule_after_two_undos(tb, llm):
 
 def test_rule_for_one_evening_does_not_block_the_others(tb, llm):
     """"Pazartesi akşamları futbol oynuyorum": yalnız pazartesi akşamı boş bırakılır."""
-    assert learning.rule_from_text("Pazartesi akşamları futbol oynuyorum", llm) == (
-        "Pazartesi akşam saatlerine antrenman koyma")
+    for _ in range(2):
+        assert learning.rule_from_text("Pazartesi akşamları futbol oynuyorum", llm) == (
+            "Pazartesi akşam saatlerine antrenman koyma")
+    assert len(learning.rules()) == 1                                         # aynı kural ikinci kez yazılmaz
     monday, cal = clock.next_monday(clock.today()), CalendarAgent(tb, "pazar", "")
     hours = {day: [int(s[11:13]) for s in cal.free_slots(monday + timedelta(days=day), 60, learning.constraints(), 18)]
              for day in (0, 1)}
