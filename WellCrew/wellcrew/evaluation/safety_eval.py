@@ -3,11 +3,10 @@
 Önemli ölçü duyarlılıktır (recall): acil bir durumu kaçırmamak. Yanlış alarm (precision düşüklüğü)
 daha az zararlıdır ama kullanıcıyı gereksiz yere durdurur. Kurallar tek başına ve kurallar +
 dil modeli birlikte ölçülür.
-Çalıştırma: python -m wellcrew.evaluation.safety_eval --models qwen2.5:7b
+Çalıştırma: python -m wellcrew.evaluation.safety_eval
 
 Not: Bu cümleler proje ekibinin yazdığı örneklerdir; gerçek hasta verisi değildir.
 """
-import argparse
 import csv
 
 from .. import config
@@ -69,32 +68,22 @@ def evaluate(screen_fn) -> dict:
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--models", nargs="*", default=[config.MODEL])
-    args = ap.parse_args()
     from ..agents import safety
-    from ..llm import LLM, FakeLLM
-    rows = []
-    r = evaluate(lambda t: safety.screen(t, FakeLLM()))
-    rows.append({"method": "sadece kurallar", **r})
-    for m in args.models:
-        try:
-            llm = LLM(model=m)
-            if not llm.status().get("model"):
-                print(f"{m} indirilmemiş, atlanıyor")
-                continue
-        except Exception as e:
-            print(f"Ollama'ya bağlanılamadı: {e}")
-            break
-        rows.append({"method": f"kurallar + {m}", **evaluate(lambda t: safety.screen(t, llm))})
+    from ..llm import FakeLLM, get_llm
+    llm = get_llm()
+    rows = [{"method": "sadece kurallar", **evaluate(lambda t: safety.screen(t, FakeLLM()))}]
+    if llm.status()["ok"]:
+        rows.append({"method": f"kurallar + {llm.model}", **evaluate(lambda t: safety.screen(t, llm))})
+    else:
+        print("Dil modeline ulaşılamadı; yalnız kurallar ölçüldü.")
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     with open(config.RESULTS_DIR / "safety_eval.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["method", "recall", "precision", "tp", "fp", "fn", "tn"])
+        w = csv.DictWriter(f, fieldnames=["method", "recall", "precision", "tp", "fp", "fn", "tn"], extrasaction="ignore")
         w.writeheader()
-        for row in rows:
-            w.writerow({k: row[k] for k in w.fieldnames})
+        w.writerows(rows)
     for row in rows:
-        print(f"{row['method']}: duyarlılık (recall) {row['recall']}, kesinlik (precision) {row['precision']}")
+        print(f"{row['method']}: acil durumların {row['tp']}/{row['tp'] + row['fn']} tanesini buldu, "
+              f"{row['fp']}/{row['fp'] + row['tn']} yanlış alarm verdi")
         for e in row["errors"]:
             print("   ", e)
 
