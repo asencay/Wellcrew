@@ -200,7 +200,7 @@ def turkish(text: str, llm) -> str:
         return known or text
     out = ask_model([text], llm, "Translate the user's message to a fitness coach into short, natural Turkish. If it is "
                                  "already Turkish, return it unchanged. Do not answer it. Keep the question the same: "
-                                 "\"do I\" is yapıyorum, \"should I\" is yapmalıyım.")
+                                 "\"do I\" is yapıyorum, \"should I\" is yapmalıyım, \"to 7 pm\" is akşam 7'ye.")
     if not out:
         return text
     db.save_translations({out[0]: text})
