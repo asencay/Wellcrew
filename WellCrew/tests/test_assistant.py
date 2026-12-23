@@ -120,10 +120,12 @@ def test_router_sends_requests_to_the_agent_not_past_events(llm):
                  "antrenmanımı cumartesiye taşır mısın", "bunu unutma: sabahları spor yapamıyorum",
                  "bugünkü antrenmanı hafiflet", "sabah antrenmanlarını sevmiyorum"]:
         assert router.route(text, llm)["intent"] == "action", text
-    for text in ["hakkımda ne biliyorsun?", "takvimimde bu hafta sonu ne var?", "ne zaman maçım var, biliyor musun?"]:
+    for text in ["hakkımda ne biliyorsun?", "takvimimde bu hafta sonu ne var?", "ne zaman maçım var, biliyor musun?",
+                 "Hedeflerim neler?", "Benim hedefim nedir?"]:
         assert router.route(text, Scripted())["intent"] == "ask", text
     for text, want in {"neden taşıdın?": "why", "bu hafta ne değiştirdin?": "why", "neler yapabilirsin?": "other",
-                       "bugün bir şeyi değiştirdin mi?": "why",
+                       "bugün bir şeyi değiştirdin mi?": "why", "kendinizden bahseder misiniz?": "other",
+                       "adım hedefim ne?": "data", "hedefime ne kadar yakınım?": "insight",
                        "sağlıklı bir kahvaltı öner": "food", "bench press 60 kg 3x8 yaptım": "log", "bugün ne yesem?": "food",
                        "dizim ağrıyor": "injury", "belim iyileşti": "injury", "bacaklarım ağrıyor": "checkin",
                        "HRV nedir?": "meaning", "haftamı planla": "plan", "bugün antrenman yapmalı mıyım?": "plan",

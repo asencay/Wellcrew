@@ -43,9 +43,10 @@ ACTION = re.compile(
     r"\biptal e(t\b|d)|(\w|\d)['’]?y?[ae] al(\b|ir mi|abil)|(program|plan|menu|liste)\w*d[ae]n cikar\b|"
     r"\bunutma\b|\bhatirla(?!d)|\bakl\w+ (tut|bulun)|\bnot (al|et)\b|\bunut\b|"
     r"\bsev(iyorum|erim|miyorum|mem)\b|\bhoslanm\w+|\btercih ed")                             # kalıcı tercihler
-# Takvimini ya da koçun aklındakileri soran mesajlar: ajan araçlarına ve uzun süreli hafızasına bakıp cevaplar
+# Takvimini, hedefini ya da koçun aklındakileri soran mesajlar: ajan araçlarına ve hafızasına bakıp cevaplar
 LOOK_UP = re.compile(r"\btakvim\w*\b.*\bne(ler)? var|\b(hakkimda|benimle ilgili|beni|benden)\b.*\b(bil|hatirl|tani|ogren)|"
-                     r"\bne(ler)? (hatirl|ogren)|\b(bil|hatirl)iyor musun")
+                     r"\bne(ler)? (hatirl|ogren)|\b(bil|hatirl)iyor musun|"
+                     r"^(benim )?(hedef|amac)(im|lerim) ne(ler|dir|lerdir)?\b|\bprofilim")
 ASKS_WHAT = re.compile(r"\b(ne|neyi|hangi|nasil|neden|niye|kac)\b")
 # Sağlıkla ilgili genel sorular (ilaç, takviye, gıda...) "alan dışı" sayılmaz; koç somut cevap verir.
 HEALTHISH = re.compile(r"sağlı|saglı|yararl|faydal|zararl|vitamin|mineral|takviye|kefir|yoğurt|süt|ayran|çay|kahve|"
@@ -56,7 +57,8 @@ HEALTHISH = re.compile(r"sağlı|saglı|yararl|faydal|zararl|vitamin|mineral|tak
 GENERAL_Q = re.compile(r"bozar m|etkiler m|etkiler\b|faydal|yararl|zararl|iyi gelir|sorun olur|kullanmal|içmeli|"
                        r"\biçmek|\biçsem|\byemek\b.*m[ıi]\b")
 GREETING = re.compile(r"\b(merhaba|selam|günaydın|iyi akşamlar|naber|nasılsın|hey)\b")
-ABOUT = re.compile(r"\bne(ler)? yapabil\w*s[iu]n|\bkimsin|\bnesin\b|\bnasil (calisiyorsun|yardim)")      # fold edilmiş metinde
+ABOUT = re.compile(r"\bne(ler)? yapabil\w*s[iu]n|\bkimsin|\bnesin\b|\bnasil (calisiyorsun|yardim)|"
+                   r"\bkendin\w* (\w+ )?(bahse|anlat|tanit)")                                 # fold edilmiş metinde
 QUESTION_MARK = re.compile(r"\?|\b(mı|mi|mu|mü)\b")
 
 
@@ -77,7 +79,7 @@ def route(text: str, llm) -> dict:
     if ACTION.search(plain) and not ASKS_WHAT.search(plain):
         return found("action", "kullanıcı bir iş istiyor; araçlarını kullanacak.")
     if LOOK_UP.search(plain) and not llm.is_fake:
-        return found("ask", "takvimini ya da koçun aklındakileri soruyor; araçlarına ve hafızasına bakacak.")
+        return found("ask", "takvimini, hedefini ya da koçun aklındakileri soruyor; araçlarına ve hafızasına bakacak.")
     pending = db.get_setting("pending_log")          # Kayıt ajanı bir şey sormuştu; bu mesaj onun cevabı olabilir
     general = GENERAL_Q.search(t)
     if not pending:

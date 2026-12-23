@@ -188,7 +188,8 @@ def build_nodes(tb, llm, today: date):
         days = ", ".join(f"{d:%A} {d}" for d in (today + timedelta(days=i) for i in range(1, HORIZON_DAYS + 1)))
         p = db.get_profile()
         profile = (f"goal {p['goal']}, {p['training_days']} workouts a week, {p['session_minutes']} minutes each, "
-                   f"usually at {p['preferred_hour']}:00")
+                   f"usually at {p['preferred_hour']}:00"
+                   + (f", target weight {p['target_weight_kg']:g} kg" if p["target_weight_kg"] else ""))
         prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=f"{clock.now():%H:%M}", days=days, profile=profile,
                                memories="\n".join(f"- [{m.key}] {m.value['text']}" for m in memories) or "- nothing yet")
         model = llm.bind_tools(list(tools.by_name.values()))          # model artık bu araçları çağırabilir

@@ -117,7 +117,7 @@ def wants(text: str) -> dict | None:
     workouts = bool(exercise) or bool(ACTIVITY.search(t))
     if not metrics and re.search(r"\baktif|hareket", t):
         metrics = ["steps", "active_kcal", "exercise_min"]     # "daha mı aktifim?": hareket ölçümleri
-    if OVERALL.search(t):
+    if OVERALL.search(t) or (not metrics and re.search(r"\bhedef(im|lerim)e\b", t)):      # "hedefime ne kadar yakınım?"
         return {"metrics": metrics, "exercise": exercise, "workouts": workouts, "overall": True}
     if not QUESTION.search(t) and not INTERPRET.search(t):
         return None
