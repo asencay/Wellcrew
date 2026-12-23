@@ -16,20 +16,35 @@ from .. import catalog, config
 from ..rule_parser import fold, lower
 from ..schemas import SafetyReview
 
+# Her listenin son deseni İngilizcedir: mesaj Türkçeye çevrilemezse (model kapalıysa) acil durum yine tanınsın.
 RED_FLAGS = {
-    "göğüs ağrısı ya da baskısı": [r"göğs\w*\s*(\w+\s+){0,2}(ağr|sıkış|baskı|yan|daral)", r"göğüs ağrı",
-                                   r"kalbim\w*\s*(\w+\s+){0,2}(ağrı|sıkış|acı)"],
-    "kola, sırta ya da çeneye yayılan ağrı": [r"(sol )?kol\w*\s*(\w+\s+){0,2}(uyuş|ağr).*(göğs|nefes|terl)",
-                                             r"çene\w*\s*(\w+\s+){0,2}ağr", r"ağrı\w* (sol )?kol\w*\w* yayıl"],
-    "nefes darlığı": [r"nefes\s*(alamıyorum|alamadım|darlığı|darlık|daral)", r"nefesim\s*(\w+\s+){0,2}(daral|kesil|yetmiyor)",
-                      r"boğuluyor"],
-    "bayılma ya da bayılacak gibi olma": [r"bayıl", r"(gözüm|gözlerim) karar", r"bilincimi", r"kendimden geçt"],
-    "çarpıntı ya da düzensiz kalp atışı": [r"çarpıntı", r"kalbim\w*\s*(\w+\s+){0,2}(çok )?(hızlı|düzensiz|tekl|deli gibi)",
-                                         r"kalp atış\w*\s*(\w+\s+){0,2}(düzensiz|çok hızlı)"],
-    "inme (felç) belirtisi": [r"konuşma\w*\s*(\w+\s+){0,2}bozul", r"yüzüm\w*\s*(\w+\s+){0,2}(kay|uyuş|düş)",
-                              r"ani (ve )?(çok )?şiddetli baş ağrı", r"bir tarafım\w* (uyuş|tutmuyor)",
-                              r"görme\w*\s*(\w+\s+){0,2}(kayb|gitti)"],
-    "ciddi sakatlık": [r"kırıl", r"çıt diye", r"(basamıyorum|yürüyemiyorum|üzerine basamı)", r"çıktı(\s|$).*omz|omzum çıktı"],
+    "göğüs ağrısı ya da baskısı": [
+        r"göğs\w*\s*(\w+\s+){0,2}(ağr|sıkış|baskı|yan|daral)", r"göğüs ağrı",
+        r"kalbim\w*\s*(\w+\s+){0,2}(ağrı|sıkış|acı)",
+        r"chest (pain|pressure|tight|hurts)|(pain|pressure|tightness) in my chest"],
+    "kola, sırta ya da çeneye yayılan ağrı": [
+        r"(sol )?kol\w*\s*(\w+\s+){0,2}(uyuş|ağr).*(göğs|nefes|terl)", r"çene\w*\s*(\w+\s+){0,2}ağr",
+        r"ağrı\w* (sol )?kol\w*\w* yayıl",
+        r"pain (\w+ ){0,4}(left arm|jaw)|left arm (\w+ ){0,2}(hurts|numb)"],
+    "nefes darlığı": [
+        r"nefes\s*(alamıyorum|alamadım|darlığı|darlık|daral)", r"nefesim\s*(\w+\s+){0,2}(daral|kesil|yetmiyor)",
+        r"boğuluyor",
+        r"can.?(t|not) breathe|(trouble|difficulty) breathing|short(ness)? of breath"],
+    "bayılma ya da bayılacak gibi olma": [
+        r"bayıl", r"(gözüm|gözlerim) karar", r"bilincimi", r"kendimden geçt",
+        r"faint(ed|ing)|(pass|passed|black|blacked) out|lost consciousness"],
+    "çarpıntı ya da düzensiz kalp atışı": [
+        r"çarpıntı", r"kalbim\w*\s*(\w+\s+){0,2}(çok )?(hızlı|düzensiz|tekl|deli gibi)",
+        r"kalp atış\w*\s*(\w+\s+){0,2}(düzensiz|çok hızlı)",
+        r"palpitation|heart (\w+ ){0,3}(racing|irregular)"],
+    "inme (felç) belirtisi": [
+        r"konuşma\w*\s*(\w+\s+){0,2}bozul", r"yüzüm\w*\s*(\w+\s+){0,2}(kay|uyuş|düş)",
+        r"ani (ve )?(çok )?şiddetli baş ağrı", r"bir tarafım\w* (uyuş|tutmuyor)",
+        r"görme\w*\s*(\w+\s+){0,2}(kayb|gitti)",
+        r"slurred speech|can.?(t|not) speak|face (\w+ ){0,2}(droop|numb)|sudden (\w+ ){0,2}headache"],
+    "ciddi sakatlık": [
+        r"kırıl", r"çıt diye", r"(basamıyorum|yürüyemiyorum|üzerine basamı)", r"çıktı(\s|$).*omz|omzum çıktı",
+        r"broke my (leg|arm|ankle|wrist|foot|rib)|can.?(t|not) (walk|put weight)|heard a (pop|crack)"],
 }
 # Kurallar Türkçe karaktersiz yazılan mesajlarda da çalışsın diye desenler ve metin sadeleştirilir (fold).
 RED_FLAGS = {reason: [re.compile(fold(p)) for p in patterns] for reason, patterns in RED_FLAGS.items()}

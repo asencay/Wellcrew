@@ -5,8 +5,8 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from wellcrew import clock, config
-from wellcrew.agents import head_coach
+from wellcrew import clock, config, dashboard, db
+from wellcrew.agents import head_coach, safety
 from wellcrew.services import demo_data
 from wellcrew.web import i18n
 
@@ -39,15 +39,15 @@ def page(client, path: str) -> dict:
 
 
 class FakeTranslator:
-    """Dil modelinin yerine geçer: hep aynı çeviriyi verir, kaç kez sorulduğunu sayar."""
+    """Dil modelinin yerine geçer: verilen çevirileri sırayla (sonuncusunu hep) verir, kaç kez sorulduğunu sayar."""
     is_fake = False
 
-    def __init__(self, answer: str):
-        self.answer, self.calls = answer, 0
+    def __init__(self, *answers: str):
+        self.answers, self.calls = answers, 0
 
     def structured(self, messages, schema, profile):
         self.calls += 1
-        return schema(texts=[self.answer])
+        return schema(texts=[self.answers[min(self.calls, len(self.answers)) - 1]])
 
 
 @pytest.mark.parametrize("turkish, english", [
@@ -56,6 +56,7 @@ class FakeTranslator:
     ("22 Aralık Salı", "Tuesday 22 December"),
     ("Kaydettim. Günlük hedefin artık 2.550 kcal ve 112 g protein.",
      "Saved. Your daily goal is now 2,550 kcal and 112 g protein."),
+    ("Pazar günkü antrenmanını saat 17:00'ye aldım.", "I've moved your Sunday workout to 17:00."),
 ])
 def test_dictionary_and_numbers(turkish, english):
     assert i18n.lookup(turkish) == english
@@ -81,16 +82,34 @@ def test_no_turkish_left_on_the_site(scenario, client, tb, llm, monkeypatch):
         assert turkish_left(page(client, "/ayarlar")) == [], provider
     for question in QUESTIONS:
         r = client.post("/api/chat", json={"text": question}, headers=H).json()
-        assert turkish_left({"reply": r["reply"], "action": r["action"]}) == [], question
+        steps = i18n.translate(dashboard.steps(db.last_run("chat")), llm)                  # Ayarlar > Ajan grafiği
+        assert turkish_left({"reply": r["reply"], "action": r["action"], "steps": steps}) == [], question
 
 
 def test_model_translates_the_rest_once_and_must_keep_the_numbers():
     llm = FakeTranslator("You slept 7 hours, well done.")
     text = "Dün gece 7 saat uyumuşsun, harikasın."
     assert i18n.english({text}, llm) == {text: "You slept 7 hours, well done."}
-    assert i18n.english({text}, llm)[text].startswith("You slept") and llm.calls == 1      # ikincisi saklanandan
+    assert i18n.english({text}, llm)[text].startswith("You slept") and llm.calls == 1   # ikincisi saklanandan
     wrong = "Dün gece 8 saat uyumuşsun, harikasın."
-    assert i18n.english({wrong}, llm) == {wrong: wrong}                                    # sayı değişmiş: çeviri atılır
+    assert i18n.english({wrong}, llm) == {wrong: wrong} and llm.calls == 3                 # iki kez yanlış: Türkçe kalır
+
+
+def test_wrong_number_is_asked_again_and_times_stay_24_hour():
+    text = "Antrenmanını yarım saat ileri aldım, saat 17:30'da başlıyorsun."
+    llm = FakeTranslator("I moved it 30 minutes later, to 5:30 PM.", "I moved it half an hour later, to 5:30 PM.")
+    assert i18n.english({text}, llm) == {text: "I moved it half an hour later, to 17:30."}
+    assert [i18n.clock24(t) for t in ("at 9 am.", "at 12 p.m.", "at 12:15 am", "I am 5")] == \
+        ["at 09:00.", "at 12:00", "at 00:15", "I am 5"]
+
+
+def test_emergency_in_english_without_the_model(client):
+    r = client.post("/api/chat", json={"text": "I have chest pain and I can’t breathe"}, headers=H).json()
+    assert "serious warning sign" in r["reply"] and "112" in r["reply"]
+    for text in ("My heart is racing and irregular", "I almost passed out during squats", "I broke my ankle"):
+        assert safety.rule_red_flag(text), text
+    for text in ("Chest day was great", "My legs are sore", "I broke my record", "What should I eat today?"):
+        assert not safety.rule_red_flag(text), text
 
 
 def test_english_message_is_understood_and_shown_as_written():

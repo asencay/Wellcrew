@@ -125,7 +125,15 @@ def lookup(text: str) -> str | None:
 
 # --- 3. dil modeli --------------------------------------------------------------------------------------
 
+ENGLISH = ("Translate the Turkish texts of a fitness coaching app into natural, friendly English. "
+           "Write 8,671 for 8.671, 6.6 for 6,6, 57% for %57, h for sa, min for dk, bpm for atım/dk. "
+           "Clock times stay as they are: 17:00, never 5 pm. "
+           "Koç = Coach, hazırlık skoru = readiness score, antrenman = workout.")
+AGAIN = " Your last answer changed a number or missed a text. Copy every digit; a number in words stays in words."
+
+
 def ask_model(texts: list[str], llm, task: str) -> list[str] | None:
+    """Metinlerin çevirileri; model cevap vermezse None, eksik cevap verirse boş liste."""
     try:
         out = llm.structured([{"role": "system", "content": task + " Return exactly one text per input text, in the same "
                                "order. Keep numbers, line breaks, bullets and exercise names."},
@@ -133,7 +141,30 @@ def ask_model(texts: list[str], llm, task: str) -> list[str] | None:
                              Texts, profile="ceviri").texts
     except Exception:  # noqa: BLE001 - model cevap vermezse metin çevrilmeden kalır
         return None
-    return out if len(out) == len(texts) and all(out) else None
+    return out if len(out) == len(texts) and all(out) else []
+
+
+def clock24(text: str) -> str:
+    """'5 pm' -> '17:00': sitede saatler hep 24 saatlik yazılır."""
+    return re.sub(r"\b(\d{1,2})(?::(\d\d))? ?([ap])(?:m\b|\.m\.)", lambda m:
+                  f"{int(m[1]) % 12 + 12 * (m[3] in 'pP'):02d}:{m[2] or '00'}", text, flags=re.I)
+
+
+def digits(text: str) -> list[int]:
+    return sorted(int(n) for n in re.findall(r"\d+", text))
+
+
+def from_model(texts: list[str], llm) -> dict[str, str]:
+    """Modelin çevirileri. Sayısı değişen çeviri bir kez daha istenir; yine değişirse o metin Türkçe kalır."""
+    done: dict[str, str | None] = {}
+    for task in (ENGLISH, ENGLISH + AGAIN):
+        left = [t for t in texts if not done.get(t)]
+        out = ask_model(left, llm, task) if left else None
+        if out is None:
+            break
+        for tr, en in zip(left, map(clock24, out)):
+            done[tr] = en if digits(tr) == digits(en) else None
+    return {tr: en or tr for tr, en in done.items()}
 
 
 def english(texts: set[str], llm) -> dict[str, str]:
@@ -145,15 +176,9 @@ def english(texts: set[str], llm) -> dict[str, str]:
     done |= db.translations(rest)
     rest = [t for t in rest if t not in done]
     for i in range(0, 0 if llm.is_fake else len(rest), 12):
-        part = rest[i:i + 12]
-        out = ask_model(part, llm, "Translate the Turkish texts of a fitness coaching app into natural, friendly English. "
-                                   "Write 8,671 for 8.671, 6.6 for 6,6, 57% for %57, h for sa, min for dk, bpm for atım/dk. "
-                                   "Koç = Coach, hazırlık skoru = readiness score, antrenman = workout.")
-        if out:
-            digits = lambda t: sorted(re.findall(r"\d+", t))            # noqa: E731
-            new = {tr: en if digits(tr) == digits(en) else tr for tr, en in zip(part, out)}
-            db.save_translations(new)
-            done |= new
+        new = from_model(rest[i:i + 12], llm)
+        db.save_translations(new)
+        done |= new
     return done
 
 
