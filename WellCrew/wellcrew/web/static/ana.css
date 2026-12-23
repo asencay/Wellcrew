@@ -115,7 +115,7 @@
 .cn .ctl{font-size:14px;color:#BDB4C3;line-height:18px}
 .cn .ctn{font-size:84px;font-weight:600;line-height:.95;letter-spacing:-0.03em;margin-top:4px}
 .cn .ctv{font-size:19px;font-weight:500;color:#F3EEF1;margin-top:6px;line-height:24px;animation:rise 600ms var(--eo) 1250ms backwards}
-.cn .rp{margin-top:10px;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #5E5666;background:transparent;color:#F3EEF1;font-size:14px;font-weight:500;animation:rise 600ms var(--eo) 1500ms backwards}
+.cn .rp{margin-top:10px;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #5E5666;background:#211A2C;color:#F3EEF1;font-size:14px;font-weight:500;animation:rise 600ms var(--eo) 1500ms backwards}
 .cn .rp[aria-pressed="true"]{background:#FFFFFF;color:var(--ink);border-color:#FFFFFF}
 .cn .core :focus-visible{outline-color:#FFFFFF}
 .cn .mbk{position:absolute;left:300px;top:478px;width:600px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
