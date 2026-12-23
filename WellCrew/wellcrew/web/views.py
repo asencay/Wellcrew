@@ -213,9 +213,10 @@ def metric_tile(key: str, rows: list[dict], today: date, sync: str | None, hero:
             tile.update(sub=f"Hedef {fmt(m.goal)} kcal", spark=_ring(100 * v / m.goal))
         else:
             week = dash.series(rows, key, today, 7)
-            yday = (by_day.get((today - timedelta(days=1)).isoformat()) or {}).get(key)
+            before = (by_day.get((date.fromisoformat(day) - timedelta(days=1)).isoformat()) or {}).get(key)
+            word = "Dün" if day == today.isoformat() else "Önceki gün"
             sub = (f"Hedef {fmt(m.goal)} {m.unit}" if m.goal else
-                   f"Dün {fmt(yday, m.decimals)} {m.unit}" if yday is not None else TOTAL_SUB.get(key, ""))
+                   f"{word} {fmt(before, m.decimals)} {m.unit}" if before is not None else TOTAL_SUB.get(key, ""))
             tile.update(sub=sub, spark={"kind": "bars", "vals": _vals(week), "hot": day == today.isoformat(),
                                         "goal": m.goal})
         return tile

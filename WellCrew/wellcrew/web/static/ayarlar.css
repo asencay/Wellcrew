@@ -411,5 +411,5 @@
   .cn .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px }
   .cn .two > div > h3:first-child, .cn .two > div > template:first-child + div > h3 { margin-top: 0 }
   .cn .lea { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 0 56px }
-  .cn .lea h3 { margin-top: 0 }
+  .cn .lea > div > h3 { margin-top: 0 }
 }

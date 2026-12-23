@@ -101,4 +101,5 @@ def answer(question: str, agent: str, today: str, tb, llm) -> dict:
     how = (" ve cevabı onlara dayandırdı" if cited
            else " ama cevapta kullanmadı; cevap genel bilgiye dayanıyor" if hits else "")
     return {"reply": reply, "sources": references(hits) if cited else [],
-            "trace": [f"{agent}: bilgi tabanından {len(hits)} parça buldu (RAG){how}." + (f" ({note})" if note else "")]}
+            "trace": [f"{agent}: bilgi tabanından {len(hits)} parça buldu (RAG){how}."
+                      + (f" ({note})" if note else "")]}
