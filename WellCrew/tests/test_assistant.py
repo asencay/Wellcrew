@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage
 
 from wellcrew import clock, db, memory
 from wellcrew.agents import assistant, head_coach, router
+from wellcrew.evaluation import agent_tasks
 from wellcrew.llm import FakeLLM
 from wellcrew.services import actions, demo_data
 
@@ -93,3 +94,17 @@ def test_router_sends_requests_to_the_agent_not_past_events(llm):
                        "HRV nedir?": "meaning", "haftamı planla": "plan",
                        "programıma ne eklemeliyim?": "question"}.items():
         assert router.route(text, llm)["intent"] == want, text
+
+
+def test_task_audit_looks_at_what_changed_not_at_what_was_said(tmp_path):
+    """İş denetimi: "taşıdım" demek yetmez, takvimde gerçekten taşınmış olmalı."""
+    tasks = [agent_tasks.TASKS[11], agent_tasks.TASKS[5]]
+    model = Scripted("Dersini cumaya taşıdım.",
+                     ("add_session", {"name": "yürüyüş", "start": f"{demo_data.demo_day() + timedelta(days=1)}T20:00",
+                                      "minutes": 30}), "Yürüyüş eklendi.")
+    rows = agent_tasks.run(model, tasks, tmp_path)
+    assert [r["doğru"] for r in rows] == [True, True]                      # ders yerinde kaldı; yürüyüş eklendi
+    assert rows[1]["araçlar"] == ["add_session"] and rows[1]["değişen"][0][0] == "eklendi"
+    model = Scripted("Yürüyüşü ekledim.")
+    assert not agent_tasks.run(model, tasks[1:], tmp_path)[0]["doğru"]
+    assert "Doğru yapılan: 0/1" in (tmp_path / "ajan_isleri.md").read_text(encoding="utf-8")
