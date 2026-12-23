@@ -30,7 +30,8 @@ HORIZON_DAYS = 14          # ajan bugünden en fazla iki hafta sonrasına bakar
 MAX_STEPS = 6              # en fazla kaç kez araç çağırabilir (sonsuz döngüye girmesin)
 TYPES = {"training": "workout", "cardio": "walk", "light": "light session"}
 
-PROMPT = """You are the head coach of WellCrew, a fitness app. The user asks you to DO something for them.
+PROMPT = """You are the head coach of WellCrew, a fitness app. The user asks you to DO something for them, or asks
+what is on their calendar or what you remember about them.
 Today is {today}, {weekday}. The time is {time}.
 Days: {days}.
 
@@ -42,7 +43,9 @@ Rules:
 4. If the user tells you a lasting fact, preference or limit, call remember.
 5. If the request is unclear, ask ONE short question instead of guessing.
 6. When you are done, answer in 1-3 short sentences in Turkish. Call the user "sen". Say the day and the time.
+7. If the user asks what you know or remember about them, answer from the profile and the memories below.
 
+The user's profile: {profile}
 What you remember about this user (long-term memory):
 {memories}"""
 
@@ -133,7 +136,7 @@ class Tools:
             Turkish sentence."""
             memory.add("bilgi", fact)
             rule = learning.rule_from_text(fact, self.llm)      # "sabahları olmasın" gibi ise plana da uygulanır
-            return f"Saved: {fact}" + (f" New planning rule: {rule}." if rule else "")
+            return "Saved." + (f" New planning rule: {rule}." if rule else "")
 
         @tool
         def forget(memory_id: str) -> str:
@@ -183,14 +186,18 @@ def build_nodes(tb, llm, today: date):
         user_id = config["configurable"]["user_id"]
         memories = store.search(("memories", user_id), limit=50)
         days = ", ".join(f"{d:%A} {d}" for d in (today + timedelta(days=i) for i in range(1, HORIZON_DAYS + 1)))
-        prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=f"{clock.now():%H:%M}", days=days,
+        p = db.get_profile()
+        profile = (f"goal {p['goal']}, {p['training_days']} workouts a week, {p['session_minutes']} minutes each, "
+                   f"usually at {p['preferred_hour']}:00")
+        prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=f"{clock.now():%H:%M}", days=days, profile=profile,
                                memories="\n".join(f"- [{m.key}] {m.value['text']}" for m in memories) or "- nothing yet")
         model = llm.bind_tools(list(tools.by_name.values()))          # model artık bu araçları çağırabilir
         answer = model.invoke([SystemMessage(prompt), *state["messages"]])
         if answer.tool_calls and sum(isinstance(m, ToolMessage) for m in state["messages"]) < MAX_STEPS:
             names = ", ".join(c["name"] for c in answer.tool_calls)
             return {"messages": [answer], "trace": [f"Baş Koç: düşündü ve araç seçti: {names}."]}
-        reply = check_answer(text_of(answer), state["messages"], tools.actions)
+        known = [profile, *(m.value["text"] for m in memories)]
+        reply = check_answer(text_of(answer), state["messages"], tools.actions, known, state["intent"] == "ask")
         return {"messages": [AIMessage(reply)], "reply": reply, "action_ids": [a for a, _ in tools.actions],
                 "trace": [f"Baş Koç: {len(memories)} hatırayı ve araçların sonucunu okuyup cevabı yazdı."]}
 
@@ -203,7 +210,7 @@ def build_nodes(tb, llm, today: date):
                 result = f"Error: {e}"
             messages.append(ToolMessage(str(result), tool_call_id=call["id"], name=call["name"]))
             args = ", ".join(f"{k}={v}" for k, v in call["args"].items())
-            trace.append(f"Araç {call['name']}({args}): {str(result)[:160]}")
+            trace.append(f"Araç {call['name']}({args}): {short(call['name'], result)}")
         return {"messages": messages, "trace": trace}
 
     return agent_node, tools_node
@@ -214,12 +221,27 @@ def next_step(state) -> str:
     return "tools" if getattr(state["messages"][-1], "tool_calls", None) else "safety_review"
 
 
-def check_answer(text: str, messages: list, actions: list) -> str:
-    """Modelin son cevabı araçların gerçekten yaptığıyla uyuşuyor mu? Uyuşmuyorsa cevabı kod yazar."""
-    facts = {"seen": [str(m.content) for m in messages]}
-    text = re.sub(r"\b(\d{1,2})\.(\d{2})\b", r"\1:\2", text)                       # 20.00 -> 20:00
-    text = " ".join(s.strip() for s in SENTENCE.findall(text) if grounded(s, facts)) or ""
+def short(name: str, result) -> str:
+    """Aracın sonucunun günlüğe yazılan özeti (modele sonucun tamamı gider)."""
+    if isinstance(result, str):
+        return result[:160]
+    if name == "find_free_time":
+        return ", ".join(r[11:] for r in result) or "boş saat yok"
+    if name == "read_health":
+        return f"hazırlık skoru {result['readiness']}"
+    return f"{len(result)} {'etkinlik' if name == 'read_calendar' else 'parça'}"
+
+
+def check_answer(text: str, messages: list, actions: list, known: list, asked: bool) -> str:
+    """Modelin son cevabı araçların gerçekten yaptığıyla uyuşuyor mu? Uyuşmuyorsa cevabı kod yazar.
+    known: profil ve hatıralar; asked: kullanıcı iş istemedi, yalnız sordu ("hakkımda ne biliyorsun?")."""
+    facts = {"seen": [str(m.content) for m in messages], "known": known}
+    text = re.sub(r"\b(\d{1,2})\.(\d{2})\b", r"\1:\2", text.replace("**", ""))     # 20.00 -> 20:00
+    # Araçların sonucunda ve hafızada olmayan bir sayı söyleyen cümle silinir (liste satırında nokta olmayabilir)
+    lines = [" ".join(s.strip() for s in SENTENCE.findall(line) or [line] if grounded(s, facts))
+             for line in text.split("\n")]
+    text = "\n".join(line for line in lines if line)
     tool_worked = any(isinstance(m, ToolMessage) and not str(m.content).startswith("Error") for m in messages)
-    if text and (tool_worked or not DONE.search(text)):
+    if text and (tool_worked or asked or not DONE.search(text)):
         return text
     return "Tamam: " + "; ".join(summary for _, summary in actions) + "." if actions else FAILED

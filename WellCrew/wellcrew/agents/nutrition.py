@@ -306,7 +306,8 @@ def protein_suggestions(toolbox, today: str, excluded=()) -> dict:
 
 MEAL_ASK = re.compile(r"\bne (yesem|yiyeyim|yiyebilirim|yemeliyim|yiyelim|pisireyim|pisirsem)\b|"
                       r"\bne yemek (yapsam|yapayim|yesem|yiyeyim|yiyelim)\b|\byemek oner|"
-                      r"\bmenu\w*\s+(ne|neler|nedir)\b|\bbugunku menu")
+                      r"\bmenu\w*\s+(ne|neler|nedir)\b|\bbugunku menu|"
+                      r"\b(kahvalti|atistirmalik|yeme[gk])(?!dan|ten)\w* (\w+ ){0,3}(fikir|fikr|oner|tarif)")
 SLOT_WORDS = {"breakfast": ("kahvalti",), "lunch": ("ogle",), "dinner": ("aksam",), "snack": ("ara ogun", "atistir")}
 SLOT_END_HOUR = {"breakfast": 11, "lunch": 16, "dinner": 22, "snack": 24}   # bu saatten sonra öğün geçmiş sayılır
 SLOT_ALIASES = {"kahvalti": "breakfast", "ogle": "lunch", "aksam": "dinner", "ara ogun": "snack"}

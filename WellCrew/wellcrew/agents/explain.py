@@ -1,4 +1,5 @@
-"""Koçun kendi kararını açıklaması (explainability): "Neden taşıdın?", "Bugün antrenman yapmalı mıyım?" gibi sorular.
+"""Koçun kendi kararını açıklaması (explainability): "Neden taşıdın?", "Bu hafta ne değiştirdin?", "Bugün antrenman
+yapmalı mıyım?" gibi sorular.
 Cevaplar ölçümlerden, takvimden ve eylem kaydından kodla yazılır; dil modeli kullanılmaz."""
 import re
 from datetime import date, timedelta
@@ -10,7 +11,10 @@ from .calendar_agent import CalendarAgent
 from .checks import capitalize, first_sentences
 
 WHY = re.compile(r"\b(neden|niye|niçin|ne diye)\b.*\b(taşı|ertele|kaydır|değiştir|hafiflet|iptal et|ekle|koy|sil|kaldır|"
-                 r"yap|ver)(d|t)[ıiuü]n|\bne yaptın")
+                 r"yap|ver)(d|t)[ıiuü]n|"
+                 r"\b(neden|niye|niçin) (pazar|salı|çarşamba|perşembe|cuma)\w*( günü)?( değil)?\s*\?*$")
+# "Bu hafta ne değiştirdin?", "Benim için neler yaptın?" (fold edilmiş metinde)
+CHANGES = re.compile(r"\b(ne(ler\w*|yi)?|bir ?sey(ler)?)\b.*\b(degistir|yap|tasi|ekle)(d|t)in\b|\bhangi degisiklik")
 WHY_KIND = [(re.compile(r"taşı|ertele|kaydır"), "move_event"), (re.compile(r"değiştir|hafiflet|iptal"), "change_events"),
             (re.compile(r"ekle|koy"), "create_event")]
 PRIMARY_ORDER = ["move_event", "change_events", "create_event", "create_tasks"]
@@ -18,13 +22,29 @@ PRIMARY_ORDER = ["move_event", "change_events", "create_event", "create_tasks"]
 TRAIN_TODAY = re.compile(r"^(?=.*\bbugun\b)(?=.*\b(antrenman|spor|idman|salon|calis|agirlik))"
                          r"(?!.*\b(kac|ne kadar|once|oncesi|sonra|sonrasi)\b)"
                          r".*\b(yap|git|gid|calis|kaldir)\w*(mali|meli|ayim|eyim|sam|sem|bilir)(yim)?\b|"
-                         r"^(sence |simdi )?(antrenman|spor|idman|salon)\w* (yap|git|gid)\w*(mali|meli|ayim|eyim|bilir) mi")
+                         r"^(sence |simdi )?(antrenman|spor|idman|salon)\w* (yap|git|gid)\w*(mali|meli|ayim|eyim|bilir) mi|"
+                         r"\bbugun ne yap(maliyim|ayim|sam)\b")
 
 
 def _lower_first(text: str) -> str:
     """Cümle ortasına giren özetin baştaki 'Bugün', 'Yarın' gibi kelimesini küçültür (ad ise dokunmaz)."""
     first = text.split(" ", 1)[0]
     return text if first not in ("Bugün", "Yarın", "Bu", "Haftanın") else first.lower() + text[len(first):]
+
+
+def changes(today: date) -> str:
+    """"Bu hafta ne değiştirdin?": haftanın planı (önceki pazar yapılır) ve koçun sonraki işleri, eylem kaydından."""
+    since = (clock.monday_of(today) - timedelta(days=1)).isoformat()
+    acts = [a for a in reversed(db.list_actions(300)) if a["ts"] >= since]
+    planned = [a for a in acts if a["routine"] == "pazar" and a["action_type"] == "create_event" and a["status"] == "done"]
+    lines = [f"Haftanın planını yaptım: takvime {len(planned)} etkinlik koydum"] if planned else []
+    for a in acts:
+        if a["routine"] != "pazar":
+            summary = actions.current(a)["summary"] if a["status"] == "done" else a["summary"]
+            lines.append(capitalize(clock.relative(summary, today)) + (" (geri alındı)" if a["status"] != "done" else ""))
+    if not lines:
+        return "Bu hafta planında bir değişiklik yapmadım."
+    return "Bu hafta yaptıklarım:\n" + "\n".join(f"- {line}" for line in dict.fromkeys(lines))
 
 
 def explain_last(text: str, today: date) -> str:

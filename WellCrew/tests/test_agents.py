@@ -148,3 +148,12 @@ def test_should_i_train_today(tb, llm):
         assert "21:00 saatine taşıdım" in head_coach.chat(question, tb, llm)["reply"]
     demo_data.load("normal", toolbox=tb, llm=llm)
     assert "hazırsın" in head_coach.chat("Bugün spor yapayım mı?", tb, llm)["reply"].lower()
+
+
+def test_what_did_you_change_this_week(tb, llm):
+    demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
+    r = head_coach.morning(toolbox=tb, llm=llm)
+    reply = head_coach.chat("Bu hafta ne değiştirdin?", tb, llm)["reply"]
+    assert reply.startswith("Bu hafta yaptıklarım:\n- Haftanın planını yaptım: takvime") and "saatine taşıdım" in reply
+    actions.undo(r["action_ids"][0], "gerek_yok", toolbox=tb, llm=llm)
+    assert "(geri alındı)" in head_coach.chat("Bu hafta ne değiştirdin?", tb, llm)["reply"]

@@ -68,8 +68,10 @@ def build(tb, llm, today: date, store=None):
     # --- uzmanlar ---------------------------------------------------------------------------------------
 
     def why(s):
-        return {"reply": explain.explain_last(s["text"], today),
-                "trace": ["Baş Koç: son kararının gerekçesini eylem kaydından okudu (sayılar ölçümlerden, kodla)."]}
+        if explain.WHY.search(rule_parser.lower(s["text"])):
+            return {"reply": explain.explain_last(s["text"], today),
+                    "trace": ["Baş Koç: son kararının gerekçesini eylem kaydından okudu (sayılar ölçümlerden, kodla)."]}
+        return {"reply": explain.changes(today), "trace": ["Baş Koç: bu haftaki işlerini eylem kaydından okudu."]}
 
     def injury(s):
         area = s["want"]["area"]
@@ -163,6 +165,8 @@ def build(tb, llm, today: date, store=None):
             reply = "Rica ederim! Başka bir şey olursa yaz."
         elif router.GREETING.search(t):
             reply = "Merhaba! " + HELP
+        elif router.ABOUT.search(rule_parser.fold(s["text"])):
+            reply = "Ben senin sağlık ve spor koçunum. " + HELP
         elif len(t.split()) <= 12 and not router.QUESTION_MARK.search(t):
             reply = "Bunu tam anlayamadım. " + HELP
         else:

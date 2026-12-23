@@ -10,6 +10,7 @@ from wellcrew.agents import assistant, head_coach, router
 from wellcrew.evaluation import agent_tasks
 from wellcrew.llm import FakeLLM
 from wellcrew.services import actions, demo_data
+from wellcrew.web import i18n
 
 
 class Scripted(FakeLLM):
@@ -47,6 +48,8 @@ def test_agent_moves_a_workout_with_its_tools(tb, workout):
     s = head_coach.chat("antrenmanımı akşam 20:30'a al", tb, model)
     assert s["intent"] == "action" and s["reply"] == "Tamam, antrenmanını saat 20:30'a aldım."
     assert db.get_event(workout["id"])["start"] == new
+    tools = [line for line in s["trace"] if line.startswith("Araç")]
+    assert "etkinlik" in tools[0] and "Done: I moved" in i18n.lookup(tools[1])       # günlük İngilizce de okunur
     assert [r["node"] for r in db.last_run("chat")] == ["safety_scan", "router", "agent", "tools", "agent", "tools",
                                                         "agent", "safety_review"]
     assert actions.undo(s["action_ids"][0], "gerek_yok", toolbox=tb)["ok"]           # her değişiklik geri alınabilir
@@ -95,12 +98,32 @@ def test_long_term_memory_is_kept_per_user_and_read_by_the_agent(tb, tmp_path):
         assert memory.recall() == []
 
 
+def test_agent_answers_what_it_knows_from_profile_and_memory(tb):
+    memory.add("bilgi", "Pazartesi akşamları futbol oynuyor.")
+    reply = "Hedefin kas kazanmak, haftada 4 gün çalışıyorsun. Pazartesi akşamları futbol oynadığını not ettim."
+    model = Scripted(reply)
+    s = head_coach.chat("Benim hakkımda ne biliyorsun?", tb, model)
+    assert s["intent"] == "ask" and s["reply"] == reply                    # iş istenmedi: "not ettim" diyebilir
+    assert "goal kas, 4 workouts a week" in model.seen[0][0].content
+
+
+def test_agent_reads_the_calendar_and_answers_with_a_list(tb, workout):
+    day, time = workout["start"][:10], workout["start"][11:]
+    model = Scripted(("read_calendar", {"start_day": day, "end_day": day}),
+                     f"**O gün** takviminde şunlar var:\n- {time} antrenman\n- 23:59 uydurma etkinlik")
+    s = head_coach.chat("Takvimimde o gün ne var?", tb, model)
+    assert s["reply"] == f"O gün takviminde şunlar var:\n- {time} antrenman"          # takvimde olmayan saat silindi
+
+
 def test_router_sends_requests_to_the_agent_not_past_events(llm):
     for text in ["Yarınki bacak antrenmanımı akşam 8'e al", "cuma antrenmanını iptal et", "yarın 30 dk yürüyüş ekle",
                  "antrenmanımı cumartesiye taşır mısın", "bunu unutma: sabahları spor yapamıyorum",
-                 "bugünkü antrenmanı hafiflet"]:
+                 "bugünkü antrenmanı hafiflet", "sabah antrenmanlarını sevmiyorum"]:
         assert router.route(text, llm)["intent"] == "action", text
-    for text, want in {"neden taşıdın?": "why", "bench press 60 kg 3x8 yaptım": "log", "bugün ne yesem?": "food",
+    for text in ["hakkımda ne biliyorsun?", "takvimimde bu hafta sonu ne var?"]:
+        assert router.route(text, Scripted())["intent"] == "ask", text
+    for text, want in {"neden taşıdın?": "why", "bu hafta ne değiştirdin?": "why", "neler yapabilirsin?": "other",
+                       "sağlıklı bir kahvaltı öner": "food", "bench press 60 kg 3x8 yaptım": "log", "bugün ne yesem?": "food",
                        "dizim ağrıyor": "injury", "belim iyileşti": "injury", "bacaklarım ağrıyor": "checkin",
                        "HRV nedir?": "meaning", "haftamı planla": "plan", "bugün antrenman yapmalı mıyım?": "plan",
                        "antrenmana gideyim mi?": "plan", "haftada kaç gün antrenman yapmalıyım?": "question",

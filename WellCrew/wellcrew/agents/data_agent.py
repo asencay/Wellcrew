@@ -23,7 +23,7 @@ from .insight import _dose as insight_dose, _metrics_in
 METRIC_WORDS = [
     (r"hazirlik|hazir miyim|\bskor", "readiness"),
     (r"(antrenman|idman|spor)\w*\s+(yaptim|yaptigim|yapmisim|yaptik)|kac (gun )?(antrenman|idman)|"
-     r"antrenman kayit|antrenmanlarim", "workouts"),
+     r"antrenman kayit|antrenmanlarim|\bne(ler)? yaptim\b", "workouts"),
     (r"\bne(ler)? (yedim|ictim)|(kalori|protein)\w* (aldim|yedim)|kac kalori (aldim|yedim)|"
      r"(yedigim|aldigim) (kalori|protein)|ogunlerim|ogun kayit", "meals"),
 ]

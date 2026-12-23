@@ -16,7 +16,8 @@ QUESTIONS = ["bugün nasılım", "bugün antrenman yapmalı mıyım", "neden ta�
              "500 ml su içtim", "dizim ağrıyor", "yarın planım ne",
              "göğsümde ağrı var nefes alamıyorum", "pazartesi 18:00 futbol ekle", "merhaba",
              "marketten protein için ne alayım", "squat yaptım", "öğlen mercimek çorbası içtim", "akşama ne yesem",
-             "bacaklarım çok ağrıyor", "bu hafta nasıl uyudum", "bu hafta kaç adım attım"]
+             "bacaklarım çok ağrıyor", "bu hafta nasıl uyudum", "bu hafta kaç adım attım", "bu hafta ne değiştirdin",
+             "hangi verilerimi görüyorsun", "neler yapabilirsin", "hızlı bir akşam yemeği fikri ver", "bu hafta ne yaptım"]
 
 
 @pytest.fixture
@@ -101,6 +102,20 @@ def test_wrong_number_is_asked_again_and_times_stay_24_hour():
     assert i18n.english({text}, llm) == {text: "I moved it half an hour later, to 17:30."}
     assert [i18n.clock24(t) for t in ("at 9 am.", "at 12 p.m.", "at 12:15 am", "I am 5")] == \
         ["at 09:00.", "at 12:00", "at 00:15", "I am 5"]
+
+
+@pytest.mark.parametrize("turkish, model, english", [
+    ("Antrenmanın sabah 7'de, geç kalma.", "It starts at 7 am, don't be late.", "It starts at 07:00, don't be late."),
+    ("Antrenmanın akşam 6'da, geç kalma.", "It starts at 18:00, don't be late.", "It starts at 18:00, don't be late."),
+])
+def test_hour_in_words_is_the_same_number(turkish, model, english):
+    assert i18n.english({turkish}, FakeTranslator(model)) == {turkish: english}
+
+
+def test_one_word_message_is_shown_as_written():
+    llm = FakeTranslator("Teşekkürler!")
+    i18n.turkish("Thank you!", llm)
+    assert i18n.english({"Teşekkürler!", "Merhabalar"}, llm) == {"Teşekkürler!": "Thank you!"} and llm.calls == 1
 
 
 def test_emergency_in_english_without_the_model(client):

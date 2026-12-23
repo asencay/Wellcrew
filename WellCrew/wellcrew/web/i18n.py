@@ -101,6 +101,9 @@ def lookup(text: str) -> str | None:
             return fill(found, numbers) + end
     if re.match(r"\d+ [A-ZŞ]\w+ [A-ZÇ]\w+", core) and (found := by_words(core)):    # "22 Aralık Salı 18:00"
         return found
+    if bullet := re.match(r"[^\w\s]+ ", core):                          # "- Uyku", "🌙 Uyku"
+        found = lookup(core[bullet.end():])
+        return found and bullet[0] + found
     for pattern, english_text in PATTERNS:
         m = pattern.fullmatch(core)
         if m:
@@ -109,9 +112,6 @@ def lookup(text: str) -> str | None:
                 own = [m[i] for i in range(1, len(m.groups()) + 1) if i not in pattern.groupindex.values()]
                 found = re.sub(r"\{([abcx])\}", lambda s: slots[s[1]], fill(english_text, own))
                 return re.sub(r"(?<=\w )(Today|Tomorrow|Yesterday)\b", lambda d: d[0].lower(), found)
-    if core.startswith("- "):
-        found = lookup(core[2:])
-        return found and "- " + found
     for sep in SEPARATORS:
         parts = re.split(f"({sep})", core)
         parts[::2] = [lookup(p) if p else p for p in parts[::2]] if len(parts) > 1 else [None]
@@ -151,6 +151,8 @@ def clock24(text: str) -> str:
 
 
 def digits(text: str) -> list[int]:
+    """Metindeki sayılar. Saatler 12 saatlik sayılır: "akşam 6" ile "18:00", "sabah 7" ile "07:00" aynıdır."""
+    text = re.sub(r"\b(\d{1,2}):(\d\d)\b", lambda m: f"{int(m[1]) % 12 or 12}:{m[2]}".removesuffix(":00"), text)
     return sorted(int(n) for n in re.findall(r"\d+", text))
 
 
@@ -170,11 +172,11 @@ def from_model(texts: list[str], llm) -> dict[str, str]:
 def english(texts: set[str], llm) -> dict[str, str]:
     """{Türkçe metin: İngilizcesi}. Sözlükte olmayan cümleler önce saklanan çevirilerde aranır, sonra modele sorulur."""
     done = {t: found for t in texts if (found := lookup(t)) is not None}
-    rest = [t for t in texts if t not in done and re.search(rf"[{LETTER}]{{2}}\W+[{LETTER}]{{2}}", t)]
+    rest = [t for t in texts if t not in done]
     if not rest or (config.REQUIRE_USER and not config.user_dir()):    # kayıttan önce kimsenin veritabanı yok
         return done
     done |= db.translations(rest)
-    rest = [t for t in rest if t not in done]
+    rest = [t for t in rest if t not in done and re.search(rf"[{LETTER}]{{2}}\W+[{LETTER}]{{2}}", t)]   # tek kelime sorulmaz
     for i in range(0, 0 if llm.is_fake else len(rest), 12):
         new = from_model(rest[i:i + 12], llm)
         db.save_translations(new)

@@ -9,7 +9,7 @@ from .. import db, rule_parser
 from ..rule_parser import fold
 from ..schemas import Intent
 from . import data_agent, insight, limits, meaning, nutrition
-from .explain import TRAIN_TODAY, WHY
+from .explain import CHANGES, TRAIN_TODAY, WHY
 from .knowledge import MEDICINE
 
 PROMPT = """You are the head coach (router) of WellCrew, a fitness coaching app. Classify the user's Turkish message.
@@ -29,6 +29,7 @@ topic: training, nutrition, recovery or general."""
 # niyet -> (graftaki düğüm, işi yapan ajan)
 ROUTES = {
     "why": ("why", "Baş Koç"), "injury": ("injury", "Antrenman ajanı"), "action": ("agent", "Baş Koç"),
+    "ask": ("agent", "Baş Koç"),
     "meaning": ("meaning", "Baş Koç"), "insight": ("insight", "Veri ajanı"), "data": ("data", "Veri ajanı"),
     "log": ("log", "Kayıt ajanı"), "checkin": ("checkin", "Toparlanma ajanı"), "food": ("food", "Beslenme ajanı"),
     "question": ("question", "uzman ajan"), "plan": ("plan", "Takvim ajanı"), "other": ("small_talk", "Baş Koç")}
@@ -40,7 +41,11 @@ TOPIC_AGENT = {"training": "Antrenman ajanı", "nutrition": "Beslenme ajanı", "
 ACTION = re.compile(
     r"\b(tasi|ertele|kaydir|hafiflet|degistir)(?!d|t|n|m)\w*|\bekle(?!d|n|m)\w*|\bkoy(ar|abil|alim|\b)|"
     r"\biptal e(t\b|d)|(\w|\d)['’]?y?[ae] al(\b|ir mi|abil)|(program|plan|menu|liste)\w*d[ae]n cikar\b|"
-    r"\bunutma\b|\bhatirla(?!d)|\bakl\w+ (tut|bulun)|\bnot (al|et)\b|\bunut\b")
+    r"\bunutma\b|\bhatirla(?!d)|\bakl\w+ (tut|bulun)|\bnot (al|et)\b|\bunut\b|"
+    r"\bsev(iyorum|erim|miyorum|mem)\b|\bhoslanm\w+|\btercih ed")                             # kalıcı tercihler
+# Takvimini ya da koçun aklındakileri soran mesajlar: ajan araçlarına ve uzun süreli hafızasına bakıp cevaplar
+LOOK_UP = re.compile(r"\btakvim\w*\b.*\bne(ler)? var|\b(hakkimda|benimle ilgili|beni|benden)\b.*\b(bil|hatirl|tani|ogren)|"
+                     r"\bne(ler)? (hatirl|ogren)")
 ASKS_WHAT = re.compile(r"\b(ne|neyi|hangi|nasil|neden|niye|kac)\b")
 # Sağlıkla ilgili genel sorular (ilaç, takviye, gıda...) "alan dışı" sayılmaz; koç somut cevap verir.
 HEALTHISH = re.compile(r"sağlı|saglı|yararl|faydal|zararl|vitamin|mineral|takviye|kefir|yoğurt|süt|ayran|çay|kahve|"
@@ -51,6 +56,7 @@ HEALTHISH = re.compile(r"sağlı|saglı|yararl|faydal|zararl|vitamin|mineral|tak
 GENERAL_Q = re.compile(r"bozar m|etkiler m|etkiler\b|faydal|yararl|zararl|iyi gelir|sorun olur|kullanmal|içmeli|"
                        r"\biçmek|\biçsem|\byemek\b.*m[ıi]\b")
 GREETING = re.compile(r"\b(merhaba|selam|günaydın|iyi akşamlar|naber|nasılsın|hey)\b")
+ABOUT = re.compile(r"\bne(ler)? yapabil\w*s[iu]n|\bkimsin|\bnesin\b|\bnasil (calisiyorsun|yardim)")      # fold edilmiş metinde
 QUESTION_MARK = re.compile(r"\?|\b(mı|mi|mu|mü)\b")
 
 
@@ -60,8 +66,8 @@ def found(intent: str, why: str, topic="general", want=None) -> dict:
 
 def route(text: str, llm) -> dict:
     t, plain = rule_parser.lower(text), fold(text)
-    if WHY.search(t):
-        return found("why", "koçun bir kararının nedeni soruluyor; cevabı eylem kaydından veriyor.")
+    if WHY.search(t) or CHANGES.search(plain):
+        return found("why", "koçun kararları soruluyor; cevabı eylem kaydından veriyor.")
     if TRAIN_TODAY.search(plain):
         return found("plan", "bugün antrenman yapıp yapmayacağını soruyor; skora ve takvime bakıyor.", "training")
     injury = limits.parse(text)
@@ -70,6 +76,8 @@ def route(text: str, llm) -> dict:
                      {"op": injury[0], "area": injury[1]})
     if ACTION.search(plain) and not ASKS_WHAT.search(plain):
         return found("action", "kullanıcı bir iş istiyor; araçlarını kullanacak.")
+    if LOOK_UP.search(plain) and not llm.is_fake:
+        return found("ask", "takvimini ya da koçun aklındakileri soruyor; araçlarına ve hafızasına bakacak.")
     pending = db.get_setting("pending_log")          # Kayıt ajanı bir şey sormuştu; bu mesaj onun cevabı olabilir
     general = GENERAL_Q.search(t)
     if not pending:
@@ -86,6 +94,8 @@ def route(text: str, llm) -> dict:
         return found("log", "Kayıt ajanının sorusunun cevabı; Kayıt ajanı devraldı.")
     if nutrition.food_question(text) or nutrition.protein_question(text) or nutrition.meal_question(text):
         return found("food", "bir yiyecek sorusu; işi Beslenme ajanı devraldı.", "nutrition")
+    if ABOUT.search(plain):
+        return found("other", "koçun neler yapabildiği soruluyor.")
     return ask_model(text, t, general, llm)
 
 
