@@ -141,6 +141,9 @@ def build(tb, llm, today: date, store=None):
         return knowledge.answer(s["text"], router.TOPIC_AGENT[s["topic"]], day, tb, llm)
 
     def plan(s):
+        if explain.TRAIN_TODAY.search(rule_parser.fold(s["text"])):
+            return {"reply": explain.train_today(today, tb),
+                    "trace": ["Baş Koç: bugünün skoruna ve takvime bakıp cevabı yazdı (kodla)."]}
         if re.search(r"planla|plan yap|hazırla|çıkar", rule_parser.lower(s["text"])):
             from .head_coach import weekly
             result = weekly(today, tb, llm)

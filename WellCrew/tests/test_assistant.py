@@ -1,6 +1,6 @@
 """Araç kullanan ajan ve uzun süreli hafıza. Dil modelinin yerine, hangi aracı çağıracağı önceden yazılmış bir
 model konur; böylece döngü (düşün -> araç -> düşün -> cevap) gerçek model olmadan denenir."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -64,6 +64,17 @@ def test_agent_cannot_touch_the_users_own_events_or_busy_times(tb, workout):
     assert s["reply"] == assistant.FAILED                      # yapmadığı bir işi "yaptım" diyemez
 
 
+def test_time_check_looks_at_the_whole_session(tb, workout):
+    """Antrenman kendi saatine yakın bir saate alınabilir; bitişi başka bir etkinliğe taşan saat kabul edilmez."""
+    tools = assistant.Tools(tb, FakeLLM(), clock.today())
+    start = datetime.fromisoformat(workout["start"])
+    later, earlier = (f"{start + timedelta(minutes=m):%Y-%m-%dT%H:%M}" for m in (30, -30))
+    assert tools.check_time(later, 30, workout["id"]) == later
+    for time in (later, earlier):
+        with pytest.raises(ValueError, match="taken"):
+            tools.check_time(time, 60)
+
+
 def test_agent_answer_is_written_by_code_when_numbers_are_wrong(tb, workout):
     day = workout["start"][:10]
     model = Scripted(("move_workout", {"event_id": workout["id"], "new_start": f"{day}T20:30"}), "Saat 21:45'e aldım.")
@@ -91,7 +102,9 @@ def test_router_sends_requests_to_the_agent_not_past_events(llm):
         assert router.route(text, llm)["intent"] == "action", text
     for text, want in {"neden taşıdın?": "why", "bench press 60 kg 3x8 yaptım": "log", "bugün ne yesem?": "food",
                        "dizim ağrıyor": "injury", "belim iyileşti": "injury", "bacaklarım ağrıyor": "checkin",
-                       "HRV nedir?": "meaning", "haftamı planla": "plan",
+                       "HRV nedir?": "meaning", "haftamı planla": "plan", "bugün antrenman yapmalı mıyım?": "plan",
+                       "antrenmana gideyim mi?": "plan", "haftada kaç gün antrenman yapmalıyım?": "question",
+                       "bugün antrenmandan önce kahve içmeli miyim?": "question",
                        "programıma ne eklemeliyim?": "question"}.items():
         assert router.route(text, llm)["intent"] == want, text
 

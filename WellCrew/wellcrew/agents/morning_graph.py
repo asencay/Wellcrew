@@ -6,7 +6,7 @@ Adımlar bir zincir (chaining), ajanlar ortak durum (state) üzerinden birlikte 
 Yapılan her değişiklik eylem kaydına yazılır ve tek tıkla geri alınır (services/actions.py).
 """
 import operator
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -15,7 +15,7 @@ from .. import clock, config, db
 from ..clock import nice_date, nice_time
 from ..services import actions, learning
 from . import recovery, training
-from .calendar_agent import CalendarAgent
+from .calendar_agent import CalendarAgent, minutes_of
 from .checks import capitalize, direction_slip, say
 
 
@@ -50,11 +50,6 @@ def set_agent(name: str, on: bool):
         raise ValueError(f"{name} kapatılamaz.")
     off = [n for n in (db.get_setting("agents_off") or []) if n != name]
     db.set_setting("agents_off", off if on else off + [name])
-
-
-def minutes_of(ev) -> int:
-    """Etkinliğin süresi (dakika)."""
-    return int((datetime.fromisoformat(ev["end"]) - datetime.fromisoformat(ev["start"])).total_seconds() // 60)
 
 
 def _heavy(ev) -> bool:

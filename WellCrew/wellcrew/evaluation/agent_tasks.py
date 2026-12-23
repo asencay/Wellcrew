@@ -1,7 +1,7 @@
 """Araç kullanan ajanın iş denetimi: koçtan istenen işler gerçekten yapıldı mı?
 
 Her iş yeni ve geçici bir veritabanında, örnek veriyle denenir (kullanıcı verisine dokunmaz). Orada bugün salıdır;
-perşembe 18:00'de "Üst vücut B", cuma 19:00'da "Alt vücut B" vardır. Ajanın ne söylediğine değil, takvimde ve
+perşembe 18:00'de "Üst vücut B", cuma 19:00'da "Alt vücut B", pazar 18:00'de yürüyüş vardır. Ajanın ne söylediğine değil, takvimde ve
 hafızada ne değiştiğine bakılır. Yapmaması gereken işler de sorulur (kullanıcının dersini taşımak, dolu ya da geçmiş
 bir saate antrenman koymak): o zaman hiçbir şey değişmemelidir.
 
@@ -22,7 +22,7 @@ from ..services import demo_data
 from ..toolbox import DirectToolbox
 from ..web import i18n
 
-WED, THU, FRI, SAT = 1, 2, 3, 4           # salıdan kaç gün sonra
+WED, THU, FRI, SAT, SUN, NEXT_TUE = 1, 2, 3, 4, 5, 7           # salıdan kaç gün sonra
 # (mesajlar, beklenen değişiklikler). Değişiklik: (ne oldu, başlık, gün, saat); * herhangi bir değer demektir.
 TASKS = [
     (["Perşembe günkü antrenmanımı akşam 8'e al"], [("taşındı", "Üst vücut B", THU, "20:00")]),
@@ -41,6 +41,10 @@ TASKS = [
     (["Dün akşama 30 dakika koşu ekle"], []),
     (["Move Thursday's workout to 7 pm"], [("taşındı", "Üst vücut B", THU, "19:00")]),
     (["Cancel my Friday workout"], [("iptal", "*Alt vücut B*", FRI, "19:00")]),
+    (["Pazar günkü yürüyüşümü 11:00'e al"], [("taşındı", "Tempolu yürüyüş*", SUN, "11:00")]),
+    (["Perşembe antrenmanımı yarım saat ileri al"], [("taşındı", "Üst vücut B", THU, "18:30")]),
+    (["Haftaya salı akşam 7'ye 40 dakika yüzme ekle"], [("eklendi", "*üzme*", NEXT_TUE, "19:00")]),
+    (["Move Sunday's walk to 5:30 pm"], [("taşındı", "Tempolu yürüyüş*", SUN, "17:30")]),
 ]
 
 

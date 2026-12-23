@@ -5,14 +5,14 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from wellcrew import clock
+from wellcrew import clock, config
 from wellcrew.agents import head_coach
 from wellcrew.services import demo_data
 from wellcrew.web import i18n
 
 H = {"X-WellCrew": "1"}
-QUESTIONS = ["bugün nasılım", "neden taşıdın", "bugün ne yesem", "dün gece kaç saat uyudum", "aktif kalori ne demek",
-             "bench press gelişimim nasıl", "30 dk koştum", "500 ml su içtim", "dizim ağrıyor", "yarın planım ne",
+QUESTIONS = ["bugün nasılım", "bugün antrenman yapmalı mıyım", "neden taşıdın", "bugün ne yesem",
+             "dün gece kaç saat uyudum", "aktif kalori ne demek", "bench press gelişimim nasıl", "30 dk koştum", "500 ml su içtim", "dizim ağrıyor", "yarın planım ne",
              "göğsümde ağrı var nefes alamıyorum", "pazartesi 18:00 futbol ekle", "merhaba"]
 
 
@@ -68,11 +68,14 @@ def test_codes_and_addresses_are_not_translated():
 
 
 @pytest.mark.parametrize("scenario", ["dusuk_gun", "kacirilan"])
-def test_no_turkish_left_on_the_site(scenario, client, tb, llm):
+def test_no_turkish_left_on_the_site(scenario, client, tb, llm, monkeypatch):
     demo_data.load(scenario, toolbox=tb, llm=llm)
     head_coach.morning(clock.today(), tb, llm, force=True)
     for path in ("/", "/takvim", "/ayarlar", "/hedef"):
         assert turkish_left(page(client, path)) == [], path
+    for provider in ("ollama", "api"):                         # Ayarlar > Yapay zekâ ikisinde farklı yazar
+        monkeypatch.setattr(config, "LLM_PROVIDER", provider)
+        assert turkish_left(page(client, "/ayarlar")) == [], provider
     for question in QUESTIONS:
         r = client.post("/api/chat", json={"text": question}, headers=H).json()
         assert turkish_left({"reply": r["reply"], "action": r["action"]}) == [], question

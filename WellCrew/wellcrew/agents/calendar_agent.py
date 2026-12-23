@@ -18,7 +18,8 @@ def _end(start: str, minutes: int) -> str:
     return (datetime.fromisoformat(start) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M")
 
 
-def _minutes(ev) -> int:
+def minutes_of(ev) -> int:
+    """Etkinliğin süresi (dakika)."""
     return int((datetime.fromisoformat(ev["end"]) - datetime.fromisoformat(ev["start"])).total_seconds() // 60)
 
 
@@ -56,7 +57,7 @@ class CalendarAgent:
         return aid, ev
 
     def move(self, ev, new_start, summary, reason, extra=None):
-        new_end = _end(new_start, _minutes(ev))
+        new_end = _end(new_start, minutes_of(ev))
         self.tb.call("calendar", "move_event", event_id=ev["id"], new_start=new_start, new_end=new_end)
         return db.log_action(self.routine, AGENT, "move_event", summary, reason,
                              {"event_id": ev["id"], "title": ev["title"], "old_start": ev["start"], "old_end": ev["end"],

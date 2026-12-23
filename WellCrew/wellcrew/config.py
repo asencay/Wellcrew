@@ -107,7 +107,7 @@ API_BASE_URL = os.getenv("WELLCREW_API_BASE", "https://evren-llmapi.ssyz.org.tr/
 API_KEY = os.getenv("WELLCREW_API_KEY", "")
 API_MODEL = os.getenv("WELLCREW_API_MODEL", "gemma-4-31b")
 API_EMBED_MODEL = os.getenv("WELLCREW_API_EMBED_MODEL", "qwen3-embedding-8b")
-API_TIMEOUT = float(os.getenv("WELLCREW_API_TIMEOUT", "90"))
+API_TIMEOUT = float(os.getenv("WELLCREW_API_TIMEOUT", "30"))     # saniye; cevap gelmezse yeniden denenir
 # Her isteğe eklenen alanlar (JSON). Varsayılan: düşünen (thinking) modellerde düşünmeyi kapatır; cevap kısa ve
 # hızlı gelir. Sağlayıcı bu alanı tanımazsa .env'de WELLCREW_API_EXTRA={} yazılır.
 API_EXTRA = json.loads(os.getenv("WELLCREW_API_EXTRA") or '{"thinking": false}')

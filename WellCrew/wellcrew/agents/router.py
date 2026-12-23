@@ -9,7 +9,7 @@ from .. import db, rule_parser
 from ..rule_parser import fold
 from ..schemas import Intent
 from . import data_agent, insight, limits, meaning, nutrition
-from .explain import WHY
+from .explain import TRAIN_TODAY, WHY
 from .knowledge import MEDICINE
 
 PROMPT = """You are the head coach (router) of WellCrew, a fitness coaching app. Classify the user's Turkish message.
@@ -62,6 +62,8 @@ def route(text: str, llm) -> dict:
     t, plain = rule_parser.lower(text), fold(text)
     if WHY.search(t):
         return found("why", "koçun bir kararının nedeni soruluyor; cevabı eylem kaydından veriyor.")
+    if TRAIN_TODAY.search(plain):
+        return found("plan", "bugün antrenman yapıp yapmayacağını soruyor; skora ve takvime bakıyor.", "training")
     injury = limits.parse(text)
     if injury:
         return found("injury", "zorlanan bir bölge söylendi; işi Antrenman ajanı devraldı.", "training",

@@ -1,4 +1,4 @@
-from wellcrew import db
+from wellcrew import config, db
 from wellcrew.agents import head_coach, knowledge, nutrition
 from wellcrew.services import demo_data
 
@@ -92,6 +92,17 @@ def test_rag_finds_relevant_chunk():
     kb = KnowledgeBase().build()
     hits = kb.search("haftada kaç dakika aerobik aktivite önerilir", k=3)
     assert any("aerobik" in h["text"].lower() for h in hits)
+
+
+def test_rag_index_is_ready_for_a_new_user():
+    """Dizin bir kez kurulur; yeni bir kullanıcının ilk sorusunda metinler yeniden vektöre çevrilmez."""
+    from wellcrew.rag import KnowledgeBase
+    KnowledgeBase().build()
+    config.DB_PATH.unlink()                                    # başka bir kullanıcının boş veritabanı
+    db.init_db()
+    kb, embedded = KnowledgeBase(), []
+    kb.llm.embed = lambda texts: embedded.append(len(texts))
+    assert kb.build().mode == "chroma" and embedded == []
 
 
 def test_rag_finds_warm_up_advice():

@@ -10,12 +10,14 @@
 import hashlib
 import math
 import re
+import threading
 
-from . import config, db
+from . import config
 from .llm import get_llm
 from .rule_parser import fold
 
 MAX_CHARS = 900
+_LOCK = threading.Lock()
 
 
 def _split_long(text, limit=MAX_CHARS):
@@ -156,24 +158,19 @@ class KnowledgeBase:
     def _build_chroma(self, force):
         import chromadb
         client = chromadb.PersistentClient(path=str(config.CHROMA_DIR))
-        key = f"kb_hash_{self.collection_name}"
-        if not force and db.get_setting(key) == self.doc_hash:
-            try:
-                self._collection = client.get_collection(self.collection_name)
+        name, meta = self.collection_name, {"hnsw:space": "cosine", "hash": self.doc_hash}
+        if name in {c.name for c in client.list_collections()}:
+            ready = client.get_collection(name)
+            if not force and ready.metadata == meta and ready.count() == len(self.chunks):
+                self._collection = ready
                 return
-            except Exception:
-                pass
-        try:
-            client.delete_collection(self.collection_name)
-        except Exception:
-            pass
-        col = client.create_collection(self.collection_name, metadata={"hnsw:space": "cosine"})
+            client.delete_collection(name)
+        col = client.create_collection(name, metadata=meta)
         for i in range(0, len(self.chunks), 32):
             batch = self.chunks[i:i + 32]
             col.add(ids=[c["id"] for c in batch], documents=[c["text"] for c in batch],
                     embeddings=self.llm.embed([self._doc_text(c) for c in batch]),
                     metadatas=[{"title": c["title"], "section": c["section"]} for c in batch])
-        db.set_setting(key, self.doc_hash)
         self._collection = col
 
     def _rerank(self, query, scored, k):
@@ -184,11 +181,12 @@ class KnowledgeBase:
 
     def search(self, query: str, k: int = 3) -> list[dict]:
         """Soruya en yakın k parça. Embedding modeli çalışmazsa kelime eşleşmesine geçer."""
-        if self.mode is None:
-            try:
-                self.build()
-            except Exception:
-                self.mode = "keyword"
+        with _LOCK:                              # iki kullanıcı aynı anda ilk soruyu sorarsa dizin bir kez kurulsun
+            if self.mode is None:
+                try:
+                    self.build()
+                except Exception:
+                    self.mode = "keyword"
         try:
             if self.mode == "chroma":
                 n = min(max(self.CANDIDATES, k), len(self.chunks))

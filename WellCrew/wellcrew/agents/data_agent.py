@@ -194,17 +194,13 @@ def _sync_time() -> str | None:
     return ts[11:16] if ts else None
 
 
-def _demo_note(row: dict) -> str:
-    return " (örnek veri)" if row.get("source") == "demo" else ""
-
-
 def _one_day(key: str, d: date, rows: dict, today: date) -> str:
     row = rows.get(d.isoformat()) or {}
     v = row.get(key)
     label = _day_label(key, d, today)
     if v is None:
         return f"{label} için {_name(key)} verin yok."
-    text = f"{label}: {_val(key, v)}{_goal(key, v)}{_demo_note(row)}."
+    text = f"{label}: {_val(key, v)}{_goal(key, v)}."
     if BY_KEY[key].daily == "toplam" and d == today:
         sync = _sync_time()
         text += (f" Bu, telefonun son aktarımındaki ({sync}) değer; gün içinde artacak." if sync
@@ -393,14 +389,13 @@ def inventory(tb, today: date) -> str:
 
 
 def _summary(tb, today: date) -> str:
-    rows = tb.call("health", "get_metrics", start=(today - timedelta(days=31)).isoformat(),
-                   end=today.isoformat())["items"]
-    by_day = {r["date"]: r for r in rows}
-    parts = [_readiness(tb, today)]
-    for key in ("steps", "active_kcal", "exercise_min"):
-        if (by_day.get(today.isoformat()) or {}).get(key) is not None:
-            parts.append(_one_day(key, today, by_day, today).replace("Bugün: ", f"Bugün {_name(key)}: ", 1))
-    return " ".join(parts)
+    """"Bugün nasılım?": hazırlık skoru ve günün şu ana kadarki sayıları."""
+    rows = tb.call("health", "get_metrics", start=today.isoformat(), end=today.isoformat())["items"]
+    row = rows[0] if rows else {}
+    so_far = [f"{_val(key, row[key])}{name} (hedef {fmt(BY_KEY[key].goal)})"
+              for key, name in (("steps", ""), ("active_kcal", " aktif kalori"), ("exercise_min", " egzersiz"))
+              if row.get(key) is not None]
+    return _readiness(tb, today) + (f" Bugün şu ana kadar: {', '.join(so_far)}." if so_far else "")
 
 
 def answer(text: str, tb, today: date | None = None, want: dict | None = None) -> dict:

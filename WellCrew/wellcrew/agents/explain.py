@@ -1,15 +1,24 @@
-"""Koçun kendi kararını açıklaması (explainability): "Neden taşıdın?", "bugün ne yaptın?" gibi sorular."""
+"""Koçun kendi kararını açıklaması (explainability): "Neden taşıdın?", "Bugün antrenman yapmalı mıyım?" gibi sorular.
+Cevaplar ölçümlerden, takvimden ve eylem kaydından kodla yazılır; dil modeli kullanılmaz."""
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from .. import clock, db, rule_parser
-from .checks import first_sentences
+from ..services import learning
+from . import recovery
+from .calendar_agent import CalendarAgent
+from .checks import capitalize, first_sentences
 
 WHY = re.compile(r"\b(neden|niye|niçin|ne diye)\b.*\b(taşı|ertele|kaydır|değiştir|hafiflet|iptal et|ekle|koy|sil|kaldır|"
                  r"yap|ver)(d|t)[ıiuü]n|\bne yaptın")
 WHY_KIND = [(re.compile(r"taşı|ertele|kaydır"), "move_event"), (re.compile(r"değiştir|hafiflet|iptal"), "change_events"),
             (re.compile(r"ekle|koy"), "create_event")]
 PRIMARY_ORDER = ["move_event", "change_events", "create_event", "create_tasks"]
+# "Bugün antrenman yapmalı mıyım?", "Bugün spora gideyim mi?" (fold edilmiş metinde); yemek ve sayı soruları değil
+TRAIN_TODAY = re.compile(r"^(?=.*\bbugun\b)(?=.*\b(antrenman|spor|idman|salon|calis|agirlik))"
+                         r"(?!.*\b(kac|ne kadar|once|oncesi|sonra|sonrasi)\b)"
+                         r".*\b(yap|git|gid|calis|kaldir)\w*(mali|meli|ayim|eyim|sam|sem|bilir)(yim)?\b|"
+                         r"^(sence |simdi )?(antrenman|spor|idman|salon)\w* (yap|git|gid)\w*(mali|meli|ayim|eyim|bilir) mi")
 
 
 def _lower_first(text: str) -> str:
@@ -51,3 +60,27 @@ def explain_last(text: str, today: date) -> str:
     parts.append("Beğenmezsen ana sayfadaki “Geri al” ile eski hâline döndürebilirsin.")
     return " ".join(x for x in parts if x)
 
+
+def train_today(today: date, tb) -> str:
+    """"Bugün antrenman yapmalı mıyım?": bugünün hazırlık skoru ve takvimdeki plan."""
+    r = recovery.readiness(today, tb, learning.constraints()["readiness_offset"])
+    events = [e for e in CalendarAgent(tb, "sohbet", today.isoformat()).training_events(
+        today.isoformat(), (today + timedelta(days=7)).isoformat()) if e["end"] > clock.now().isoformat()[:16]]
+    names = [(e["start"], e["title"].replace("WellCrew · ", "").split(":")[0]) for e in events]
+    todays = [f"{name}, {start[11:16]}" for start, name in names if start[:10] == today.isoformat()]
+    if r["low"]:
+        out = [f"Bugün ağır antrenman yapma: hazırlık skorun {r['score']}/100, sınır {r['threshold']}."]
+        out += [f"{capitalize(clock.relative(a['summary'], today))}." for a in db.list_actions(10)
+                if a["action_type"] == "move_event" and a["routine"] == "sabah" and a["status"] == "done"
+                and a["payload"].get("week_of") == today.isoformat()]
+    elif r["score"] is None:
+        out = ["Bugün için hazırlık skorun yok."]
+    elif todays:
+        out = [f"Evet, hazırsın: hazırlık skorun {r['score']}/100."]
+    else:
+        out = [f"Hazırsın, hazırlık skorun {r['score']}/100; ama bugün planında antrenman yok."]
+    if todays:
+        out.append(f"Bugünkü planın: {'; '.join(todays)}.")
+    elif names:
+        out.append(f"Sıradaki antrenmanın: {names[0][1]}, {clock.relative(clock.nice_time(names[0][0]), today)}.")
+    return " ".join(out)

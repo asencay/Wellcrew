@@ -36,7 +36,7 @@ def chat_model(model: str, profile: str, num_predict: int | None = None):
             top_p=s["top_p"],                                           # olasılık toplamı p olan kelimelerden seç
             extra_body={"top_k": s["top_k"], **config.API_EXTRA},       # yalnız en olası k kelimeden seç
             max_tokens=s["num_predict"],
-            timeout=config.API_TIMEOUT, max_retries=1)
+            timeout=config.API_TIMEOUT, max_retries=2)
     return ChatOllama(
         model=model, base_url=config.OLLAMA_HOST,
         temperature=s["temperature"], top_p=s["top_p"], top_k=s["top_k"], num_predict=s["num_predict"])

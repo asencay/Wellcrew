@@ -123,3 +123,13 @@ def test_grounding_check_rejects_invented_numbers():
     assert clean_citations("Günde 120 g protein[g2] al [2].") == "Günde 120 g protein al [2]."
     assert (clean_citations("120 g almalısın [2, Kullanıcı Verisi]. Dün 88 g aldın [Kullanıcı Verisi].")
             == "120 g almalısın [2]. Dün 88 g aldın.")
+
+
+def test_should_i_train_today(tb, llm):
+    """Cevap genel bilgiyle değil, bugünün skoruna ve takvime bakılarak verilir."""
+    today = demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
+    head_coach.morning(today, tb, llm, force=True)
+    reply = head_coach.chat("Bugün antrenman yapmalı mıyım?", tb, llm)["reply"]
+    assert reply.startswith("Bugün ağır antrenman yapma") and "taşıdım" in reply and "Hafif seans" in reply
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    assert "hazırsın" in head_coach.chat("Bugün spor yapayım mı?", tb, llm)["reply"].lower()

@@ -23,7 +23,7 @@ from ..llm import text_of
 from ..rag import get_kb
 from ..services import learning
 from . import log_agent, recovery, training
-from .calendar_agent import CalendarAgent
+from .calendar_agent import CalendarAgent, minutes_of
 from .checks import SENTENCE, grounded
 
 HORIZON_DAYS = 14          # ajan bugünden en fazla iki hafta sonrasına bakar
@@ -31,6 +31,7 @@ MAX_STEPS = 6              # en fazla kaç kez araç çağırabilir (sonsuz dön
 
 PROMPT = """You are the head coach of WellCrew, a fitness app. The user asks you to DO something for them.
 Today is {today}, {weekday}. The time is {time}.
+Days: {days}.
 
 Rules:
 1. Use the tools to do the job. Never say that you did something unless a tool did it.
@@ -75,8 +76,9 @@ class Tools:
         def read_calendar(start_day: str, end_day: str) -> list[dict]:
             """List the events in the user's calendar between two days (YYYY-MM-DD), with their ids."""
             ours = {e["id"] for e in cal.training_events(start_day, end_day)}
-            return [{"id": e["id"], "title": e["title"], "start": e["start"], "end": e["end"][11:16],
-                     "editable": e["id"] in ours} for e in cal.events(start_day, end_day)]
+            return [{"id": e["id"], "title": e["title"], "weekday": f"{date.fromisoformat(e['start'][:10]):%A}",
+                     "start": e["start"], "end": e["end"][11:16], "editable": e["id"] in ours}
+                    for e in cal.events(start_day, end_day)]
 
         @tool
         def find_free_time(day: str, minutes: int = 60) -> list[str]:
@@ -87,7 +89,8 @@ class Tools:
         @tool
         def move_workout(event_id: str, new_start: str) -> str:
             """Move one of the coach's workouts to a new start time (YYYY-MM-DDTHH:MM)."""
-            event, start = self.workout(event_id), self.check_time(new_start)
+            event = self.workout(event_id)
+            start = self.check_time(new_start, minutes_of(event), event_id)
             title = event["title"].replace("WellCrew · ", "")
             summary = f"{title} antrenmanını {nice_time(start)} saatine taşıdım"
             return self.did(cal.move(event, start, summary, "Sohbette sen istedin."), summary)
@@ -115,7 +118,7 @@ class Tools:
         def add_session(name: str, start: str, minutes: int = 30) -> str:
             """Add a light session (walk, run, bike, swim, stretching) to the calendar. name: short Turkish name.
             start: YYYY-MM-DDTHH:MM."""
-            start, name = self.check_time(start), name.strip().lower()[:40]
+            start, name = self.check_time(start, minutes), name.strip().lower()[:40]
             details = {"exercises": [{"name": name, "sets": None, "reps": None, "unit": "dakika", "weight_kg": None,
                                       "note": "Sohbette sen istedin."}]}
             summary = f"{nice_time(start)} için {minutes} dakikalık {name} ekledim"
@@ -156,15 +159,17 @@ class Tools:
         return [read_calendar, find_free_time, move_workout, lighten_workout, cancel_workout, add_session, remember,
                 forget, save_record, read_health, search_knowledge]
 
-    def check_time(self, start: str) -> str:
-        """Modelin verdiği saat geçerli mi: geçmişte değil, iki haftadan uzak değil, o saat dolu değil."""
+    def check_time(self, start: str, minutes: int, moving: str | None = None) -> str:
+        """Modelin verdiği saat geçerli mi: geçmişte değil, iki haftadan uzak değil, o saatler boş (taşınan
+        etkinliğin kendi eski saati dolu sayılmaz)."""
         when = datetime.fromisoformat(start)
         if when <= clock.now() or when.date() > self.last_day:
             raise ValueError(f"The time must be in the future and before {self.last_day}.")
+        start, end = f"{when:%Y-%m-%dT%H:%M}", f"{when + timedelta(minutes=minutes):%Y-%m-%dT%H:%M}"
         for e in self.calendar.events(start[:10], start[:10]):
-            if e["start"] <= start[:16] < e["end"] and e.get("intensity") != "iptal":
+            if e["start"] < end and start < e["end"] and e["id"] != moving and e["intensity"] != "iptal":
                 raise ValueError(f"This time is taken by '{e['title']}' ({e['start'][11:16]}-{e['end'][11:16]}).")
-        return start[:16]
+        return start
 
 
 def build_nodes(tb, llm, today: date):
@@ -176,7 +181,8 @@ def build_nodes(tb, llm, today: date):
             return {"reply": FAILED, "trace": ["Baş Koç: dil modeli kapalı olduğu için işi yapamadı."]}
         user_id = config["configurable"]["user_id"]
         memories = store.search(("memories", user_id), limit=50)
-        prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=f"{clock.now():%H:%M}",
+        days = ", ".join(f"{d:%A} {d}" for d in (today + timedelta(days=i) for i in range(1, HORIZON_DAYS + 1)))
+        prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=f"{clock.now():%H:%M}", days=days,
                                memories="\n".join(f"- [{m.key}] {m.value['text']}" for m in memories) or "- nothing yet")
         model = llm.bind_tools(list(tools.by_name.values()))          # model artık bu araçları çağırabilir
         answer = model.invoke([SystemMessage(prompt), *state["messages"]])
