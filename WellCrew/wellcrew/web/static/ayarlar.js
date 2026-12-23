@@ -38,7 +38,7 @@ document.addEventListener("alpine:init", () => {
     copied: "", inv: "", delOpen: false, delText: "",
     setup: false,       // Apple Sağlık kurulum adımları açık mı (telefon hiç veri göndermediyse açık başlar)
     lnk: "",            // yöneticinin kaydettiği kestirme bağlantısı (iCloud)
-    hx: { state: "yok" },   // geçmiş veriler: yok | yukleniyor | sirada | okuyor | bitti | hata
+    hx: { state: "yok" },   // geçmiş veriler: yok | yukleniyor | sirada | okuyor | bitti | hata | ornek
 
     init() {
       const want = Object.keys(HASH).find((k) => "#" + HASH[k] === location.hash);
@@ -48,7 +48,7 @@ document.addEventListener("alpine:init", () => {
       this.resetForm(this.d.profile.v);
       if (this.d.flow && this.d.flow.runs.length) this.pickRun(this.d.flow.runs[0]);
       if (this.d.account) {
-        this.setup = this.d.account.phone.state !== "ok";
+        this.setup = !["ok", "demo"].includes(this.d.account.phone.state);
         this.lnk = this.d.account.phone.link || "";
         this.hx = this.d.account.history || { state: "yok" };
         if (this.hxBusy) this.pollHx();      // sayfa okuma sürerken yenilendiyse
@@ -283,6 +283,7 @@ document.addEventListener("alpine:init", () => {
     },
     get calText() {
       if (!this.cal.ready) return "Yönetici Google bağlantısını kurunca açılır.";
+      if (this.d.demo) return "Örnek veride plan yalnız WellCrew'da durur.";
       if (this.cal.reconnect) return "Plan şimdilik yalnız WellCrew'da. Yeniden bağlayınca Google'a da yazılır.";
       return this.cal.on ? "Koçun yaptığı değişiklikler Google Takvim'ine de yazılıyor." : "Plan yalnız WellCrew'da duruyor.";
     },
@@ -300,6 +301,7 @@ document.addEventListener("alpine:init", () => {
       const s = this.ph.state;
       if (s === "none") return "Kestirme her sabah ve akşam son 3 günü doğrudan buraya gönderir. Dört adımda kur.";
       if (s === "old") return this.ph.text + ". Otomasyonları kontrol et.";
+      if (s === "demo") return "Telefonun verisi kendi hesabına yazılmaya devam eder.";
       return this.ph.text;
     },
     get delOk() {
@@ -341,6 +343,7 @@ document.addEventListener("alpine:init", () => {
       if (h.state === "sirada") return "Yüklendi, sırada bekliyor.";
       if (h.state === "okuyor") return h.records ? "Okunuyor: " + wcNum(h.records) + " kayıt" : "Okunuyor…";
       if (h.state === "hata") return h.text;
+      if (h.state === "ornek") return "Gördüğün sayılar uydurma. Kendi verilerin duruyor; kapatınca geri gelir.";
       if (h.state === "bitti") {
         if (!h.days) return "Dosyada son 120 güne ait veri yok.";
         return "Alındı: " + h.days + " gün" + (h.workouts ? ", " + h.workouts + " antrenman" : "") + ", " +
@@ -379,12 +382,22 @@ document.addEventListener("alpine:init", () => {
           if (res.status === 401) { location.href = "/giris"; return; }
           if (res.ok) {
             const r = await res.json();
+            if (r.state === "ornek") { location.href = "/"; return; }        // örnek veri hazır: site dolu
             if (r.state === "bitti" && r.days) this.say("Verilerin alındı. Ana sayfada görebilirsin.");
             this.hx = r;
           }
         } catch (e) { /* ağ hatası: bir sonraki turda yeniden sorulur */ }
         if (this.hxBusy) this.pollHx();
       }, 1500);
+    },
+    async sampleOff() {
+      this.busy = true;
+      try {
+        location.href = (await this.post("/api/hesap/ornek-kapat")).next;
+      } catch (e) {
+        this.say(e.message);
+        this.busy = false;
+      }
     },
     async newPhone() {
       if (this.busy) return;

@@ -7,8 +7,10 @@ import base64
 import json
 import os
 import re
+import runpy
 import stat
 import time
+from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -16,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from wellcrew import accounts, config, db, scheduler
 from wellcrew.integrations import google_api
+from wellcrew.services import sample
 from wellcrew.web import auth
 
 H = {"X-WellCrew": "1"}
@@ -366,32 +369,38 @@ def test_admin_invites(site):
     assert site.post("/api/hesap/davet-sil", headers=H, json={"email": "can@gmail.com"}).json()["invites"] == []
 
 
-def test_demo_data_for_one_account(monkeypatch, capsys):
-    from wellcrew.services import demo_data
-    monkeypatch.setattr(config, "ADMIN_EMAIL", ADMIN)
-    accounts.init()
-    accounts.invite("ayse@gmail.com")
-    admin = accounts.create_user(ADMIN, "sub-yonetici", "Ahmet")
-    ayse = accounts.create_user("ayse@gmail.com", "sub-ayse", "Ayşe")
-    with config.as_user(accounts.folder(ayse)):
-        db.add_water("2026-12-15", 250, source="app")
+def test_sample_file_fills_the_site_and_can_be_closed(site, monkeypatch):
+    """Örnek veri dosyası: geçmiş günleri gerçek ajanlar yaşatır. Koç, cumartesiye taşıdığı antrenman iki kez geri
+    alınınca kural öğrenir ve sunum günü (25 Aralık cuma) antrenmanı pazara taşır. Kendi veriye dokunulmaz."""
+    sign_up(site)
+    with config.as_user(accounts.folder(1)):
+        db.add_water("2026-12-15", 250)
+    monkeypatch.setenv("WELLCREW_TODAY", "2026-12-25")
+    data = runpy.run_path(str(config.ROOT / "scripts" / "make_sample.py"))["sample"]
+    data["days"] = {d: v for d, v in data["days"].items() if d >= "2026-11-22"}            # test kısa sürsün
+    r = site.post("/api/hesap/saglik-dosyasi", headers=H, content=json.dumps(data))
+    assert r.status_code == 202, r.text
+    for _ in range(100):
+        if site.get("/api/hesap/saglik-dosyasi").json()["state"] == "ornek":
+            break
+        time.sleep(0.2)
 
-    assert accounts.main(["ornek", "yonetici"]) == 0                 # sunum için yöneticinin hesabına
-    assert "Örnek veri yüklendi" in capsys.readouterr().out
-    with config.as_user(accounts.folder(admin)):
-        assert db.get_setting("demo_today") and db.get_setting("calendar_backend") == "local"
-        assert demo_data.leftovers() > 0
-    assert list((accounts.folder(admin) / "yedek").glob("*.db"))     # önce yedek alındı
-    with config.as_user(accounts.folder(ayse)):                       # başka hesaba dokunulmaz
-        assert db.get_setting("demo_today") is None
-        assert db.water_by_day("2026-12-15", "2026-12-15") == {"2026-12-15": 250}
-    assert db.get_setting("demo_today") is None                       # tek kullanıcılı veritabanı da
+    home = page_data(site, "/")
+    assert home["demo"] and home["ready"]["score"] < 40
+    assert "Pazar" in home["coach"]["text"] and "Cumartesi istemediğini hatırladım." in home["coach"]["text"]
+    settings = page_data(site)
+    assert [r["label"] for r in settings["rules"]] == ["Cumartesi antrenman yok", "Çarşamba akşamları halı saha maçı var"]
+    assert [u["why"] for u in settings["undone"]] == ["Gün uymuyor", "Gün uymuyor"]
 
-    assert accounts.main(["ornek-sil", ADMIN]) == 0
-    with config.as_user(accounts.folder(admin)):
-        assert demo_data.leftovers() == 0 and db.get_setting("demo_today") is None
-    assert accounts.main(["ornek", "yok@gmail.com"]) == 1             # hesap yok
-    assert accounts.main(["ornek", "yonetici", "olmayan"]) == 1       # senaryo yok
+    monkeypatch.setenv("WELLCREW_TODAY", "2026-12-28")                 # aradaki günler sonraki sabah kendiliğinden gelir
+    with config.as_user(accounts.folder(1)):
+        sample.new_day(date(2026, 12, 28))
+        assert db.metrics_between("2026-12-28", "2026-12-28")[0]["sleep_hours"]
+        assert any(w["name"] == "deadlift" for w in db.workouts_between("2026-12-27", "2026-12-27"))
+
+    assert site.post("/api/hesap/ornek-kapat", headers=H).json() == {"next": "/"}
+    with config.as_user(accounts.folder(1)):
+        assert not db.demo_mode() and db.water_by_day("2026-12-01", "2026-12-31") == {"2026-12-15": 250}
 
 
 def test_scheduler_runs_for_each_user(site, monkeypatch):

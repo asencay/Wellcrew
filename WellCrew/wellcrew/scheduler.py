@@ -5,12 +5,13 @@
   ve HRV'si gelene kadar en geç 10:00'a kadar bekler.
 - Pazar 19:00'dan sonra: gelecek haftanın planlaması (haftada bir kez)
 Web sunucusu her dakika tick_all() çalıştırır: giriş açıkken (WELLCREW_AUTH=google) aynı işler her kullanıcı için,
-o kullanıcının kendi veritabanında yapılır. Örnek veri açıkken çalışmaz (takvim kendi kendine değişmesin diye).
+o kullanıcının kendi veritabanında yapılır. Örnek veri dosyası yüklüyse her sabah onun yeni günü de eklenir.
+Sabit demo gününde (`demo` komutu) çalışmaz.
 """
 import traceback
 from datetime import datetime
 
-from . import config, db
+from . import clock, config, db
 
 MORNING_HOUR = 7
 PHONE_WAIT_UNTIL = 10         # telefondan bugünün verisi gelmediyse sabah kontrolü en geç bu saatte çalışır
@@ -50,6 +51,9 @@ def tick():
     jobs = due(datetime.now())
     for job in jobs:
         if job == "morning":
+            if db.get_setting("sample"):
+                from .services import sample
+                sample.new_day(clock.today())
             head_coach.morning(llm=model())
         elif job == "weekly":
             head_coach.weekly(llm=model())

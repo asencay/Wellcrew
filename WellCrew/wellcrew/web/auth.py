@@ -280,7 +280,7 @@ def _takvim_back(request: Request, data: dict, tokens: dict, back: str):
     granted = set((tokens.get("scope") or "").split())
     if not set(google_api.SCOPES) <= granted:
         return _go(back.format("izin"))
-    folder = accounts.folder(user)
+    folder = accounts.folder(user, own=True)
     with config.as_user(folder):
         google_api.save_web_tokens(folder, tokens)
         db.set_setting("calendar_backend", "google")
@@ -483,7 +483,7 @@ def api_delete(request: Request, body: DeleteIn):
     if body.onay.strip().lower() not in DELETE_WORDS:
         raise HTTPException(400, "Silmek için kutuya SİL yaz.")
     user = _me(request)
-    google_api.forget_user_token(accounts.folder(user))
+    google_api.forget_user_token(accounts.folder(user, own=True))
     accounts.delete_user(user["id"])
     resp = JSONResponse({"next": "/giris?durum=silindi"})
     resp.delete_cookie(SESSION_COOKIE, path="/")
@@ -589,7 +589,7 @@ async def _read_text(request: Request) -> str:
 
 
 def _ingest(user: dict, text: str) -> dict:
-    with config.as_user(accounts.folder(user)):
+    with config.as_user(accounts.folder(user, own=True)):          # örnek veri açıkken de kendi verisine yazılır
         return shortcuts_sync.receive(text)
 
 

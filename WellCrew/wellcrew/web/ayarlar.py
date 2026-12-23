@@ -100,6 +100,13 @@ def learned() -> list[dict]:
     return rules + facts
 
 
+def undone() -> list[dict]:
+    """Kullanıcının geri aldığı son kararlar ve nedenleri: kurallar bunlardan öğrenilir."""
+    acts = [a for a in db.list_actions(1000) if a["status"] == "undone" and a["undo_reason_code"] in learning.REASONS]
+    return [{"id": a["id"], "day": clock.nice_date(a["ts"]), "text": a["summary"],
+             "why": a["undo_reason_text"] or learning.REASONS[a["undo_reason_code"]]} for a in acts[:5]]
+
+
 def pct(v: float) -> str:
     """43.1 -> '%43,1'; 0 -> '%0'"""
     v = round(v, 1)
@@ -316,6 +323,7 @@ def ayarlar(ok: bool | None) -> dict:
         "agents": agents(),
         "memory": learning.memory_enabled(),
         "rules": learned(),
+        "undone": undone(),
         "sim": simulation(),
         "model": model_view(ok),
         "profile": profile_view(today),

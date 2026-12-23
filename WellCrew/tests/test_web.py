@@ -130,9 +130,6 @@ def test_water_adds_up(low_day, client):
     body = r.json()
     assert body["tile"]["ml"] == 500 and body["tile"]["sub"] == "Kalan 2 L"
     assert body["history"]["cols"][-1]["v"] == 500
-    # örnek veri modunda girilen su örnek sayılır (örnek veri temizlenince silinir)
-    demo_data.clear()
-    assert db.water_by_day("2000-01-01", "2100-01-01") == {}
 
 
 def test_undo_from_main_page_learns(low_day, client):

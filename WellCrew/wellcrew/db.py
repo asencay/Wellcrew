@@ -7,7 +7,6 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from . import clock, config
 from .metrics import COLUMNS as METRIC_COLUMNS
@@ -57,7 +56,7 @@ CREATE TABLE IF NOT EXISTS water (
 
 
 def now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return clock.now().isoformat(timespec="seconds")
 
 
 @contextmanager
@@ -219,8 +218,8 @@ def metrics_between(start, end):
 
 
 def demo_mode() -> bool:
-    """Örnek veri modu açık mı? (Ayarlar > Sistem'den örnek veri yüklenince açılır.)"""
-    return bool(get_setting("demo_today"))
+    """Ekrandaki veri örnek (uydurma) mı? Hesaba örnek veri dosyası yüklenince (sample) ya da `demo` komutunda."""
+    return bool(get_setting("sample") or get_setting("demo_today"))
 
 
 def without_demo(rows: list[dict]) -> list[dict]:
@@ -476,21 +475,6 @@ def chat_history(limit=50):
     with connect() as c:
         rows = _rows(c.execute("SELECT * FROM chat ORDER BY id DESC LIMIT ?", (limit,)))
     return list(reversed(rows))
-
-
-def backup() -> Path:
-    """Veritabanının o anki kopyasını data/yedek klasörüne alır (silme işlemlerinden önce)."""
-    path = config.db_path()
-    folder = path.parent / "yedek"
-    folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"wellcrew-{datetime.now():%Y%m%d-%H%M%S}.db"
-    src, dst = sqlite3.connect(path), sqlite3.connect(target)
-    try:
-        src.backup(dst)
-    finally:
-        dst.close()
-        src.close()
-    return target
 
 
 def reset_all():

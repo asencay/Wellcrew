@@ -169,6 +169,12 @@
 .cn .cap { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: #574F68 }
 .cn .rls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; transition: opacity 300ms ease }
 .cn .rls.dim { opacity: .5 }
+.cn .und { list-style: none; margin: 4px 0 0; padding: 0 }
+.cn .und li { display: grid; gap: 4px; padding: 14px 0; border-bottom: 1px solid #E7E3EF }
+.cn .und li:last-child { border-bottom: 0 }
+.cn .und span { font-size: 14px; color: #574F68 }
+.cn .und b { font-weight: 500; line-height: 1.4 }
+.cn .und em { justify-self: start; padding: 4px 10px; border-radius: 10px; background: #F2EFF7; font-style: normal; font-size: 14px }
 .cn .rc { display: inline-flex; align-items: center; gap: 8px; max-width: 460px; min-height: 48px; padding: 2px 2px 2px 14px; border-radius: 999px; background: #F2EFF7; font-size: 15px; white-space: nowrap; overflow: hidden; box-sizing: border-box; animation: rise 480ms var(--eo) backwards;
   transition: opacity 200ms ease, transform 240ms var(--eo), filter 200ms ease, max-width 340ms var(--eio) 140ms, padding 340ms var(--eio) 140ms, margin 340ms var(--eio) 140ms }
 .cn .rc > span { overflow: hidden; text-overflow: ellipsis }

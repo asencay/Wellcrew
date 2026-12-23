@@ -1,5 +1,6 @@
 """Ayarlar > Hesap > Apple Sağlık > "Geçmiş veriler": iPhone'un Sağlık uygulamasından dışa aktarılan dosyayı
 (zip ya da xml) sitede yükler. Telefondan da bilgisayardan da çalışır; iCloud ya da başka bir uygulama gerekmez.
+Aynı düğme örnek veri dosyasını da (json, services/sample.py) kabul eder.
 
 iPhone'da: Sağlık > sağ üstte profil resmi > "Tüm Sağlık Verilerini Dışa Aktar". Oluşan dosyanın adı Türkçe
 telefonda "dışa aktarılan.zip" olur.
@@ -22,8 +23,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
-from .. import config, db
+from .. import clock, config, db, scheduler
 from ..integrations import apple_health
+from ..services import sample
 
 router = APIRouter()
 MAX_UPLOAD = 1024 ** 3            # bayt (1 GB). Telefonun zip'i genelde 10-100 MB olur.
@@ -65,7 +67,9 @@ def _clean_old(folder: Path):
 
 
 def view() -> dict:
-    """Hesap bölümündeki "Geçmiş veriler" satırı: okunuyor mu, en son ne yüklendi."""
+    """Hesap bölümündeki "Geçmiş veriler" satırı: okunuyor mu, en son ne yüklendi, örnek veri mi açık."""
+    if db.get_setting("sample"):
+        return {"state": "ornek"}
     with _jobs_lock:
         job = dict(_jobs.get(_key()) or {})
     if job:
@@ -75,14 +79,13 @@ def view() -> dict:
 
 
 def _kind(path: Path) -> str | None:
-    """Dosyanın başına bakıp zip mi xml mi olduğunu söyler (adına güvenilmez)."""
+    """Dosyanın başına bakıp zip mi, xml mi, örnek veri (json) mi olduğunu söyler (adına güvenilmez)."""
     with open(path, "rb") as f:
         head = f.read(64)
     if head.startswith(b"PK\x03\x04"):
         return ".zip"
-    if head.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
-        return ".xml"
-    return None
+    start = head.lstrip(b"\xef\xbb\xbf \t\r\n")
+    return ".xml" if start.startswith(b"<") else ".json" if start.startswith(b"{") else None
 
 
 def _check(path: Path) -> Path:
@@ -96,6 +99,13 @@ def _check(path: Path) -> Path:
                 apple_health.export_entry(z)
         except zipfile.BadZipFile as e:
             raise apple_health.ExportError("Zip dosyası bozuk ya da yarım inmiş. Dışa aktarmayı yeniden yap.") from e
+    if kind == ".json":
+        if config.user_dir() is None:
+            raise apple_health.ExportError("Örnek veri dosyası yalnız Google ile girilen bir hesaba yüklenir.")
+        try:
+            sample.read(path, clock.today())
+        except (ValueError, KeyError, TypeError) as e:
+            raise apple_health.ExportError(NOT_HEALTH) from e
     return path.rename(path.with_suffix(kind))
 
 
@@ -103,12 +113,16 @@ def _work(key: str, folder: Path | None, path: Path):
     """Arka planda: dosyayı okur, veritabanına yazar, dosyayı siler. Yeni iş parçacığı isteğin kullanıcısını
     bilmez; o yüzden kullanıcı klasörü açıkça verilir (config.as_user)."""
     with config.as_user(folder) if folder else nullcontext():
+        result = None
         try:
             with _one:
                 _set(key, state="okuyor")
-                r = apple_health.import_file(path, days=DAYS, progress=lambda n: _set(key, records=n))
-            result = {"state": "bitti", "at": db.now(), "days": r["days"], "first": r["first"], "last": r["last"],
-                      "workouts": r["workouts"]}
+                if path.suffix == ".json":
+                    sample.load(folder, path, scheduler.model())
+                else:
+                    r = apple_health.import_file(path, days=DAYS, progress=lambda n: _set(key, records=n))
+                    result = {"state": "bitti", "at": db.now(), "days": r["days"], "first": r["first"],
+                              "last": r["last"], "workouts": r["workouts"]}
         except apple_health.ExportError as e:
             result = {"state": "hata", "at": db.now(), "text": str(e)}
         except Exception:  # noqa: BLE001
@@ -117,7 +131,8 @@ def _work(key: str, folder: Path | None, path: Path):
         finally:
             path.unlink(missing_ok=True)
         try:
-            db.set_setting(SETTING, result)
+            if result:
+                db.set_setting(SETTING, result)
         finally:
             with _jobs_lock:
                 _jobs.pop(key, None)
@@ -126,6 +141,13 @@ def _work(key: str, folder: Path | None, path: Path):
 @router.get("/api/hesap/saglik-dosyasi")
 def api_history_state():
     return view()
+
+
+@router.post("/api/hesap/ornek-kapat")
+def api_sample_off():
+    """Örnek veriyi kapatır; site yine kullanıcının kendi verisini gösterir."""
+    sample.close()
+    return {"next": "/"}
 
 
 @router.post("/api/hesap/saglik-dosyasi")

@@ -99,6 +99,8 @@ def lookup(text: str) -> str | None:
         found = body and (exact(body) or exact(re.sub(NUMBER, "#", body)))
         if found:
             return fill(found, numbers) + end
+    if re.match(r"\d+ [A-ZŞ]\w+ [A-ZÇ]\w+", core) and (found := by_words(core)):    # "22 Aralık Salı 18:00"
+        return found
     for pattern, english_text in PATTERNS:
         m = pattern.fullmatch(core)
         if m:

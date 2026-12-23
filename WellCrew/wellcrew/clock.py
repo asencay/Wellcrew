@@ -1,9 +1,7 @@
 """Bugünün tarihi ve saati.
 
-Demo ve testlerde "bugün" değiştirilebilir:
-- ortam değişkeni: WELLCREW_TODAY=2026-10-27
-- ya da arayüzdeki demo tarihi (veritabanında 'demo_today' ayarı)
-Demo tarihi varken saat hep 07:30 kabul edilir (sabah kontrolü saati).
+Örnek veride ve testlerde "bugün" değiştirilebilir: veritabanındaki 'demo_today' ayarıyla ya da ortam
+değişkeniyle (WELLCREW_TODAY=2026-10-27). O zaman saat hep 07:30 kabul edilir (sabah kontrolü saati).
 """
 import os
 from datetime import date, datetime, time, timedelta
@@ -12,14 +10,12 @@ DEMO_TIME = time(7, 30)
 
 
 def _override():
-    v = os.getenv("WELLCREW_TODAY")
-    if v:
-        return date.fromisoformat(v)
     from . import db
     try:
         v = db.get_setting("demo_today")
     except Exception:
         v = None
+    v = v or os.getenv("WELLCREW_TODAY")
     return date.fromisoformat(v) if v else None
 
 

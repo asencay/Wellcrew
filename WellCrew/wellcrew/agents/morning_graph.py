@@ -118,6 +118,13 @@ def build(tb, llm):
                 d += timedelta(days=1)
             return None
 
+        def remembered(target):
+            """Öğrenilmiş kural yüzünden atlanan günler: "Cumartesi istemediğini hatırladım." """
+            between = (date.fromisoformat(target[:10]) - day).days
+            days = [clock.WEEKDAYS[(day.weekday() + i) % 7] for i in range(1, between)
+                    if (day.weekday() + i) % 7 in cons["avoid_weekdays"]]
+            return f"{' ve '.join(days)} istemediğini hatırladım." if days else ""
+
         for op in s["ops"]:
             if op["op"] == "deload":
                 evs = [e for e in cal.training_events(s["day"], week_end.isoformat()) if e["kind"] == "training"
@@ -143,8 +150,10 @@ def build(tb, llm):
                                 else f"{title} antrenmanını bugün hafif yapmanı öneririm")
                     continue
                 if target:
+                    memory_note = remembered(target)
                     move_id = cal.move(ev, target, f"{title} antrenmanını {nice_time(target)} saatine taşıdım",
-                                       f"Hazırlık skorun düşük ({s['readiness']['score']}/100). {why}")
+                                       f"Hazırlık skorun düşük ({s['readiness']['score']}/100). {why} {memory_note}".strip(),
+                                       {"memory_note": memory_note})
                     ids.append(move_id)
                     done.append(f"{title} antrenmanını {nice_time(target)} saatine taşıdım")
                     light = cal.find_slot(day, config.LIGHT_SESSION_MINUTES, cons, pref) or None

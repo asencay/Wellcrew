@@ -53,8 +53,9 @@ def start_accounts():
     config.REQUIRE_USER = True
     accounts.init()
     for user in accounts.users():
-        with config.as_user(accounts.folder(user)):
-            db.init_db()
+        for folder in {accounts.folder(user), accounts.folder(user, own=True)}:
+            with config.as_user(folder):
+                db.init_db()
 
 
 def _schedule(stop: threading.Event):

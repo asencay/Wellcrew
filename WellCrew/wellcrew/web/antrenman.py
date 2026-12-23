@@ -22,7 +22,7 @@ from ..services import calendar
 
 DAYS = 28                 # listede görünen geçmiş
 PROGRESS_DAYS = 90        # gelişim kartlarının baktığı geçmiş
-SOURCES = {"elle": "Sen ekledin", "chat": "Koça yazdın", "apple_health": "Apple Sağlık", "demo": "Örnek veri"}
+SOURCES = {"elle": "Sen ekledin", "chat": "Koça yazdın", "apple_health": "Apple Sağlık"}
 CARDIO = list(catalog.CARDIO)
 
 

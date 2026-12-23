@@ -22,40 +22,6 @@ USER_EVENTS = [  # (gün, başlangıç, bitiş, başlık): kullanıcının kendi
 ]
 
 
-# Örnek veriyle denerken oluşan kayıtlar (koçun planları, takvimi, eylemleri, sohbet...). Örnek veriden çıkınca
-# bunlar da silinir; telefondan ve Apple Health'ten gelen gerçek ölçümler, profil ve ayarlar kalır.
-TRIAL_TABLES = ["events", "task_items", "actions", "feedback", "plans", "agent_log", "notifications", "chat",
-                "checkins", "ratings"]
-DEMO_SETTINGS = ["demo_today", "last_morning", "last_weekly", "deload_week", "pending_log", "last_data_query",
-                 "morning_tips"]
-
-
-def leftovers() -> int:
-    """Veritabanında kalan örnek kayıt sayısı (ölçüm, antrenman ve öğün)."""
-    with db.connect() as c:
-        return sum(c.execute(f"SELECT COUNT(*) FROM {t} WHERE source='demo'").fetchone()[0]
-                   for t in ("daily_metrics", "workouts", "meals", "water"))
-
-
-def clear() -> dict:
-    """Örnek veriyi ve örnek veriyle denerken oluşan kayıtları siler. Önce veritabanının yedeğini alır.
-    Gerçek ölçümler (iPhone, Apple Health, elle giriş), profil ve ayarlar silinmez. Takvim Google'a bağlıysa
-    takvim ve eylem kayıtlarına dokunulmaz (Google'daki etkinliklerin geri alınabilmesi için)."""
-    from .calendar import backend_name
-    copy = db.backup()
-    counts = {}
-    with db.connect() as c:
-        for t in ("daily_metrics", "workouts", "meals", "water"):
-            counts[t] = c.execute(f"DELETE FROM {t} WHERE source='demo'").rowcount
-        for t in TRIAL_TABLES:
-            if backend_name() == "google" and t in ("events", "task_items", "actions", "plans"):
-                continue
-            counts[t] = c.execute(f"DELETE FROM {t}").rowcount
-    for key in DEMO_SETTINGS:
-        db.set_setting(key, None)
-    return {"backup": str(copy), "counts": counts}
-
-
 def demo_day(real_today: date | None = None) -> date:
     t = real_today or date.today()
     return t - timedelta(days=(t.weekday() - 1) % 7)       # en yakın geçmiş salı

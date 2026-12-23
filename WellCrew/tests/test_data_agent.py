@@ -1,10 +1,9 @@
 """Veri ajanı: kullanıcının kendi verisiyle ilgili sorular gerçek ölçümlerle cevaplanmalı."""
 from datetime import date, timedelta
-from pathlib import Path
 
 import pytest
 
-from wellcrew import config, db
+from wellcrew import db
 from wellcrew.agents import data_agent, head_coach, recovery
 from wellcrew.services import demo_data
 
@@ -70,7 +69,6 @@ def test_answers_use_real_numbers_and_never_demo(tb):
     inv = data_agent.answer("en son hangi verilerimi görebiliyorsun", tb, TODAY)["reply"]
     assert "Adım: 3 gün (29 Ekim - 31 Ekim)" in inv and "HRV: 1 gün" in inv and "Kilo: 1 gün" in inv
     assert "Henüz hiç gelmeyenler: Uyku, Dinlenik nabız" in inv
-    assert "örnek (uydurma) veri" in inv
     hrv = data_agent.answer("hrv'm normal mi", tb, TODAY)["reply"]
     assert "38 ms" in hrv and "en az 5 günlük geçmiş" in hrv
     assert "verin yok" in data_agent.answer("dün gece kaç saat uyudum", tb, TODAY)["reply"]
@@ -104,17 +102,6 @@ def test_readiness_explains_short_history():
     r = recovery.compute(TODAY, metrics)
     assert r["score"] is not None and r["history_days"]["hrv"] == 1
     assert any("en az 5 günlük HRV geçmişi" in line for line in r["explain"])
-
-
-def test_clearing_demo_keeps_real_data(tb, llm):
-    demo_data.load("normal", toolbox=tb, llm=llm)
-    db.upsert_metrics("2026-11-02", source="iphone", steps=5000)
-    assert demo_data.leftovers() > 0 and db.list_actions()
-    res = demo_data.clear()
-    assert demo_data.leftovers() == 0 and Path(res["backup"]).exists()
-    assert db.metrics_between("2026-11-02", "2026-11-02")[0]["steps"] == 5000     # gerçek ölçüm kaldı
-    assert not db.get_setting("demo_today") and not db.list_actions() and not db.chat_history()
-    assert Path(res["backup"]).parent == config.DATA_DIR / "yedek"
 
 
 def test_demo_rows_are_hidden_outside_demo_mode(tb):

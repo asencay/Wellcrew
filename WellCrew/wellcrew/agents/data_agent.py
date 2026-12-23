@@ -76,7 +76,7 @@ def followup(text: str) -> dict | None:
     if not FOLLOWUP_START.search(t) and not (len(t.split()) <= 2 and t.endswith("?")):
         return None
     try:
-        age = datetime.now() - datetime.fromisoformat(last["ts"])
+        age = clock.now() - datetime.fromisoformat(last["ts"])
     except (KeyError, TypeError, ValueError):
         return None
     if age > timedelta(minutes=FOLLOWUP_MINUTES) or not last.get("metrics"):
@@ -389,11 +389,6 @@ def inventory(tb, today: date) -> str:
     ts = last_phone_time()
     if ts:
         text += f" Telefondan gelen son veri: {_short(ts[:10])} {ts[11:16]}."
-    if not db.demo_mode():
-        from ..services import demo_data
-        if demo_data.leftovers():
-            text += (" Veritabanında eski örnek (uydurma) veri de duruyor; onu göstermiyorum. Ana sayfadaki "
-                     "'Örnek verileri temizle' düğmesiyle silebilirsin.")
     return text
 
 

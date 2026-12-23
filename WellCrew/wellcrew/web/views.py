@@ -556,9 +556,9 @@ def coach(today: date, ready: dict) -> dict:
         return {"state": "undone", "text": undone_text(p, today), "pill": pill_text(p, today, undone=True),
                 "actionId": p["id"]}
     lead = dash.lead(ready)
-    parts = ([lead[1]] if lead else []) + [cap(dash.relative(p["summary"], today)) + "."]
+    parts = ([lead[1]] if lead else []) + [cap(dash.relative(p["summary"], today)) + ".", p["payload"].get("memory_note")]
     parts += [cap(dash.relative(a["summary"], today)) + "." for a in dec["others"][:2]]
-    return {"state": "moved", "text": " ".join(parts), **action_view(p, today)}
+    return {"state": "moved", "text": " ".join(filter(None, parts)), **action_view(p, today)}
 
 
 def action_view(a: dict, today: date) -> dict:

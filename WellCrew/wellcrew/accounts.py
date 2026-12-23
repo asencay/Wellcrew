@@ -161,10 +161,13 @@ def users() -> list[dict]:
         return [_user(r) for r in c.execute("SELECT * FROM users ORDER BY id")]
 
 
-def folder(user: dict | int) -> Path:
-    """Kullanıcının veri klasörü: data/users/<numara>."""
+def folder(user: dict | int, own: bool = False) -> Path:
+    """Kullanıcının veri klasörü: data/users/<numara>. Örnek veri açıksa onun klasörü (services/sample.py);
+    own=True: hep kendi klasörü."""
     uid = user if isinstance(user, int) else user["id"]
-    return config.users_dir() / str(int(uid))
+    home = config.users_dir() / str(int(uid))
+    sample = home / "ornek"
+    return sample if sample.is_dir() and not own else home
 
 
 def create_user(email: str, sub: str, name: str = "") -> dict:
@@ -212,7 +215,7 @@ def delete_user(user_id: int):
     with connect() as c:
         c.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         c.execute("DELETE FROM users WHERE id=?", (user_id,))
-    shutil.rmtree(folder(user_id), ignore_errors=True)
+    shutil.rmtree(folder(user_id, own=True), ignore_errors=True)
 
 
 # --- oturumlar -----------------------------------------------------------------------------------------
@@ -302,48 +305,6 @@ def take_pending(kind: str, token: str | None, minutes: int = 15, keep: bool = F
     return row["data"] if row else None
 
 
-# --- sunum için örnek veri -----------------------------------------------------------------------------
-
-def _account(email: str) -> dict:
-    """Komut satırındaki hesap: Gmail adresi ya da "yonetici" (.env'deki WELLCREW_ADMIN_EMAIL)."""
-    if email in ("yonetici", "yönetici"):
-        email = config.ADMIN_EMAIL
-    user = find_user(email=email) if email else None
-    if user is None:
-        raise AccountError("Bu adresle açılmış bir hesap yok. Kişi önce siteye bir kez Google ile girip "
-                           "kaydolmalı.")
-    return user
-
-
-def load_demo(email: str, scenario: str = "dusuk_gun") -> dict:
-    """Sunum için bir hesaba örnek veri yükler. Hesabın veritabanı önce yedeklenir (klasöründeki yedek/), sonra
-    boşaltılıp örnek veriyle doldurulur ve sabah kontrolü çalışır. Örnek veride takvim yereldir: kişinin Google
-    Takvim'ine hiçbir şey yazılmaz. Başka hesaplara ve tek kullanıcılı veritabanına dokunulmaz.
-    Geri almak için remove_demo (komut: ornek-sil)."""
-    from . import scheduler
-    from .agents import head_coach
-    from .services import demo_data
-    from .toolbox import DirectToolbox
-    if scenario not in demo_data.SCENARIOS:
-        raise AccountError("Senaryo şunlardan biri olmalı: " + ", ".join(demo_data.SCENARIOS))
-    user = _account(email)
-    with config.as_user(folder(user)):
-        db.init_db()
-        copy = db.backup()
-        tb, llm = DirectToolbox(), scheduler.model()
-        today = demo_data.load(scenario, toolbox=tb, llm=llm)
-        head_coach.morning(today, tb, llm, force=True)
-    return {"email": user["email"], "backup": str(copy), "today": today.isoformat()}
-
-
-def remove_demo(email: str) -> dict:
-    """Hesaptaki örnek veriyi ve onunla denerken oluşan kayıtları siler (önce yedek alır). Gerçek ölçümler kalır."""
-    from .services import demo_data
-    user = _account(email)
-    with config.as_user(folder(user)):
-        return {"email": user["email"], **demo_data.clear()}
-
-
 # --- terminalden: python -m wellcrew.accounts ----------------------------------------------------------
 
 def main(argv=None):
@@ -351,10 +312,7 @@ def main(argv=None):
     python -m wellcrew.accounts liste              davetliler ve hesaplar
     python -m wellcrew.accounts davet ad@gmail.com
     python -m wellcrew.accounts davet-sil ad@gmail.com
-    python -m wellcrew.accounts ornek yonetici [senaryo]   sunum için hesaba örnek veri (önce yedek alınır;
-                                                           hesaptaki kayıtlar silinir, Google Takvim'e yazılmaz)
-    python -m wellcrew.accounts ornek-sil yonetici         örnek veriyi kaldırır (gerçek ölçümler kalır)
-    "yonetici" yerine herhangi bir hesabın Gmail adresi de yazılabilir."""
+    """
     import sys
     args = list(sys.argv[1:] if argv is None else argv)
     init()
@@ -372,18 +330,6 @@ def main(argv=None):
             else:
                 uninvite(args[1])
                 print("Davet geri alındı.")
-        except AccountError as e:
-            print(e)
-            return 1
-        return 0
-    if (args[0] == "ornek" and len(args) in (2, 3)) or (args[0] == "ornek-sil" and len(args) == 2):
-        try:
-            if args[0] == "ornek":
-                done = load_demo(*args[1:])
-                print(f"Örnek veri yüklendi: {done['email']} (örnek gün {done['today']}). Yedek: {done['backup']}")
-            else:
-                done = remove_demo(args[1])
-                print(f"Örnek veri kaldırıldı: {done['email']}. Yedek: {done['backup']}")
         except AccountError as e:
             print(e)
             return 1
