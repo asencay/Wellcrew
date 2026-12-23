@@ -246,7 +246,7 @@ def test_phone_sends_health_data(site):
     with config.as_user(accounts.folder(user)):
         rows = {m["date"]: m for m in db.metrics_between("2026-12-14", "2026-12-15")}
         assert rows["2026-12-15"]["steps"] == 6100 and rows["2026-12-15"]["resting_hr"] == 58
-        assert db.get_setting("shortcuts_last")["via"] == "web"
+        assert db.get_setting("shortcuts_last")["rows"]
     # kestirme JSON da, dosya (türü belirsiz ham gövde) da, form da gönderebilir
     r = site.post(f"/api/saglik/{user['phone_token']}", json={"text": SAMPLE})
     assert r.status_code == 200

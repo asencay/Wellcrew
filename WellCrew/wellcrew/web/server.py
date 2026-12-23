@@ -29,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import accounts, clock, config, db, memory, scheduler
-from ..agents import goal_advice, head_coach, recovery
+from ..agents import goal_advice, head_coach, morning_graph, recovery
 from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
@@ -373,7 +373,7 @@ class AgentIn(BaseModel):
 @app.post("/api/agents")
 def api_agents(body: AgentIn):
     try:
-        head_coach.set_agent(body.name, body.on)
+        morning_graph.set_agent(body.name, body.on)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     return {"agents": ayarlar_view.agents()}

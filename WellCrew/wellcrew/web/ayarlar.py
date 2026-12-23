@@ -15,7 +15,7 @@ import math
 from datetime import date, timedelta
 
 from .. import catalog, clock, config, db, memory
-from ..agents import head_coach, limits, nutrition
+from ..agents import limits, morning_graph, nutrition
 from ..services import learning
 from .. import dashboard as dash
 from ..dashboard import cap
@@ -48,9 +48,9 @@ ROLES = {  # ajanın adı -> (ne yaptığı, ikonu)
     "Veri ajanı": ("Verilerinle ilgili soruları cevaplar", "chart"),
     "Güvenlik denetçisi": ("Riskli planı ve cevabı durdurur", "shield"),
 }
-NOTES = {  # kapatılabilen ajanlar: kapalıyken ne olur (head_coach.SWITCHABLE ile aynı adlar)
-    head_coach.TOPARLANMA: "Kapalıyken planın hazır olmana göre değişmez.",
-    head_coach.TAKVIM: "Kapalıyken sabah takvimine dokunmaz, sadece önerir.",
+NOTES = {  # kapatılabilen ajanlar: kapalıyken ne olur (morning_graph.SWITCHABLE ile aynı adlar)
+    morning_graph.TOPARLANMA: "Kapalıyken planın hazır olmana göre değişmez.",
+    morning_graph.TAKVIM: "Kapalıyken sabah takvimine dokunmaz, sadece önerir.",
 }
 
 
@@ -58,9 +58,9 @@ def agents() -> list[dict]:
     out = []
     for i, (name, _, _) in enumerate(dash.AGENTS):
         role, icon = ROLES[name]
-        switch = name in head_coach.SWITCHABLE
+        switch = name in morning_graph.SWITCHABLE
         out.append({"i": i, "key": name, "name": name, "role": role, "icon": ICON[icon], "lock": not switch,
-                    "on": head_coach.agent_on(name) if switch else True, "note": NOTES.get(name, "")})
+                    "on": morning_graph.agent_on(name) if switch else True, "note": NOTES.get(name, "")})
     return out
 
 

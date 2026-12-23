@@ -2,7 +2,6 @@
 __pycache__/
 *.pyc
 data/
-credentials/*.json
 knowledge/sources/*
 !knowledge/sources/*.txt
 .pytest_cache/
@@ -12,4 +11,5 @@ sunum_verisi/
 tools/
 sunum_link.txt
 .env
+credentials/
 results/

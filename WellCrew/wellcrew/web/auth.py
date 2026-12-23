@@ -408,7 +408,7 @@ def phone_setup(request: Request, user: dict) -> dict:
             "days": SHORTCUT_HISTORY_DAYS, "link": link, "name": SHORTCUT_NAME,
             "placeholder": SHORTCUT_PLACEHOLDER,
             # kestirmeyi yazarak oluşturma metni: bağlantı yoksa herkese, varsa yalnız yöneticiye (yeniden kurmak için)
-            "recipe": shortcut_description(web=True) if user["admin"] or not link else ""}
+            "recipe": shortcut_description() if user["admin"] or not link else ""}
 
 
 def account_view(request: Request, user: dict) -> dict:

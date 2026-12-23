@@ -17,7 +17,7 @@ import re
 from datetime import date, timedelta
 from statistics import mean
 
-from .. import clock, db
+from .. import clock
 from ..catalog import CARDIO, EXERCISES
 from ..clock import MONTHS, WEEKDAYS
 from ..metrics import BY_KEY, METRICS, SLEEP_STAGES, fmt, fmt_hours, fmt_metric

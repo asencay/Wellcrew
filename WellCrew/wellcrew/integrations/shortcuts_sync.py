@@ -1,21 +1,17 @@
 """iPhone Kestirmeler (Shortcuts) ile her gün gelen sağlık verisini içe aktarır.
 
-Telefondaki kestirme son 3 günün ölçümlerini bir metin dosyasına yazar ve iCloud Drive'daki
-Kestirmeler/WellCrew klasörüne kaydeder (her gün için bir dosya; gün içinde tekrar çalışırsa üzerine yazar).
-Bilgisayardaki iCloud uygulaması klasörü eşitler; WellCrew yeni ya da değişen dosyaları okuyup günlük
-ölçümlere ekler. Dosyanın her satırı tek bir ölçümdür:
+Telefondaki kestirme her sabah ve akşam son 3 günün ölçümlerini kullanıcının kişiye özel web adresine gönderir
+(web/auth.py: /api/saglik/<anahtar>). Gelen metnin her satırı tek bir ölçümdür:
 
     kod;başlangıç;bitiş;değer;birim;kaynak
 
-Kodlar: adim, kalori, egzersiz, mesafe, nabiz (dinlenik nabız), hrv, uyku, vo2, kilo; ayrıca yurume_nabiz,
-solunum, kardiyo_toparlanma, yag, kat, ayakta, farkindalik (tam liste: wellcrew/metrics.py). Tarihler ISO 8601
-(2026-10-30T07:12:00+03:00) ya da telefonun kendi biçiminde (30 Eki 2026 07:12) olabilir; sayılarda virgül de
-nokta da olabilir. Kurulum: docs/KESTIRME_REHBERI.md. Veri sadece senin iCloud hesabından geçer.
+Kodlar: adim, kalori, egzersiz, mesafe, nabiz (dinlenik nabız), hrv, uyku, vo2, kilo... (tam liste: metrics.py).
+Tarihler ISO 8601 (2026-10-30T07:12:00+03:00) ya da telefonun kendi biçiminde (30 Eki 2026 07:12) olabilir;
+sayılarda virgül de nokta da olabilir.
 """
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
-from pathlib import Path
 
 from .. import config, db
 from ..metrics import ASLEEP_STAGES, METRICS
@@ -178,12 +174,6 @@ def sleep_stage(value: str) -> str | None:
     return next((stage for stage, words in STAGE_WORDS if any(w in v for w in words)), None)
 
 
-def sleep_state(value: str) -> bool | None:
-    """Uyku örneğinin değeri uyunan bir evre mi? (Yatakta ve Uyanık sayılmaz.)"""
-    stage = sleep_stage(value)
-    return None if stage is None else stage in ASLEEP_STAGES
-
-
 METERS = {"m", "metre", "meter", "meters", "metres"}
 MILES = {"mi", "mil", "mile", "miles"}
 
@@ -298,32 +288,6 @@ def parse_text(text: str) -> dict:
             "rows": rows, "skipped": skipped, "unknown": sorted(unknown)}
 
 
-def candidate_folders() -> list[Path]:
-    icloud = Path.home() / "iCloudDrive"
-    return [icloud / "Shortcuts" / "WellCrew", icloud / "Kestirmeler" / "WellCrew",
-            icloud / "iCloud~is~workflow~my~workflows" / "WellCrew", icloud / "WellCrew",
-            config.ROOT / "telefon"]
-
-
-def find_folder() -> Path | None:
-    """Kestirmenin dosya bıraktığı klasör: Ayarlar'da yazılan yol ya da iCloud Drive'daki WellCrew klasörü."""
-    custom = db.get_setting("shortcuts_dir")
-    if custom:
-        p = config.clean_path(custom)
-        return p if p.is_dir() else None
-    for p in candidate_folders():
-        if p.is_dir():
-            return p
-    icloud = Path.home() / "iCloudDrive"
-    found = sorted(icloud.glob("*/WellCrew")) if icloud.is_dir() else []
-    return found[0] if found else None
-
-
-def is_phone_folder(p: Path) -> bool:
-    """Kestirmenin dosya bıraktığı klasör gibi mi? Adı WellCrew ya da içinde saglik-....txt dosyaları var."""
-    return p.is_dir() and (p.name.lower() == "wellcrew" or any(p.glob("saglik-*.txt")))
-
-
 def kcal_plausible(kcal: float, steps: float | None, exercise_min: float | None) -> bool:
     """Aktif kalori adım ve egzersizle uyumlu mu? 717 adım ve 1 dakika egzersizle 3.219 kcal yakılmaz.
     Sınır cömert: 600 kcal + adım başına 0,12 + egzersiz dakikası başına 15 kcal (yüzme gibi adımsız sporlar da
@@ -373,26 +337,18 @@ def _merge(day: str, fields: dict, counts: dict, seen_counts: dict):
     db.upsert_metrics(day, source=SOURCE, **out)
 
 
-def cut_off_day(name: str, metrics: dict) -> str | None:
-    """Kestirme "son 3 gün"ü okuduğu için dosyadaki en eski gün yarıdan başlayabilir (örneğin saat 21:00'den
-    sonrası). O gün dosyanın gününden 2 günden daha eskiyse o günün toplanan ölçümleri (adım, kalori, uyku...)
-    atlanır; o günü önceki günlerin dosyaları tam olarak getirmişti. Dosyanın günü adından (saglik-2026-10-30.txt), yoksa içindeki en yeni günden alınır."""
-    if not metrics:
-        return None
-    m = re.search(r"\d{4}-\d{2}-\d{2}", name)
-    try:
-        newest = date.fromisoformat(m.group(0)) if m else date.fromisoformat(max(metrics))
-    except ValueError:
-        newest = date.fromisoformat(max(metrics))
-    oldest = min(metrics)
-    return oldest if oldest < (newest - timedelta(days=2)).isoformat() else None
+def cut_off_day(sent: date, metrics: dict) -> str | None:
+    """Kestirme "son 3 gün"ü okuduğu için metindeki en eski gün yarıdan başlayabilir (örneğin saat 21:00'den sonrası).
+    O gün, gönderildiği günden 2 günden daha eskiyse toplanan ölçümleri (adım, kalori, uyku...) atlanır; onları önceki
+    günlerin metinleri tam olarak getirmişti."""
+    oldest = min(metrics, default=None)
+    return oldest if oldest and oldest < (sent - timedelta(days=2)).isoformat() else None
 
 
-def import_text(text: str, name: str, seen_counts: dict) -> dict:
-    """Kestirmenin yazdığı bir metni (dosya ya da web adresine gönderilen metin) veritabanına ekler.
-    name, dosyanın adıdır (saglik-2026-10-30.txt); yarım kalan en eski günü bulmak için kullanılır."""
+def import_text(text: str, sent: date, seen_counts: dict) -> dict:
+    """Kestirmenin gönderdiği metni veritabanına ekler. sent: gönderildiği gün (yarım kalan en eski günü bulmak için)."""
     data = parse_text(text)
-    partial = cut_off_day(name, data["metrics"])
+    partial = cut_off_day(sent, data["metrics"])
     days = set()
     for day, fields in data["metrics"].items():
         if day == partial:     # yarım gün: toplanan ölçümler eksik kalır; sadece anlık ölçümler (HRV, kilo) alınır
@@ -415,49 +371,6 @@ def _keep_recent(seen_counts: dict) -> dict:
     return {k: v for k, v in seen_counts.items() if k[:10] >= oldest}
 
 
-def import_new(force: bool = False) -> dict:
-    """Klasördeki yeni ya da değişmiş dosyaları içe aktarır. force=True ise hepsini yeniden okur."""
-    if db.get_setting("demo_today"):
-        return {"status": "demo", "files": 0, "days": [], "rows": 0, "skipped": 0, "unknown": [], "errors": []}
-    folder = find_folder()
-    if folder is None:
-        return {"status": "no_folder", "files": 0, "days": [], "rows": 0, "skipped": 0, "unknown": [], "errors": []}
-    seen = db.get_setting("shortcuts_files") or {}
-    seen_counts = db.get_setting("shortcuts_counts") or {}
-    files = sorted((p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".txt", ".csv")),
-                   key=lambda p: p.stat().st_mtime)
-    days, unknown, errors = set(), set(), []
-    n_files = rows = skipped = 0
-    for p in files:
-        stat = p.stat()
-        signature = f"{stat.st_size}:{int(stat.st_mtime)}"
-        if not force and seen.get(p.name) == signature:
-            continue
-        try:
-            text = p.read_text(encoding="utf-8-sig", errors="replace")
-        except OSError as e:       # iCloud dosyayı henüz indirmediyse bir sonraki denemede okunur
-            errors.append(f"{p.name}: {e}")
-            continue
-        r = import_text(text, p.name, seen_counts)
-        days |= r["days"]
-        seen[p.name] = signature
-        n_files += 1
-        rows += r["rows"]
-        skipped += r["skipped"]
-        unknown |= r["unknown"]
-    if n_files:
-        db.set_setting("shortcuts_counts", _keep_recent(seen_counts))
-        db.set_setting("shortcuts_files", seen)
-        db.set_setting("shortcuts_last", {"ts": db.now(), "file_ts": _file_time(files[-1]), "files": n_files,
-                                          "days": sorted(days), "rows": rows, "skipped": skipped})
-    elif files:
-        last = db.get_setting("shortcuts_last")
-        if last and "file_ts" not in last:      # file_ts eklenmeden önceki bir aktarım: telefonun saatini sonradan yaz
-            db.set_setting("shortcuts_last", {**last, "file_ts": _file_time(files[-1])})
-    return {"status": "ok", "folder": str(folder), "files": n_files, "days": sorted(days), "rows": rows,
-            "skipped": skipped, "unknown": sorted(unknown), "errors": errors}
-
-
 MAX_TEXT = 6_000_000       # karakter: son 3 gün birkaç yüz KB, siteden istenen son 90 gün (gecmis) 1-2 MB
 
 
@@ -478,8 +391,7 @@ def keep_raw(text: str, now: datetime):
 
 
 def receive(text: str) -> dict:
-    """Telefonun kişiye özel web adresine gönderdiği metni içe aktarır (giriş açık web sürümü).
-    Klasör yok: kestirme metni doğrudan sunucuya yollar (her sabah ve akşam, son 3 gün)."""
+    """Telefonun kişiye özel web adresine gönderdiği metni içe aktarır."""
     if db.get_setting("demo_today"):
         return {"status": "demo", "days": [], "rows": 0, "skipped": 0, "unknown": []}
     if len(text) > MAX_TEXT:
@@ -487,24 +399,18 @@ def receive(text: str) -> dict:
     now = datetime.now().replace(microsecond=0)
     keep_raw(text, now)
     seen_counts = db.get_setting("shortcuts_counts") or {}
-    r = import_text(text.lstrip("\ufeff"), f"saglik-{now.date().isoformat()}.txt", seen_counts)
+    r = import_text(text.lstrip("\ufeff"), now.date(), seen_counts)
     if r["rows"]:
         db.set_setting("shortcuts_counts", _keep_recent(seen_counts))
-        db.set_setting("shortcuts_last", {"ts": db.now(), "file_ts": now.isoformat(), "files": 1, "via": "web",
-                                          "days": sorted(r["days"]), "rows": r["rows"], "skipped": r["skipped"]})
+        db.set_setting("shortcuts_last", {"ts": now.isoformat(), "days": sorted(r["days"]), "rows": r["rows"],
+                                          "skipped": r["skipped"]})
     return {"status": "ok" if r["rows"] else "empty", "days": sorted(r["days"]), "rows": r["rows"],
             "skipped": r["skipped"], "unknown": sorted(r["unknown"])}
 
 
-def _file_time(p: Path) -> str:
-    return datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="seconds")
-
-
 def last_phone_time() -> str | None:
-    """Telefonun klasöre en son dosya yazdığı an (dosyanın değişme saati). ts ise WellCrew'un dosyayı okuduğu
-    an; ikisi farklı olabilir (örneğin WellCrew kapalıyken gelen dosya ertesi gün açılınca okunur)."""
-    last = db.get_setting("shortcuts_last") or {}
-    return last.get("file_ts") or last.get("ts")
+    """Telefonun en son veri gönderdiği an."""
+    return (db.get_setting("shortcuts_last") or {}).get("ts")
 
 
 def waiting_for_phone(day: str) -> bool:

@@ -12,7 +12,6 @@ from ..metrics import fmt_hours
 from ..schemas import CheckinParse
 
 WEIGHTS = {"hrv": 0.35, "rhr": 0.20, "sleep": 0.25, "checkin": 0.20}
-LABELS = {"hrv": "HRV", "rhr": "Dinlenik nabız", "sleep": "Uyku", "checkin": "Durum bildirimi"}
 MIN_HISTORY = 5          # taban çizgisi için en az kaç günlük geçmiş gerekir
 HRV_SD_FLOOR = 5.0       # ms; çok düzenli günlerde küçük farklar abartılmasın
 RHR_SD_FLOOR = 2.0       # atım/dk

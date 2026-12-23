@@ -44,19 +44,6 @@ def test_wrong_paths_give_readable_errors(tmp_path):
             ah.import_file(wrong)
 
 
-def test_phone_folder_is_recognized(tmp_path):
-    other = tmp_path / "Belgeler"
-    other.mkdir()
-    assert not ss.is_phone_folder(other) and not ss.is_phone_folder(tmp_path / "yok")
-    (other / "saglik-2026-10-30.txt").write_text("adim;2026-10-30;2026-10-30;1;count;\n", encoding="utf-8")
-    assert ss.is_phone_folder(other)
-    empty = tmp_path / "WellCrew"
-    empty.mkdir()
-    assert ss.is_phone_folder(empty)                       # kestirme henüz çalışmamış olsa da klasörün adı yeter
-    db.set_setting("shortcuts_dir", f'"{empty}"')          # tırnaklı yapıştırılan yol da bulunur
-    assert ss.find_folder() == empty
-
-
 def test_export_reads_extra_types(tmp_path):
     day = date.today().isoformat()
     rec = ('<Record type="{t}" sourceName="Watch" unit="{u}" startDate="{d} {a} +0300" endDate="{d} {b} +0300" '

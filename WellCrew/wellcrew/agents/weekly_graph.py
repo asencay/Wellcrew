@@ -11,7 +11,7 @@ from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from .. import clock, config, db
+from .. import config, db
 from ..clock import nice_date, nice_time
 from ..services import actions, learning
 from . import nutrition, recovery, safety, training

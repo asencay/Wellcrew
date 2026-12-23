@@ -61,136 +61,164 @@ def _heavy(ev) -> bool:
     return ev["kind"] == "training" and ev["intensity"] == "normal" and ev["details"].get("heavy", False)
 
 
+class CalendarWork:
+    """Takvim ajanının sabah yapabildiği üç iş: haftayı hafifletmek, ağır antrenmanı taşımak, kaçırılan antrenmanı
+    yeniden koymak. Ajan kapalıysa (Ayarlar > Ajanlar) takvime dokunmaz; yapacağı değişikliği öneri olarak yazar."""
+
+    def __init__(self, tb, state):
+        self.day = date.fromisoformat(state["day"])
+        self.week_end = clock.monday_of(self.day) + timedelta(days=6)
+        self.readiness, self.streak = state["readiness"], state["streak"]
+        self.why = " ".join(self.readiness["explain"])
+        self.rules = {k: set(v) if isinstance(v, list) else v for k, v in state["cons"].items()}   # öğrenilen kurallar
+        self.hour = int(tb.call("health", "get_profile").get("preferred_hour", 18))
+        self.calendar = CalendarAgent(tb, "sabah", state["day"])
+        self.on = agent_on(TAKVIM)
+        self.ids, self.done, self.tips, self.warnings = [], [], [], []
+
+    def workouts(self, first: date, last: date) -> list[dict]:
+        return [e for e in self.calendar.training_events(first.isoformat(), last.isoformat()) if e["kind"] == "training"]
+
+    def free_day(self, start: date, minutes: int) -> str | None:
+        """Bu hafta kuvvet antrenmanı olmayan ilk günün boş saati (yürüyüş olan gün de olur)."""
+        day = start
+        while day <= self.week_end:
+            slot = None if self.workouts(day, day) else self.calendar.find_slot(day, minutes, self.rules, self.hour)
+            if slot:
+                return slot
+            day += timedelta(days=1)
+        return None
+
+    def remembered(self, target: str) -> str:
+        """Öğrenilmiş kural yüzünden atlanan günler: "Cumartesi istemediğini hatırladım." """
+        between = (self.day.weekday() + i for i in range(1, (date.fromisoformat(target[:10]) - self.day).days))
+        days = [clock.WEEKDAYS[d % 7] for d in between if d % 7 in self.rules["avoid_weekdays"]]
+        return f"{' ve '.join(days)} istemediğini hatırladım." if days else ""
+
+    def deload(self, _event=None):
+        """Üst üste düşük günler: haftanın kalan bütün antrenmanları hafifler."""
+        events = [e for e in self.workouts(self.day, self.week_end) if e["intensity"] == "normal"]
+        if events and not self.on:
+            self.tips.append(f"haftanın kalan {len(events)} antrenmanını hafif yapmanı öneririm")
+        elif events:
+            self.ids.append(self.calendar.change_many(
+                [(e, lighter(e)) for e in events],
+                f"Haftanın kalan {len(events)} antrenmanını hafif haftaya çevirdim (set 3'ten 2'ye, ağırlık %10 az)",
+                f"Üst üste {self.streak} gün hazırlık düşük. {self.why}"))
+            self.done.append(f"haftanın kalan {len(events)} antrenmanını hafifleştirdim")
+        if self.on:
+            db.set_setting("deload_week", clock.monday_of(self.day).isoformat())
+
+    def move_heavy(self, event):
+        """Düşük hazırlık: bugünkü ağır antrenman haftanın boş bir gününe gider, bugüne hafif seans konur."""
+        target = self.free_day(self.day + timedelta(days=1), minutes_of(event))
+        title = event["title"].replace("WellCrew · ", "")
+        if not self.on:
+            self.tips.append(f"{title} antrenmanını {nice_time(target)} saatine taşımanı öneririm" if target
+                             else f"{title} antrenmanını bugün hafif yapmanı öneririm")
+        elif target:
+            note = self.remembered(target)
+            move_id = self.calendar.move(
+                event, target, f"{title} antrenmanını {nice_time(target)} saatine taşıdım",
+                f"Hazırlık skorun düşük ({self.readiness['score']}/100). {self.why} {note}".strip(), {"memory_note": note})
+            self.ids.append(move_id)
+            self.done.append(f"{title} antrenmanını {nice_time(target)} saatine taşıdım")
+            self.light_session(move_id)
+        else:
+            self.ids.append(self.calendar.change_many(
+                [(event, lighter(event))], f"{title} antrenmanını bugün hafif yapacak şekilde değiştirdim",
+                f"Bu hafta taşıyacak boş gün yok. Hazırlık düşük. {self.why}"))
+            self.done.append(f"{title} antrenmanını bugün için hafifleştirdim (taşıyacak boş gün yoktu)")
+
+    def light_session(self, move_id: int):
+        """Taşınan antrenmanın yerine bugüne 30 dakikalık yürüyüş ve esneme. İkisi birlikte geri alınır (link)."""
+        slot = self.calendar.find_slot(self.day, config.LIGHT_SESSION_MINUTES, self.rules, self.hour)
+        if not slot:
+            return
+        light_id, _ = self.calendar.create(
+            "Hafif seans: yürüyüş ve esneme", slot, config.LIGHT_SESSION_MINUTES, "light", "hafif",
+            {"exercises": [{"name": "yürüyüş ve esneme", "sets": None, "reps": None, "unit": "dakika",
+                            "weight_kg": None, "note": "Rahat tempoda, nefes nefese kalmadan."}]},
+            f"Bugün {slot[11:16]} için 30 dakikalık hafif seans ekledim",
+            "Düşük hazırlık gününde tamamen oturmak yerine hafif hareket toparlanmaya yardımcı olur.")
+        self.ids.append(light_id)
+        actions.link([move_id, light_id])
+        self.done.append(f"bugün {slot[11:16]} için hafif bir seans ekledim")
+
+    def reschedule_missed(self, event):
+        """Dün yapılmayan antrenman haftanın boş bir gününe gider."""
+        first = self.day + timedelta(days=1) if self.readiness["low"] else self.day
+        target = self.free_day(first, minutes_of(event))
+        title = event["title"].replace("WellCrew · ", "")
+        if not target:
+            self.warnings.append(f"Dün kaçırdığın {title} antrenmanı için bu hafta boş gün bulamadım.")
+        elif not self.on:
+            self.tips.append(f"dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine koymanı öneririm")
+        else:
+            self.ids.append(self.calendar.move(
+                event, target, f"Dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine taşıdım",
+                "Dün antrenman kaydı yok; haftanın boş bir gününe koydum."))
+            self.done.append(f"dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine taşıdım")
+
+
+def lighter(event) -> dict:
+    """Etkinliğin hafif hâli: adı, yoğunluğu ve hareketleri."""
+    return {"intensity": "hafif", "title": event["title"] + " (hafif)",
+            "details": training.deload_details(event["details"])}
+
+
+def explain_score(llm, r: dict) -> str:
+    """Skorun nedeni, 1-2 cümle. Dil modeli yalnız anlatır; skor ve yapılan değişiklikler hesaplanan değerlerden olduğu
+    gibi yazılır. Model bir ölçümün yönünü ters söylerse (HRV düşükken "yüksek" gibi) hazır metin kullanılır."""
+    fallback = " ".join(r["explain"][:2])
+    why = say(llm, "Aşağıdaki ölçümlere bakarak bugünkü hazırlık durumunun nedenini en fazla 2 kısa cümleyle "
+                   "anlat. Yapılan değişikliklerden ve öneriden bahsetme. Parantez içindeki durumları "
+                   "(normalin altında, yüksek, normal) değiştirmeden kullan: HRV'nin düşük, dinlenik nabzın "
+                   "yüksek olması yorgunluk işaretidir. Örnek: 'HRV'n ortalamanın altında ve uykun kısa "
+                   "kalmış; vücudun bugün yorgun görünüyor.'",
+              {"hazırlık_skoru": r["score"], "düşük_mü": r["low"], "ölçümler": r["explain"]},
+              fallback, num_predict=150, max_sentences=2)
+    return fallback if direction_slip(why, r["explain"]) else why
+
+
 def build(tb, llm):
-    def data(s):
+    def measure(s):
         day = date.fromisoformat(s["day"])
-        cons = learning.constraints()
-        r = recovery.readiness(day, tb, cons["readiness_offset"])
-        streak = recovery.low_streak(day, tb, cons["readiness_offset"]) if r["low"] else 0
-        cons_json = {k: sorted(v) if isinstance(v, set) else v for k, v in cons.items()}
+        rules = learning.constraints()                   # hafızadaki kurallar
+        r = recovery.readiness(day, tb, rules["readiness_offset"])
+        streak = recovery.low_streak(day, tb, rules["readiness_offset"]) if r["low"] else 0
         off = "" if agent_on(TOPARLANMA) else " Ajan kapalı: skor plana etki etmez."
-        return {"cons": cons_json, "readiness": r, "streak": streak,
+        return {"cons": {k: sorted(v) if isinstance(v, set) else v for k, v in rules.items()},
+                "readiness": r, "streak": streak,
                 "trace": [f"Toparlanma ajanı: hazırlık skoru {r['score']} (eşik {r['threshold']}), "
                           f"üst üste düşük gün: {streak}.{off}"]}
 
     def decide(s):
-        day = date.fromisoformat(s["day"])
-        r, ops = s["readiness"], []
-        week_start = clock.monday_of(day)
-        cal = CalendarAgent(tb, "sabah", s["day"])
-        deloaded = db.get_setting("deload_week") == week_start.isoformat()
-        heavy_today = [e for e in cal.training_events(s["day"], s["day"]) if _heavy(e)]
-        low = r["low"] and agent_on(TOPARLANMA)     # Toparlanma ajanı kapalıysa düşük skor planı değiştirmez
-        if low and s["streak"] >= config.LOW_STREAK_FOR_DELOAD and not deloaded:
-            ops.append({"op": "deload"})
+        day, ops = date.fromisoformat(s["day"]), []
+        week_start, yesterday = clock.monday_of(day), day - timedelta(days=1)
+        calendar = CalendarAgent(tb, "sabah", s["day"])
+        low = s["readiness"]["low"] and agent_on(TOPARLANMA)     # ajan kapalıysa düşük skor planı değiştirmez
+        if low and s["streak"] >= config.LOW_STREAK_FOR_DELOAD and db.get_setting("deload_week") != str(week_start):
+            ops.append({"op": "deload", "event": None})
         elif low:
-            ops += [{"op": "move_heavy", "event": e} for e in heavy_today]
-        yesterday = day - timedelta(days=1)
-        if yesterday >= week_start:
-            done = tb.call("health", "get_workouts", start=yesterday.isoformat(), end=yesterday.isoformat())["items"]
-            missed = [e for e in cal.training_events(yesterday.isoformat(), yesterday.isoformat())
-                      if e["kind"] == "training" and not done]
-            ops += [{"op": "reschedule_missed", "event": e} for e in missed]
+            ops += [{"op": "move_heavy", "event": e} for e in calendar.training_events(s["day"], s["day"]) if _heavy(e)]
+        if yesterday >= week_start and not tb.call("health", "get_workouts", start=str(yesterday),
+                                                   end=str(yesterday))["items"]:
+            ops += [{"op": "reschedule_missed", "event": e}
+                    for e in calendar.training_events(str(yesterday), str(yesterday)) if e["kind"] == "training"]
         names = {"deload": "haftayı hafiflet", "move_heavy": "ağır antrenmanı taşı",
                  "reschedule_missed": "kaçırılan antrenmanı yeniden koy"}
         text = ", ".join(names[o["op"]] for o in ops) or "değişiklik gerekmiyor"
         return {"ops": ops, "trace": [f"Baş Koç: karar: {text}."]}
 
     def act(s):
-        day = date.fromisoformat(s["day"])
-        cons = {k: set(v) if isinstance(v, list) else v for k, v in s["cons"].items()}
-        cal = CalendarAgent(tb, "sabah", s["day"])
-        profile = tb.call("health", "get_profile")
-        pref = int(profile.get("preferred_hour", 18))
-        week_end = clock.monday_of(day) + timedelta(days=6)
-        why = " ".join(s["readiness"]["explain"])
-        ids, done, tips, warnings = [], [], [], []
-        auto = agent_on(TAKVIM)        # kapalıysa takvime dokunmaz; yapacağı değişikliği öneri olarak yazar
-
-        def free_day(start_day, minutes=60):
-            """Kuvvet antrenmanı olmayan ilk gün ve o günün boş saati (yürüyüş olan gün de olur)."""
-            d = start_day
-            while d <= week_end:
-                if not [e for e in cal.training_events(d.isoformat(), d.isoformat()) if e["kind"] == "training"]:
-                    slot = cal.find_slot(d, minutes, cons, pref)
-                    if slot:
-                        return slot
-                d += timedelta(days=1)
-            return None
-
-        def remembered(target):
-            """Öğrenilmiş kural yüzünden atlanan günler: "Cumartesi istemediğini hatırladım." """
-            between = (date.fromisoformat(target[:10]) - day).days
-            days = [clock.WEEKDAYS[(day.weekday() + i) % 7] for i in range(1, between)
-                    if (day.weekday() + i) % 7 in cons["avoid_weekdays"]]
-            return f"{' ve '.join(days)} istemediğini hatırladım." if days else ""
-
+        work = CalendarWork(tb, s)
+        jobs = {"deload": work.deload, "move_heavy": work.move_heavy, "reschedule_missed": work.reschedule_missed}
         for op in s["ops"]:
-            if op["op"] == "deload":
-                evs = [e for e in cal.training_events(s["day"], week_end.isoformat()) if e["kind"] == "training"
-                       and e["intensity"] == "normal"]
-                changes = [(e, {"intensity": "hafif", "title": e["title"] + " (hafif)",
-                                "details": training.deload_details(e["details"])}) for e in evs]
-                if not auto:
-                    if changes:
-                        tips.append(f"haftanın kalan {len(changes)} antrenmanını hafif yapmanı öneririm")
-                    continue
-                if changes:
-                    ids.append(cal.change_many(changes, f"Haftanın kalan {len(changes)} antrenmanını hafif haftaya "
-                                               "çevirdim (set 3'ten 2'ye, ağırlık %10 az)",
-                                               f"Üst üste {s['streak']} gün hazırlık düşük. {why}"))
-                    done.append(f"haftanın kalan {len(changes)} antrenmanını hafifleştirdim")
-                db.set_setting("deload_week", clock.monday_of(day).isoformat())
-            elif op["op"] == "move_heavy":
-                ev = op["event"]
-                target = free_day(day + timedelta(days=1), minutes_of(ev))
-                title = ev["title"].replace("WellCrew · ", "")
-                if not auto:
-                    tips.append(f"{title} antrenmanını {nice_time(target)} saatine taşımanı öneririm" if target
-                                else f"{title} antrenmanını bugün hafif yapmanı öneririm")
-                    continue
-                if target:
-                    memory_note = remembered(target)
-                    move_id = cal.move(ev, target, f"{title} antrenmanını {nice_time(target)} saatine taşıdım",
-                                       f"Hazırlık skorun düşük ({s['readiness']['score']}/100). {why} {memory_note}".strip(),
-                                       {"memory_note": memory_note})
-                    ids.append(move_id)
-                    done.append(f"{title} antrenmanını {nice_time(target)} saatine taşıdım")
-                    light = cal.find_slot(day, config.LIGHT_SESSION_MINUTES, cons, pref) or None
-                    if light:
-                        light_id, _ = cal.create("Hafif seans: yürüyüş ve esneme", light,
-                                                 config.LIGHT_SESSION_MINUTES, "light", "hafif",
-                                                 {"exercises": [{"name": "yürüyüş ve esneme", "sets": None,
-                                                                 "reps": None, "unit": "dakika", "weight_kg": None,
-                                                                 "note": "Rahat tempoda, nefes nefese kalmadan."}]},
-                                                 f"Bugün {light[11:16]} için 30 dakikalık hafif seans ekledim",
-                                                 "Düşük hazırlık gününde tamamen oturmak yerine hafif hareket "
-                                                 "toparlanmaya yardımcı olur.")
-                        ids.append(light_id)
-                        actions.link([move_id, light_id])
-                        done.append(f"bugün {light[11:16]} için hafif bir seans ekledim")
-                else:
-                    ids.append(cal.change_many([(ev, {"intensity": "hafif", "title": ev["title"] + " (hafif)",
-                                                      "details": training.deload_details(ev["details"])})],
-                                               f"{title} antrenmanını bugün hafif yapacak şekilde değiştirdim",
-                                               f"Bu hafta taşıyacak boş gün yok. Hazırlık düşük. {why}"))
-                    done.append(f"{title} antrenmanını bugün için hafifleştirdim (taşıyacak boş gün yoktu)")
-            elif op["op"] == "reschedule_missed":
-                ev = op["event"]
-                start_from = day + timedelta(days=1) if s["readiness"]["low"] else day
-                target = free_day(start_from, minutes_of(ev))
-                title = ev["title"].replace("WellCrew · ", "")
-                if target and not auto:
-                    tips.append(f"dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine koymanı öneririm")
-                elif target:
-                    ids.append(cal.move(ev, target, f"Dün kaçırdığın {title} antrenmanını {nice_time(target)} "
-                                        "saatine taşıdım", "Dün antrenman kaydı yok; haftanın boş bir gününe koydum."))
-                    done.append(f"dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine taşıdım")
-                else:
-                    warnings.append(f"Dün kaçırdığın {title} antrenmanı için bu hafta boş gün bulamadım.")
-        line = (f"Takvim ajanı: {len(ids)} değişiklik yaptı (MCP takvim araçlarıyla)." if auto else
-                f"Takvim ajanı kapalı: takvime dokunmadı, {len(tips)} öneri yazdı.")
-        return {"action_ids": ids, "done": done, "tips": tips, "warnings": warnings, "trace": [line]}
+            jobs[op["op"]](op["event"])
+        line = (f"Takvim ajanı: {len(work.ids)} değişiklik yaptı (MCP takvim araçlarıyla)." if work.on else
+                f"Takvim ajanı kapalı: takvime dokunmadı, {len(work.tips)} öneri yazdı.")
+        return {"action_ids": work.ids, "done": work.done, "tips": work.tips, "warnings": work.warnings, "trace": [line]}
 
     def check(s):
         day = date.fromisoformat(s["day"])
@@ -210,47 +238,29 @@ def build(tb, llm):
         if r["score"] is None:
             text = "Günaydın! Bugün için sağlık ölçümü bulamadım, planını değiştirmedim."
         else:
-            state = "düşük" if r["low"] else "iyi"
-            # Dil modeli sadece skorun nedenini 1-2 cümleyle anlatır; skor ve yapılan değişiklikler
-            # hesaplanan değerlerden olduğu gibi yazılır (model sayıları bozamaz). Model bir ölçümün yönünü
-            # ters söylerse (HRV düşükken "yüksek" gibi) hazır metin kullanılır.
-            fallback = " ".join(r["explain"][:2])
-            why = say(llm, "Aşağıdaki ölçümlere bakarak bugünkü hazırlık durumunun nedenini en fazla 2 kısa cümleyle "
-                            "anlat. Yapılan değişikliklerden ve öneriden bahsetme. Parantez içindeki durumları "
-                            "(normalin altında, yüksek, normal) değiştirmeden kullan: HRV'nin düşük, dinlenik nabzın "
-                            "yüksek olması yorgunluk işaretidir. Örnek: 'HRV'n ortalamanın altında ve uykun kısa "
-                            "kalmış; vücudun bugün yorgun görünüyor.'",
-                       {"hazırlık_skoru": r["score"], "düşük_mü": r["low"], "ölçümler": r["explain"]},
-                       fallback, num_predict=150, max_sentences=2)
-            if direction_slip(why, r["explain"]):
-                why = fallback
-            text = f"Günaydın! Hazırlık skorun {r['score']}/100 ({state}). {why}"
-            # Sohbete kısa hali gider: kararın nedeni ve geri alma düğmesi zaten Bugün sayfasındaki koç kartında.
-            chat = f"Günaydın! Hazırlık skorun {r['score']}/100 ({state})."
+            hello = f"Günaydın! Hazırlık skorun {r['score']}/100 ({'düşük' if r['low'] else 'iyi'})."
+            text, chat = f"{hello} {explain_score(llm, r)}", hello       # sohbete kısa hali gider
             if s["done"]:
                 text += "\n\nYaptıklarım:\n" + "\n".join(f"- {capitalize(d)}" for d in s["done"])
                 text += "\n\nBeğenmezsen 'Koçun yaptıkları' listesinden geri alabilirsin."
                 chat += " " + " ".join(f"{capitalize(d)}." for d in s["done"])
-            if s.get("tips"):                 # Takvim ajanı kapalı: değişiklik yapılmadı, öneri olarak yazıldı
-                text += ("\n\nÖnerilerim:\n" + "\n".join(f"- {capitalize(t)}" for t in s["tips"])
-                         + "\n\n" + TIPS_NOTE)
+            if s["tips"]:                     # Takvim ajanı kapalı: değişiklik yapılmadı, öneri olarak yazıldı
+                text += "\n\nÖnerilerim:\n" + "\n".join(f"- {capitalize(t)}" for t in s["tips"]) + "\n\n" + TIPS_NOTE
                 chat += " " + " ".join(f"{capitalize(t)}." for t in s["tips"]) + " " + TIPS_NOTE
             elif not s["done"]:
                 same = (" Toparlanma ajanı kapalı olduğu için planını değiştirmedim."
                         if r["low"] and not agent_on(TOPARLANMA) else " Planın aynı kalıyor.")
-                text += same
-                chat += same
+                text, chat = text + same, chat + same
+            db.add_chat("assistant", " ".join([chat] + s["warnings"]))
         if s["warnings"]:
             text += "\n\n" + " ".join(s["warnings"])
-        db.add_notification(text, s.get("action_ids", []))
-        if r["score"] is not None:
-            db.add_chat("assistant", " ".join([chat] + s["warnings"]))   # koçun mesajı sohbette de görünsün
+        db.add_notification(text, s["action_ids"])
         db.set_setting("last_morning", s["day"])
         db.set_setting("morning_tips", s["tips"])          # Takvim ajanı kapalıysa ana sayfa önerileri gösterir
         return {"notification": text, "trace": ["Baş Koç: bildirimi yazdı."]}
 
     g = StateGraph(MorningState)
-    for name, fn in [("measure", data), ("decide", decide), ("act", act), ("check", check), ("notify", notify)]:
+    for name, fn in [("measure", measure), ("decide", decide), ("act", act), ("check", check), ("notify", notify)]:
         g.add_node(name, fn)
     g.add_edge(START, "measure")
     g.add_edge("measure", "decide")

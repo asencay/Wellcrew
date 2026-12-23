@@ -5,7 +5,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from wellcrew import clock, db
+from wellcrew import clock
 from wellcrew.agents import head_coach
 from wellcrew.services import demo_data
 from wellcrew.web import i18n

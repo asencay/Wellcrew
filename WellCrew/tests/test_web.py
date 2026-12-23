@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wellcrew import clock, db, memory
-from wellcrew.agents import explain, head_coach, recovery
+from wellcrew.agents import explain, head_coach, morning_graph, recovery
 from wellcrew.services import demo_data
 from wellcrew.web import takvim, views
 
@@ -205,7 +205,7 @@ def test_no_data_page_still_works(client):
 
 def test_sync_chip_uses_phone_time(low_day, tb, llm):
     today = low_day.isoformat()
-    db.set_setting("shortcuts_last", {"ts": today + "T10:31:00", "file_ts": today + "T10:30:12"})
+    db.set_setting("shortcuts_last", {"ts": today + "T10:30:12"})
     d = views.ana(tb, llm)
     assert d["sync"] == "10:30"
     assert next(t for t in d["left"] if t["key"] == "hrv_ms")["when"] == "10:30"
@@ -292,23 +292,23 @@ def test_calendar_agent_off_only_suggests(tb, llm):
     demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
     today = clock.today().isoformat()
     heavy = [e for e in db.events_between(today, today) if e["kind"] == "training"]
-    head_coach.set_agent(head_coach.TAKVIM, False)
+    morning_graph.set_agent(morning_graph.TAKVIM, False)
     r = head_coach.morning(clock.today(), tb, llm, force=True)
     assert r["action_ids"] == [] and r["tips"]
     assert [e["start"] for e in db.events_between(today, today) if e["kind"] == "training"] == [e["start"] for e in heavy]
     note = db.list_notifications(1)[0]["text"]
-    assert "taşımanı öneririm" in note and head_coach.TIPS_NOTE in note
+    assert "taşımanı öneririm" in note and morning_graph.TIPS_NOTE in note
     coach = views.coach(clock.today(), recovery.readiness(clock.today(), tb))
-    assert coach["state"] == "tip" and "yarın" in coach["text"] and coach["text"].endswith(head_coach.TIPS_NOTE)
+    assert coach["state"] == "tip" and "yarın" in coach["text"] and coach["text"].endswith(morning_graph.TIPS_NOTE)
     assert "Takvim ajanı kapalı" in " ".join(r["text"] for r in db.last_run("morning"))
     # açınca yine kendisi taşır
-    head_coach.set_agent(head_coach.TAKVIM, True)
+    morning_graph.set_agent(morning_graph.TAKVIM, True)
     assert head_coach.morning(clock.today(), tb, llm, force=True)["action_ids"]
 
 
 def test_recovery_agent_off_keeps_plan(tb, llm):
     demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
-    head_coach.set_agent(head_coach.TOPARLANMA, False)
+    morning_graph.set_agent(morning_graph.TOPARLANMA, False)
     r = head_coach.morning(clock.today(), tb, llm, force=True)
     assert r["action_ids"] == [] and not r["tips"]
     assert "Toparlanma ajanı kapalı" in db.list_notifications(1)[0]["text"]
@@ -321,11 +321,11 @@ def test_agent_switch_api(client):
     assert r.status_code == 200
     takvim_row = next(a for a in r.json()["agents"] if a["name"] == "Takvim ajanı")
     assert takvim_row["on"] is False and takvim_row["note"]
-    assert not head_coach.agent_on("Takvim ajanı")
+    assert not morning_graph.agent_on("Takvim ajanı")
     ana = _page_data(client.get("/").text)                   # ana sayfadaki nokta da sönük durur
     assert ana["agentsOff"] == [ana["agents"].index("Takvim ajanı")]
     assert client.post("/api/agents", json={"name": "Takvim ajanı", "on": True}, headers=H).status_code == 200
-    assert head_coach.agent_on("Takvim ajanı") and db.get_setting("agents_off") == []
+    assert morning_graph.agent_on("Takvim ajanı") and db.get_setting("agents_off") == []
     # Güvenlik denetçisi ve Baş Koç kapatılamaz
     assert client.post("/api/agents", json={"name": "Güvenlik denetçisi", "on": False}, headers=H).status_code == 400
     assert client.post("/api/agents", json={"name": "Takvim ajanı", "on": False}).status_code == 403    # başlıksız

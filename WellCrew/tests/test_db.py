@@ -4,9 +4,9 @@ import sqlite3
 import pytest
 
 from wellcrew import db
-from wellcrew.metrics import CORE, METRICS
+from wellcrew.metrics import METRICS
 
-NEW = [m.key for m in METRICS if m not in CORE]
+NEW = [m.key for m in METRICS[9:]]            # ilk dokuz türden sonra eklenenler
 
 
 def _columns():

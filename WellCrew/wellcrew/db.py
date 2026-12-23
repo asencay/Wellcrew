@@ -6,7 +6,7 @@ Tarihler metin olarak saklanır: gün 'YYYY-AA-GG', saat 'YYYY-AA-GGTSS:DD'.
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from . import clock, config
 from .metrics import COLUMNS as METRIC_COLUMNS
@@ -27,7 +27,6 @@ CREATE TABLE IF NOT EXISTS daily_metrics (
     sleep_stages TEXT);
 CREATE TABLE IF NOT EXISTS checkins (
     date TEXT PRIMARY KEY, soreness INTEGER, stress INTEGER, mood INTEGER, note TEXT);
-CREATE TABLE IF NOT EXISTS ratings (date TEXT PRIMARY KEY, rating INTEGER, readiness REAL);
 
 CREATE TABLE IF NOT EXISTS events (
     id TEXT PRIMARY KEY, title TEXT, start TEXT, end TEXT, kind TEXT, intensity TEXT,
@@ -238,16 +237,6 @@ def get_checkin(date):
     return dict(r) if r else None
 
 
-def save_rating(date, rating, readiness=None):
-    with connect() as c:
-        c.execute("INSERT OR REPLACE INTO ratings VALUES (?,?,?)", (date, rating, readiness))
-
-
-def ratings_all():
-    with connect() as c:
-        return _rows(c.execute("SELECT * FROM ratings ORDER BY date"))
-
-
 # --- yerel takvim ve yapılacaklar listesi --------------------------------------
 
 def add_event(ev: dict):
@@ -342,13 +331,6 @@ def get_action(action_id):
 def list_actions(limit=100):
     with connect() as c:
         rows = _rows(c.execute("SELECT * FROM actions ORDER BY id DESC LIMIT ?", (limit,)))
-    return [_action(r) for r in rows]
-
-
-def actions_between(start, end):
-    with connect() as c:
-        rows = _rows(c.execute("SELECT * FROM actions WHERE ts BETWEEN ? AND ? ORDER BY id",
-                               (start, end + "T23:59:59")))
     return [_action(r) for r in rows]
 
 
@@ -481,7 +463,7 @@ def reset_all():
     """Bütün veriyi siler (Ayarlar'daki 'Tüm verimi sil' düğmesi)."""
     with connect() as c:
         tables = {r["name"] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        for t in ["workouts", "meals", "daily_metrics", "checkins", "ratings", "events", "task_items", "actions",
+        for t in ["workouts", "meals", "daily_metrics", "checkins", "events", "task_items", "actions",
                   "feedback", "store", "agent_log", "plans", "notifications", "chat", "profile", "water"]:
             if t in tables:                  # store: uzun süreli hafıza (memory.py), ilk hatırada oluşur
                 c.execute(f"DELETE FROM {t}")

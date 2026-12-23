@@ -1,12 +1,8 @@
 """Google Calendar ve Google Tasks bağlantısı (API).
 
-İki çalışma şekli var:
-- Tek kullanıcı (giriş kapalı): Google Cloud Console'da "Masaüstü uygulaması" OAuth istemcisi
-  oluşturup indirilen dosyayı credentials/credentials.json olarak kaydet. İlk bağlanmada tarayıcı açılır, izin
-  verince credentials/token.json oluşur. Ayrıntılar: README.md, "Google bağlantısı".
-- Birden çok kullanıcı (giriş açık web, WELLCREW_AUTH=google): her kullanıcı Ayarlar > Hesap'tan kendi Google
-  Takvim'ini bağlar (web/auth.py). İzin anahtarı o kullanıcının klasöründe durur (google_token.json, yalnız
-  sunucunun okuyabileceği izinle). İstemci kimliği ve gizli anahtarı .env'de durur, kullanıcı klasörlerinde değil.
+Her kullanıcı Ayarlar > Hesap'tan kendi Google Takvim'ini bağlar (web/auth.py). İzin anahtarı o kullanıcının
+klasöründe durur (google_token.json, yalnız sunucunun okuyabileceği izinle). İstemci kimliği ve gizli anahtarı
+.env'de durur, kullanıcı klasörlerinde değil.
 
 İzinler (scopes): sadece takvim etkinlikleri ve yapılacaklar listeleri.
 """
@@ -21,21 +17,13 @@ from .. import config
 SCOPES = ["https://www.googleapis.com/auth/calendar.events",
           "https://www.googleapis.com/auth/tasks"]
 TZ = "Europe/Istanbul"
-CLIENT_FILE = config.CREDENTIALS_DIR / "credentials.json"
-TOKEN_FILE = config.CREDENTIALS_DIR / "token.json"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 USER_TOKEN = "google_token.json"
 
 
-def has_client_file() -> bool:
-    return CLIENT_FILE.exists()
-
-
-# --- birden çok kullanıcı: kişiye özel izin anahtarı -----------------------------------------------------
-
 def user_token_file(folder=None) -> Path | None:
-    """Kullanıcının izin dosyası; tek kullanıcılı çalışmada None."""
+    """Kullanıcının izin dosyası; giriş kapalıyken (tek kullanıcı) None."""
     folder = folder if folder is not None else config.user_dir()
     return Path(folder) / USER_TOKEN if folder is not None else None
 
@@ -86,12 +74,14 @@ def forget_user_token(folder=None, revoke=True):
     path.unlink(missing_ok=True)
 
 
-def _user_credentials(path: Path):
+def credentials():
+    """Kullanıcının kayıtlı iznini yükler; süresi dolmuşsa yeniler."""
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
-    if not path.exists():
+    path = user_token_file()
+    if path is None or not path.exists():
         raise PermissionError("Google Takvim bağlı değil. Ayarlar > Hesap'tan bağlayabilirsin.")
     data = json.loads(path.read_text(encoding="utf-8"))
     creds = Credentials(token=data.get("token"), refresh_token=data.get("refresh_token"), token_uri=TOKEN_URL,
@@ -110,43 +100,6 @@ def _user_credentials(path: Path):
     _write_private(path, {**data, "token": creds.token,
                           "expiry": creds.expiry.isoformat(timespec="seconds") if creds.expiry else None})
     return creds
-
-
-def credentials(interactive=False):
-    """Kayıtlı izni yükler; süresi dolmuşsa yeniler. interactive=True ise tarayıcıda izin ister."""
-    path = user_token_file()
-    if path is not None:              # giriş açık web: bu kullanıcının kendi izni
-        return _user_credentials(path)
-
-    from google.auth.transport.requests import Request
-    from google.oauth2.credentials import Credentials
-    from google_auth_oauthlib.flow import InstalledAppFlow
-
-    creds = None
-    if TOKEN_FILE.exists():
-        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
-    if creds and creds.valid:
-        return creds
-    if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-    elif interactive:
-        if not CLIENT_FILE.exists():
-            raise FileNotFoundError(f"{CLIENT_FILE} bulunamadı. README'deki Google adımlarını izle.")
-        flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_FILE), SCOPES)
-        creds = flow.run_local_server(port=0)
-    else:
-        raise PermissionError("Google'a bağlı değilsin. Ayarlar sekmesinden 'Google'a bağlan' düğmesine bas.")
-    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    TOKEN_FILE.write_text(creds.to_json())
-    return creds
-
-
-def is_connected() -> bool:
-    try:
-        credentials()
-        return True
-    except Exception:
-        return False
 
 
 def calendar_service():
@@ -226,12 +179,3 @@ def insert_task(service, list_id: str, title: str, notes: str = "") -> str:
 
 def delete_task(service, list_id: str, task_id: str):
     service.tasks().delete(tasklist=list_id, task=task_id).execute()
-
-
-def save_client_file(content: bytes):
-    """Arayüzden yüklenen credentials.json dosyasını kaydeder (önce JSON olduğunu kontrol eder)."""
-    data = json.loads(content)
-    if "installed" not in data:
-        raise ValueError("Bu dosya 'Masaüstü uygulaması' türünde bir OAuth istemcisi değil.")
-    CLIENT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    CLIENT_FILE.write_bytes(content)

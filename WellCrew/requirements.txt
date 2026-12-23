@@ -13,8 +13,6 @@ uvicorn==0.56.0
 requests==2.34.2
 # Google Takvim ve Görevler
 google-api-python-client==2.201.0
-google-auth-oauthlib==1.5.0
-google-auth-httplib2==0.4.4
 tzdata==2026.5
 # Bilgi tabanını indirme, ölçümler ve testler
 pypdf==6.21.2

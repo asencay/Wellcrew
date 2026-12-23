@@ -1,6 +1,5 @@
-"""iPhone kestirmesinden gelen dosyaların içe aktarımı ve sabah kontrolünün telefon verisini beklemesi."""
-import os
-from datetime import datetime
+"""iPhone kestirmesinden gelen metnin içe aktarımı ve sabah kontrolünün telefon verisini beklemesi."""
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -55,69 +54,35 @@ def test_file_is_turned_into_daily_metrics():
     assert data["skipped"] == 0 and data["unknown"] == ["bilinmeyen"]     # başlık satırı tür sayılmaz
 
 
-def _write(folder, name, text, age_s=0):
-    p = folder / name
-    p.write_text(text, encoding="utf-8")
-    t = datetime.now().timestamp() - age_s
-    os.utime(p, (t, t))
-    return p
-
-
-def test_folder_import_merges_without_losing_data(tmp_path):
-    folder = tmp_path / "WellCrew"
-    folder.mkdir()
-    db.set_setting("shortcuts_dir", str(folder))
+def test_import_merges_without_losing_data():
     db.upsert_metrics("2026-10-28", source="demo", steps=99999)              # eski örnek veri
-    _write(folder, "saglik-2026-10-29.txt", SAMPLE + "adim;2026-10-28;2026-10-28;4000;count;\n", age_s=100)
-
-    first = ss.import_new()
-    assert first["files"] == 1 and first["days"] == ["2026-10-28", "2026-10-29"]
+    seen = {}
+    first = ss.import_text(SAMPLE + "adim;2026-10-28;2026-10-28;4000;count;\n", date(2026, 10, 29), seen)
+    assert first["days"] == {"2026-10-28", "2026-10-29"}
     assert db.metrics_between("2026-10-28", "2026-10-28")[0]["steps"] == 4000   # örnek veri gerçeğiyle değişti
     assert db.get_profile()["weight_kg"] == 76.4
-    assert ss.import_new()["files"] == 0                                      # değişmeyen dosya tekrar okunmaz
 
-    # Günün sadece bir kısmını kapsayan daha yeni bir dosya, tam günün değerini küçültmemeli
-    _write(folder, "saglik-2026-10-30.txt", "adim;2026-10-29T20:00;2026-10-29T23:00;3000;count;\n"
-                                            "hrv;2026-10-29T21:00;2026-10-29T21:01;70;ms;Saat\n")
-    assert ss.import_new()["files"] == 1
+    # Günün sadece bir kısmını kapsayan daha yeni bir metin, tam günün değerini küçültmemeli
+    ss.import_text("adim;2026-10-29T20:00;2026-10-29T23:00;3000;count;\n"
+                   "hrv;2026-10-29T21:00;2026-10-29T21:01;70;ms;Saat\n", date(2026, 10, 30), seen)
     day = db.metrics_between("2026-10-29", "2026-10-29")[0]
     assert day["steps"] == 8432 and day["hrv_ms"] == 45.5 and day["source"] == "iphone"
 
 
-def test_last_phone_time_is_the_files_time_not_the_import_time(tmp_path):
-    folder = tmp_path / "WellCrew"
-    folder.mkdir()
-    db.set_setting("shortcuts_dir", str(folder))
-    p = _write(folder, "saglik-2026-10-30.txt", SAMPLE, age_s=3 * 3600)           # telefon dosyayı 3 saat önce yazdı
-    file_time = datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="seconds")
-    ss.import_new()
-    assert ss.last_phone_time() == file_time
-    # Eski sürümün kaydında telefonun saati yoktu; dosya değişmese de bir sonraki kontrolde eklenir
-    db.set_setting("shortcuts_last", {"ts": "2026-10-31T01:44:32", "files": 1, "days": ["2026-10-30"]})
-    assert ss.import_new()["files"] == 0
-    assert ss.last_phone_time() == file_time
-
-
-def test_partial_oldest_day_and_sleep_without_times_are_ignored(tmp_path):
-    folder = tmp_path / "WellCrew"
-    folder.mkdir()
-    db.set_setting("shortcuts_dir", str(folder))
+def test_partial_oldest_day_and_sleep_without_times_are_ignored():
     # 31 Ekim 21:00'de "son 3 gün": 28 Ekim sadece 21:00'den sonrasını içerir, atlanmalı
-    _write(folder, "saglik-2026-10-31.txt", "adim;2026-10-28;2026-10-28;500;count;\n"
-                                            "adim;2026-10-29;2026-10-29;9000;count;\n"
-                                            "uyku;30.10.2026;30.10.2026;Çekirdek;;Saat\n")
-    result = ss.import_new()
-    assert result["days"] == ["2026-10-29"] and result["skipped"] == 1
+    result = ss.import_text("adim;2026-10-28;2026-10-28;500;count;\n"
+                            "adim;2026-10-29;2026-10-29;9000;count;\n"
+                            "uyku;30.10.2026;30.10.2026;Çekirdek;;Saat\n", date(2026, 10, 31), {})
+    assert result["days"] == {"2026-10-29"} and result["skipped"] == 1
     assert db.metrics_between("2026-10-28", "2026-10-28") == []
     assert db.metrics_between("2026-10-30", "2026-10-30") == []          # 0 saatlik uyku kaydı yazılmaz
-    assert ss.cut_off_day("saglik.txt", {"2026-10-29": {}, "2026-10-30": {}}) is None     # kısa dosya: hepsi alınır
+    assert ss.cut_off_day(date(2026, 10, 30), {"2026-10-29": {}, "2026-10-30": {}}) is None     # kısa metin: hepsi
 
 
-def test_import_is_paused_in_demo_mode_and_reports_missing_folder(tmp_path):
-    db.set_setting("shortcuts_dir", str(tmp_path / "yok"))
-    assert ss.import_new()["status"] == "no_folder"
+def test_import_is_paused_in_demo_mode():
     db.set_setting("demo_today", "2026-10-27")
-    assert ss.import_new()["status"] == "demo"
+    assert ss.receive(SAMPLE)["status"] == "demo" and ss.last_phone_time() is None
 
 
 def test_morning_check_waits_for_todays_phone_data():
@@ -155,15 +120,11 @@ def test_exercise_distance_daily_weight_and_sleep_stages():
     assert ss.sleep_stage("3") == "cekirdek" and ss.sleep_stage("Yatakta") == "yatakta"
 
 
-def test_sleep_stages_follow_the_longest_sleep(tmp_path):
-    folder = tmp_path / "WellCrew"
-    folder.mkdir()
-    db.set_setting("shortcuts_dir", str(folder))
-    _write(folder, "saglik-2026-10-30.txt", NEW_TYPES, age_s=100)
-    ss.import_new()
-    # Gecenin sadece bir kısmını içeren yeni dosya: uyku süresi ve evreleri küçülmemeli
-    _write(folder, "saglik-2026-10-31.txt", "uyku;2026-10-30T02:00:00+03:00;2026-10-30T03:30:00+03:00;REM;;Saat\n")
-    ss.import_new()
+def test_sleep_stages_follow_the_longest_sleep():
+    seen = {}
+    ss.import_text(NEW_TYPES, date(2026, 10, 30), seen)
+    # Gecenin sadece bir kısmını içeren yeni metin: uyku süresi ve evreleri küçülmemeli
+    ss.import_text("uyku;2026-10-30T02:00:00+03:00;2026-10-30T03:30:00+03:00;REM;;Saat\n", date(2026, 10, 31), seen)
     row = db.metrics_between("2026-10-30", "2026-10-30")[0]
     assert row["sleep_hours"] == 4.0 and row["sleep_stages"]["derin"] == 1.0
 
@@ -194,19 +155,20 @@ def test_extra_health_types():
     assert data["unknown"] == [] and data["skipped"] == 1
     # web adresine gelen metin aynı yolla veritabanına yazılır; toplamlar gün içinde küçülmez
     seen = {}
-    ss.import_text(EXTRA_TYPES, "saglik-2026-10-30.txt", seen)
+    ss.import_text(EXTRA_TYPES, date(2026, 10, 30), seen)
     ss.import_text("farkindalik;2026-10-29T21:00:00+03:00;2026-10-29T21:05:00+03:00;;;Watch\n",
-                   "saglik-2026-10-30.txt", seen)
+                   date(2026, 10, 30), seen)
     row = db.metrics_between("2026-10-29", "2026-10-29")[0]
     assert row["mindful_min"] == 15 and row["flights"] == 12 and row["body_fat"] == 21.5
 
 
-def test_web_shortcut_text_asks_for_every_type():
-    from wellcrew.metrics import CORE, METRICS, shortcut_description
-    web, icloud = shortcut_description(web=True), shortcut_description()
-    assert all(f"kod: {m.code}" in web for m in METRICS)
-    assert all(f"kod: {m.code}" in icloud for m in CORE) and "kod: farkindalik" not in icloud
-    assert "Çıkılan Kat (Flights Climbed), günlere göre gruplanmış" in web
+def test_shortcut_text_asks_for_every_type_and_90_days_on_request():
+    """Siteden "Son 3 ayı gönder": girdi gecmis ise son 90 gün, otomasyonda (girdi yok) son 3 gün."""
+    from wellcrew.metrics import METRICS, shortcut_description
+    text = shortcut_description()
+    assert all(f"kod: {m.code}" in text for m in METRICS)
+    assert "Çıkılan Kat (Flights Climbed), günlere göre gruplanmış" in text
+    assert '"gecmis" ise 90, değilse 3' in text and "son Gün sayısı gün içinde" in text
 
 
 def test_sleep_started_before_midnight_counts_for_the_next_morning():
@@ -217,17 +179,8 @@ def test_sleep_started_before_midnight_counts_for_the_next_morning():
     assert "sleep_hours" not in m.get("2026-10-28", {})
 
 
-def test_web_shortcut_sends_90_days_on_request():
-    """Siteden "Son 3 ayı gönder": girdi gecmis ise son 90 gün, otomasyonda (girdi yok) son 3 gün."""
-    from wellcrew.metrics import shortcut_description
-    web, icloud = shortcut_description(web=True), shortcut_description()
-    assert '"gecmis" ise 90, değilse 3' in web and "son Gün sayısı gün içinde" in web
-    assert "gecmis" not in icloud
-
-
 def test_ninety_days_from_the_phone_are_imported():
     """90 günlük metin (birkaç bin satır) sınırın altında kalır ve her gün içe aktarılır; en eski yarım gün atılır."""
-    from datetime import date, timedelta
     end = date.today()
     lines = []
     for i in range(90):
@@ -246,7 +199,6 @@ def test_ninety_days_from_the_phone_are_imported():
 def test_impossible_active_calories_are_dropped_and_cleared():
     """19 Aralık 2026: telefon 717 adım ve 1 dakika egzersizle 3.219 kcal aktif kalori gönderdi. Bu değer koçu
     yanıltmasın: kaydedilmez; daha önce kaydedildiyse sıradaki gönderimde silinir. Makul değer yine kabul edilir."""
-    from datetime import date, timedelta
     assert ss.kcal_plausible(450, 6000, 40) and ss.kcal_plausible(900, None, None)
     assert not ss.kcal_plausible(3219, 717, 1)
     d = date.today() - timedelta(days=1)

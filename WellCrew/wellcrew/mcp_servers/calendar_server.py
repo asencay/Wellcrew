@@ -99,12 +99,6 @@ def delete_task_list(batch_id: str) -> dict:
     return {"deleted": batch_id}
 
 
-@tool
-def backend() -> dict:
-    """Hangi takvimin kullanıldığı: local ya da google."""
-    return {"backend": calendar.backend_name()}
-
-
 def main():
     setup_process()
     mcp.run()

@@ -1,8 +1,7 @@
 """Zamanlayıcı: ajanları kullanıcı bir şey demeden, zamanı gelince çalıştırır.
 
-- Her dakika: iPhone kestirmesinin iCloud Drive'a bıraktığı yeni sağlık verisi dosyalarını içe aktarır
 - Her sabah 07:00'den sonra: sabah kontrolü (günde bir kez). Telefondan veri geliyorsa bugünün uykusu
-  ve HRV'si gelene kadar en geç 10:00'a kadar bekler.
+  ve HRV'si gelene kadar, en geç 10:00'a kadar bekler.
 - Pazar 19:00'dan sonra: gelecek haftanın planlaması (haftada bir kez)
 Web sunucusu her dakika tick_all() çalıştırır: giriş açıkken (WELLCREW_AUTH=google) aynı işler her kullanıcı için,
 o kullanıcının kendi veritabanında yapılır. Örnek veri dosyası yüklüyse her sabah onun yeni günü de eklenir.
@@ -30,21 +29,9 @@ def due(now: datetime) -> list[str]:
     return jobs
 
 
-def import_phone_data():
-    """Telefondan gelen dosyaları içe aktarır; bir hata sabah kontrolünü engellemesin diye yakalanır."""
-    try:
-        from .integrations import shortcuts_sync
-        return shortcuts_sync.import_new()
-    except Exception:
-        traceback.print_exc()
-        return None
-
-
 def tick():
     if db.get_setting("demo_today"):
         return []
-    if config.user_dir() is None:        # tek kullanıcı: iCloud klasöründeki dosyalar
-        import_phone_data()
     if not db.get_setting("scheduler_enabled", True):
         return []
     from .agents import head_coach
@@ -82,4 +69,3 @@ def tick_all() -> dict:
             except Exception:
                 traceback.print_exc()
     return done
-

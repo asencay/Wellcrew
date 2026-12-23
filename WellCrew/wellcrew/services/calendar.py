@@ -1,7 +1,7 @@
 """Takvim ve yapılacaklar listesi.
 
 İki arka uç (backend) var, ikisi de aynı fonksiyonları sunar:
-- LocalCalendar: bilgisayardaki veritabanında duran takvim (internetsiz, demo ve testler için)
+- LocalCalendar: kullanıcının veritabanında duran takvim (Google Takvim'ini bağlamayanlar için)
 - GoogleCalendar: Google Calendar ve Google Tasks. Ajanın oluşturduğu etkinliklerin ayrıntıları
   yerel veritabanında da tutulur (ayna), çünkü Google'a sadece başlık ve saat yazılır.
 Takvim MCP sunucusu bu fonksiyonları araç olarak sunar.
@@ -100,20 +100,15 @@ class GoogleCalendar(LocalCalendar):
         db.delete_task_batch(batch_id)
 
 
-def backend_name() -> str:
-    return db.get_setting("calendar_backend", config.CALENDAR_BACKEND)
-
-
 def get_calendar():
-    if backend_name() != "google":
+    """Kullanıcı Google Takvim'ini bağladıysa o, bağlamadıysa sitenin kendi (yerel) takvimi."""
+    if db.get_setting("calendar_backend", "local") != "google":
         return LocalCalendar()
-    if config.user_dir() is None:
-        return GoogleCalendar()
     try:
         return GoogleCalendar()
     except PermissionError:
-        # Giriş açık web: bu kullanıcının Google izni geçersiz. Koç çalışmaya devam etsin diye plan yerel takvime
-        # yazılır; Ayarlar > Hesap "Yeniden bağlan" der (google_reconnect ayarı).
+        # Google izni geçersiz. Koç çalışmaya devam etsin diye plan yerel takvime yazılır; Ayarlar > Hesap
+        # "Yeniden bağlan" der (google_reconnect ayarı).
         db.set_setting("google_reconnect", True)
         return LocalCalendar()
 

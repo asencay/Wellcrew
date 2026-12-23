@@ -35,7 +35,6 @@ DATA_DIR = Path(os.getenv("WELLCREW_DATA", ROOT / "data"))
 DB_PATH = DATA_DIR / "wellcrew.db"
 CHROMA_DIR = DATA_DIR / "chroma"
 KNOWLEDGE_DIR = ROOT / "knowledge"
-CREDENTIALS_DIR = ROOT / "credentials"  # Google OAuth dosyaları burada durur
 RESULTS_DIR = ROOT / "results"
 
 # --- birden çok kullanıcı (web sürümü, 16 Aralık 2026) ------------------------------------------------------
@@ -145,16 +144,12 @@ def sampling(profile: str, **override) -> dict:
 # "1" ise gerçek model yerine kural tabanlı sahte model kullanılır (test ve internetsiz demo)
 FAKE_LLM = os.getenv("WELLCREW_FAKE_LLM") == "1"
 
-# Takvim: "local" (bilgisayardaki takvim tablosu) ya da "google" (Google Calendar + Tasks)
-CALENDAR_BACKEND = os.getenv("WELLCREW_CALENDAR", "local")
-
 # Karar eşikleri
 READINESS_LOW = 45            # hazırlık skoru bunun altındaysa "düşük"
 LOW_STREAK_FOR_DELOAD = 3     # üst üste kaç düşük gün hafif haftaya çevirir
 LEARN_THRESHOLD = 2           # aynı sebeple kaç geri alma bir kurala dönüşür
 MIN_KCAL = 1200               # güvenlik: bunun altındaki kalori hedefleri engellenir
 MAX_LOSS_KG_PER_WEEK = 1.0    # güvenlik: haftada bundan hızlı kilo verme hedefi engellenir
-DEFAULT_TRAINING_MINUTES = 60
 LIGHT_SESSION_MINUTES = 30
 
 # Takvimde antrenman koyulabilecek saat aralığı (memory kuralları daraltabilir)

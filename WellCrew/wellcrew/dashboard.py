@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 from statistics import mean, pstdev
 
-from . import clock, db
+from . import clock
 from .agents.recovery import HRV_SD_FLOOR, MIN_HISTORY, RHR_SD_FLOOR
 from .metrics import BY_KEY
 
@@ -144,19 +144,6 @@ def decision(note: dict | None, acts: list[dict]) -> dict | None:
 
 
 # --- takvim yerleşimi --------------------------------------------------------------------------
-
-def week_moves(monday: date) -> dict[str, dict]:
-    """O haftada koçun taşıdığı (geri alınmamış) etkinlikler: etkinlik kimliği -> eski ve yeni saat."""
-    first, last = monday.isoformat(), (monday + timedelta(days=6)).isoformat()
-    out = {}
-    for a in db.list_actions(120):                      # en yeniden eskiye
-        pl = a["payload"]
-        if a["action_type"] != "move_event" or a["status"] != "done" or "old_start" not in pl:
-            continue
-        if first <= pl["old_start"][:10] <= last or first <= pl["new_start"][:10] <= last:
-            out.setdefault(pl["event_id"], pl)
-    return out
-
 
 def lanes(spans: list[tuple[float, float]]) -> list[tuple[int, int]]:
     """Aynı saate denk gelen etkinlikleri yan yana koyar: her etkinlik için (sütun, o gruptaki sütun sayısı)."""

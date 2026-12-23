@@ -5,7 +5,6 @@ import pytest
 
 from wellcrew import db
 from wellcrew.agents import data_agent, head_coach, recovery
-from wellcrew.services import demo_data
 
 TODAY = date(2026, 10, 31)
 

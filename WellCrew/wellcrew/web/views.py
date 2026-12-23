@@ -11,7 +11,7 @@ saatlerde gelir, bu yüzden her kutuda verinin geldiği zaman yazar.
 from datetime import date, timedelta
 
 from .. import clock, config, db
-from ..agents import head_coach, meaning, nutrition, recovery
+from ..agents import meaning, morning_graph, nutrition, recovery
 from ..clock import MONTHS
 from ..metrics import BY_KEY, METRICS, fmt
 from ..services import actions, learning
@@ -542,10 +542,10 @@ def coach(today: date, ready: dict) -> dict:
         if tips:            # Takvim ajanı kapalı: koç değişikliği yapmadı, öneri olarak yazdı
             lead = dash.lead(ready)
             parts = ([lead[1]] if lead else []) + [cap(dash.relative(t, today)) + "." for t in tips]
-            return {"state": "tip", "text": " ".join(parts + [head_coach.TIPS_NOTE])}
+            return {"state": "tip", "text": " ".join(parts + [morning_graph.TIPS_NOTE])}
         if ready["score"] is None:
             text = "Bugün için ölçüm gelmedi, planın aynı kalıyor."
-        elif ready["low"] and not head_coach.agent_on(head_coach.TOPARLANMA):
+        elif ready["low"] and not morning_graph.agent_on(morning_graph.TOPARLANMA):
             text = "Hazır olman düşük. Toparlanma ajanı kapalı olduğu için planını değiştirmedim."
         else:
             word = "düşük" if ready["low"] else "orta" if ready["score"] < 65 else "iyi"
@@ -672,7 +672,7 @@ def ana(tb, llm) -> dict:
         "chips": chips(state["state"], state.get("kind"), state.get("ask", False)),
         "replay": replay(today, hero),
         "agents": [name for name, _, _ in dash.AGENTS],
-        "agentsOff": [i for i, (name, _, _) in enumerate(dash.AGENTS) if not head_coach.agent_on(name)],
+        "agentsOff": [i for i, (name, _, _) in enumerate(dash.AGENTS) if not morning_graph.agent_on(name)],
         "left": [tile(k) for k in lay["left"]],
         "right": [tile(k) for k in lay["right"]],
         "more": [tile(k, False) for k in lay["more"]],

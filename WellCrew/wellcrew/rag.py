@@ -224,11 +224,6 @@ def format_context(hits: list[dict]) -> str:
     return "\n\n".join(f"[{i}] {h['title']} > {h['section']}\n{h['text']}" for i, h in enumerate(hits, 1))
 
 
-def format_sources(hits: list[dict]) -> str:
-    """Cevabın altına yazılan kaynak satırları: hangi dosyanın hangi bölümü."""
-    return "\n".join(f"[{i}] {h['title']} > {h['section']} (knowledge/{h['file']})" for i, h in enumerate(hits, 1))
-
-
 def references(hits: list[dict]) -> list[str]:
     """Bulunan parçaların dosyalarındaki bilimsel kaynaklar (tekrarsız)."""
     out = []
