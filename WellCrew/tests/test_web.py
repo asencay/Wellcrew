@@ -88,7 +88,7 @@ def test_page_data_low_day(low_day, tb, llm):
     # sabah kontrolünün adımları "Nasıl karar verdim?" için saklandı
     names = [s["name"] for s in d["replay"]["steps"]]
     assert "Toparlanma ajanı" in names and "Takvim ajanı" in names
-    assert d["replay"]["time"] == "07:30"
+    assert d["replay"]["time"] == "07:00"
 
 
 def test_extra_types_get_their_own_small_tiles(low_day, tb, llm):
@@ -340,7 +340,7 @@ def test_ayarlar_page_html(low_day, client):
     # ajan grafiği: üç iş akışının çizimi ve bugünkü çalışmalar (sabah kontrolü, sabah saatiyle)
     assert [g["k"] for g in d["flow"]["graphs"]] == ["chat", "morning", "weekly"]
     run = d["flow"]["runs"][0]
-    assert run["graph"] == "morning" and run["time"] == "07:30" and run["steps"][0]["name"] == "Toparlanma ajanı"
+    assert run["graph"] == "morning" and run["time"] == "07:00" and run["steps"][0]["name"] == "Toparlanma ajanı"
     assert run["path"] == ["measure", "decide", "act", "check", "notify"]
     assert d["sim"] is None and d["memory"] is True and d["rules"] == []
     assert d["profile"]["phone"] == {"state": "demo", "text": "Örnek veri"}
