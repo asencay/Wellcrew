@@ -12,8 +12,11 @@ from wellcrew.web import i18n
 
 H = {"X-WellCrew": "1"}
 QUESTIONS = ["bugün nasılım", "bugün antrenman yapmalı mıyım", "neden taşıdın", "bugün ne yesem",
-             "dün gece kaç saat uyudum", "aktif kalori ne demek", "bench press gelişimim nasıl", "30 dk koştum", "500 ml su içtim", "dizim ağrıyor", "yarın planım ne",
-             "göğsümde ağrı var nefes alamıyorum", "pazartesi 18:00 futbol ekle", "merhaba"]
+             "dün gece kaç saat uyudum", "aktif kalori ne demek", "bench press gelişimim nasıl", "30 dk koştum",
+             "500 ml su içtim", "dizim ağrıyor", "yarın planım ne",
+             "göğsümde ağrı var nefes alamıyorum", "pazartesi 18:00 futbol ekle", "merhaba",
+             "marketten protein için ne alayım", "squat yaptım", "öğlen mercimek çorbası içtim", "akşama ne yesem",
+             "bacaklarım çok ağrıyor", "bu hafta nasıl uyudum", "bu hafta kaç adım attım"]
 
 
 @pytest.fixture
