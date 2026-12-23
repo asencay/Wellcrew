@@ -68,4 +68,4 @@ def test_chat_answers_what_to_eat_with_meals_not_general_text(tb, llm):
     assert s["intent"] == "food"
     assert "- Kahvaltı: " in s["reply"] and "kcal" in s["reply"]
     assert "genel bilgidir" not in s["reply"]
-    assert any("Beslenme ajanı" in t and "menüsünden" in t for t in s["trace"])
+    assert any("Beslenme ajanı" in t and "yemek önerdi" in t for t in s["trace"])

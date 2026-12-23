@@ -15,8 +15,8 @@ from ..agents import head_coach, meaning, nutrition, recovery
 from ..clock import MONTHS
 from ..metrics import BY_KEY, METRICS, fmt
 from ..services import learning
-from ..ui import dashboard as dash
-from ..ui.widgets import cap
+from .. import dashboard as dash
+from ..dashboard import cap
 
 HISTORY_DAYS = 14
 LOOKBACK_DAYS = 95            # bir veri türü bu kadar gün içinde hiç gelmediyse "eksik" sayılır
@@ -538,8 +538,7 @@ def coach(today: date, ready: dict) -> dict:
             text = "Haftalık planın hazır. " + text
         return {"state": "run", "text": text}
     if dec["state"] == "none":
-        run = db.get_setting("last_morning_run") or {}
-        tips = run.get("tips") if run.get("day") == today.isoformat() else None
+        tips = db.get_setting("morning_tips")
         if tips:            # Takvim ajanı kapalı: koç değişikliği yapmadı, öneri olarak yazdı
             lead = dash.lead(ready)
             parts = ([lead[1]] if lead else []) + [cap(dash.relative(t, today)) + "." for t in tips]
@@ -565,18 +564,12 @@ def coach(today: date, ready: dict) -> dict:
 
 
 def replay(today: date, hero: list[str]) -> dict:
-    """Bugünkü sabah kontrolünün adımları ("Nasıl karar verdim?")."""
-    run = db.get_setting("last_morning_run") or {}
-    if run.get("day") != today.isoformat():
-        return {"time": "", "steps": []}
-    steps = []
-    for line in run.get("trace", []):
-        i, rest = dash.agent_of(line)
-        i = 0 if i is None else i
-        steps.append({"agent": i, "name": dash.AGENTS[i][0], "text": cap(rest),
-                      "hl": [k for k in AGENT_TILES.get(i, []) if k in hero], "pill": i == TAKVIM,
-                      "arc": i == TOPARLANMA})
-    return {"time": run.get("time", ""), "steps": steps}
+    """Bugünkü sabah kontrolünün adımları ("Nasıl karar verdim?"), ajan günlüğünden."""
+    steps = dash.steps(db.last_run("morning", today.isoformat()))
+    for s in steps:
+        s.update(hl=[k for k in AGENT_TILES.get(s["agent"], []) if k in hero], pill=s["agent"] == TAKVIM,
+                 arc=s["agent"] == TOPARLANMA)
+    return {"time": steps[0]["time"] if steps else "", "steps": steps}
 
 
 def inside() -> bool:
@@ -679,7 +672,7 @@ WHY_CHIP = {"move_event": "Neden taşıdın?", "change_events": "Neden değişti
 
 def chips(state: str, kind: str | None = None, ask: bool = False) -> list[str]:
     """Sohbet kutusunun altındaki üç hazır soru. Koç bugün bir şeyi değiştirdiyse ilki onun nedenini sorar
-    ('Neden taşıdın?'); cevabı Baş Koç eylem kaydından verir (head_coach.explain_last)."""
+    ('Neden taşıdın?'); cevabı Baş Koç eylem kaydından verir (explain.explain_last)."""
     if ask:             # ölçüm yok: koç durumunu soruyor, hazır cevaplar onu verir
         return ["Bugün iyiyim", "Biraz yorgunum", "Kaslarım ağrıyor"]
     first = [WHY_CHIP.get(kind or "move_event", "Neden değiştirdin?")] if state == "moved" else []

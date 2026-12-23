@@ -75,7 +75,7 @@ class MCPToolbox:
                 for name, module in SERVERS.items():
                     params = StdioServerParameters(command=sys.executable, args=["-m", module], env=env,
                                                    cwd=str(config.ROOT))
-                    read, write = await stack.enter_async_context(stdio_client(params))
+                    read, write = await stack.enter_async_context(stdio_client(params, errlog=sys.__stderr__))
                     session = await stack.enter_async_context(ClientSession(read, write))
                     await session.initialize()
                     self.sessions[name] = session

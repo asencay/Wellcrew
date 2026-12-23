@@ -1,10 +1,9 @@
-"""WellCrew'un yeni web sunucusu (FastAPI): "Canlı" arayüzün sayfalarını ve /api/... adreslerini verir.
+"""WellCrew'un web sunucusu (FastAPI): sayfaları ve /api/... adreslerini verir.
 
-Streamlit arayüzü (app.py) yedek olarak kalır; ikisi aynı veritabanını ve aynı ajanları kullanır.
 Çalıştırmak: python -m wellcrew.web   (varsayılan adres http://127.0.0.1:8600, yalnız bu bilgisayardan açılır)
 
 İki çalışma şekli:
-- Giriş kapalı (varsayılan): tek kullanıcı, Streamlit ile aynı veritabanı (data/wellcrew.db).
+- Giriş kapalı (varsayılan): tek kullanıcı, veritabanı data/wellcrew.db.
 - Giriş açık (.env'de WELLCREW_AUTH=google): Gmail ile giriş ve kayıt, her kullanıcının verisi kendi klasöründe
   (data/users/<numara>/). Ayrıntılar: auth.py ve README, "Hesaplar ve giriş".
 
@@ -26,12 +25,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import accounts, clock, config, db, scheduler
+from .. import accounts, clock, config, db, memory, scheduler
 from ..agents import goal_advice, head_coach, recovery
 from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
-from ..ui import dashboard as dash
+from .. import dashboard as dash
 from . import antrenman, auth, gecmis, hedef
 from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
@@ -56,8 +55,7 @@ def start_accounts():
 
 
 def _schedule(stop: threading.Event):
-    """Giriş açıkken zamanlayıcı web sunucusunda çalışır: her dakika her kullanıcının sabah kontrolü ve pazar
-    planı zamanı geldi mi diye bakar (scheduler.tick_all)."""
+    """Zamanlayıcı: her dakika her kullanıcının sabah kontrolü ve pazar planı zamanı geldi mi diye bakar."""
     while not stop.wait(60):
         try:
             scheduler.tick_all()
@@ -70,9 +68,9 @@ async def lifespan(_app):
     stop = threading.Event()
     if config.AUTH:
         start_accounts()
-        threading.Thread(target=_schedule, args=(stop,), name="zamanlayici", daemon=True).start()
     else:
-        db.init_db()        # yeni tablolar (ör. su) eski veritabanına da eklenir
+        db.init_db()        # yeni tablolar (ör. ajan günlüğü) eski veritabanına da eklenir
+    threading.Thread(target=_schedule, args=(stop,), name="zamanlayici", daemon=True).start()
     if not config.FAKE_LLM:
         threading.Thread(target=_watch_model, args=(stop,), name="model-durumu", daemon=True).start()
     yield
@@ -121,10 +119,7 @@ def toolbox():
 
 
 def _check_model():
-    # Giriş açıkken bu kontrol hiçbir kullanıcıya ait değil: Ayarlar'daki model adı yerine varsayılan model sorulur
-    # (EVREN'de model adı zaten .env'den gelir).
-    status = get_llm(None if config.REQUIRE_USER else db.get_setting("model") or None).status()
-    _status.update(ok=bool((status.get("ollama") or status.get("api")) and status.get("model")), t=time.time())
+    _status.update(ok=get_llm().status()["ok"], t=time.time())
     _status_ready.set()
 
 
@@ -149,7 +144,7 @@ def llm():
     if not _status_ready.is_set():
         _status_ready.wait(timeout=3)
     if _status.get("ok", True):         # henüz bilinmiyorsa gerçek model denenir; hata olursa sohbet bunu söyler
-        return get_llm(db.get_setting("model") or None)
+        return get_llm()
     return FakeLLM()
 
 
@@ -188,14 +183,10 @@ def takvim_page(request: Request):
 
 @app.get("/ayarlar", response_class=HTMLResponse)
 def ayarlar_page(request: Request):
+    data = ayarlar_view.ayarlar(_status.get("ok"))
     if config.AUTH:
-        # Her kullanıcının kendi hesabı; eski arayüz (Streamlit) tek kullanıcılı olduğu için bağlantısı gösterilmez
-        data = ayarlar_view.ayarlar(_status.get("ok"), "")
         data["account"] = auth.account_view(request, auth.current_user(request))
-        return page(request, "ayarlar", data)
-    # Telefon bağlantısı, örnek veri ve veriyi silme gibi seyrek ayarlar şimdilik eski arayüzde (Streamlit, 8501)
-    return page(request, "ayarlar", ayarlar_view.ayarlar(_status.get("ok"),
-                                                         f"http://{request.url.hostname}:8501/ayarlar"))
+    return page(request, "ayarlar", data)
 
 
 @app.get("/yasal", response_class=HTMLResponse)
@@ -245,7 +236,6 @@ def api_chat(body: ChatIn, request: Request):
         state = head_coach.chat(body.text.strip(), tb, model)
     except Exception as e:  # noqa: BLE001 - dil modeli ya da ağ hatası: kullanıcıya kısa ve anlaşılır cevap
         raise HTTPException(503, "Koça şu an ulaşılamadı. Biraz sonra tekrar dene.") from e
-    dash.remember("Sohbet", state.get("trace", []), body.text)
     reply = state.get("reply", "")
     if request.headers.get("x-lang") == "en":
         reply = _english(reply, model)
@@ -289,10 +279,9 @@ def api_water(body: WaterIn):
 def api_morning():
     tb, model = toolbox(), llm()
     try:
-        r = head_coach.morning(clock.today(), tb, model, force=True)
+        head_coach.morning(clock.today(), tb, model, force=True)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(503, "Sabah kontrolü şu an yapılamadı. Biraz sonra tekrar dene.") from e
-    dash.remember("Sabah kontrolü", r.get("trace", []))
     return {"ok": True}
 
 
@@ -352,7 +341,6 @@ def api_weekly():
         r = head_coach.weekly(clock.today(), tb, model)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(503, "Haftalık plan şu an yapılamadı. Biraz sonra tekrar dene.") from e
-    dash.remember("Haftalık plan", r.get("trace", []))
     return {"summary": r.get("summary", ""), "page": takvim_view.takvim(tb, model, 1)}
 
 
@@ -383,10 +371,9 @@ def api_memory(body: SwitchIn):
 
 
 @app.post("/api/rules/{rule_id}/forget")
-def api_forget_rule(rule_id: int):
-    if rule_id not in {r["id"] for r in db.active_rules()}:
+def api_forget_rule(rule_id: str):
+    if not memory.forget(rule_id):
         raise HTTPException(404, "Bu kural yok.")
-    db.set_rule_active(rule_id, False)
     return {"rules": ayarlar_view.rules()}
 
 

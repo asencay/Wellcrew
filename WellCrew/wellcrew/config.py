@@ -4,6 +4,7 @@ Ayarların çoğu ortam değişkeniyle (environment variable) değiştirilebilir
 Örnek: WELLCREW_MODEL=gemma3:4b
 Aynı değerler WellCrew klasöründeki .env dosyasına da yazılabilir (örnek: .env.example).
 """
+import json
 import os
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -40,7 +41,7 @@ RESULTS_DIR = ROOT / "results"
 # --- birden çok kullanıcı (web sürümü, 16 Aralık 2026) ------------------------------------------------------
 # Giriş açıkken (WELLCREW_AUTH=google) her kullanıcının verisi kendi klasöründe, kendi veritabanında durur:
 # data/users/<numara>/wellcrew.db. Web sunucusu her isteği, isteği yapan kullanıcının klasörüne yönlendirir
-# (as_user). Streamlit arayüzü ve testler tek kullanıcılı kalır: DB_PATH.
+# (as_user). Giriş kapalıyken ve testlerde tek kullanıcı vardır: DB_PATH.
 _USER_DIR: ContextVar = ContextVar("wellcrew_user_dir", default=None)
 REQUIRE_USER = False     # web sunucusu giriş açıkken True yapar: kullanıcısı belli olmayan veritabanı erişimi hatadır
 
@@ -110,31 +111,27 @@ API_EMBED_MODEL = os.getenv("WELLCREW_API_EMBED_MODEL", "qwen3-embedding-8b")
 API_TIMEOUT = float(os.getenv("WELLCREW_API_TIMEOUT", "90"))
 # Her isteğe eklenen alanlar (JSON). Varsayılan: düşünen (thinking) modellerde düşünmeyi kapatır; cevap kısa ve
 # hızlı gelir. Sağlayıcı bu alanı tanımazsa .env'de WELLCREW_API_EXTRA={} yazılır.
-API_EXTRA = os.getenv("WELLCREW_API_EXTRA", '{"thinking": false}')
+API_EXTRA = json.loads(os.getenv("WELLCREW_API_EXTRA") or '{"thinking": false}')
 
 # Örnekleme (sampling) ayarları: model her adımda bir sonraki kelime parçasını (token) nasıl seçsin?
-# Bütün ajanların model ayarları burada, tek yerde durur (Ayarlar > Sistem'de de görünür).
+# Bütün ajanların model ayarları burada, tek yerde durur; modele llm.py'deki chat_model() verir.
 #   temperature: 0 = her seferinde en olası kelime (hep aynı cevap); büyüdükçe cevap çeşitlenir ama uydurma riski artar.
 #   top_k:       her adımda sadece en olası k kelime arasından seçilir (1 = yalnız en olası kelime).
 #   top_p:       olasılıkları toplamı p'ye ulaşan en olası kelimeler arasından seçilir (1.0 = sınır yok).
 #   num_predict: cevabın en fazla kaç token olabileceği (uzunluk sınırı; çağıran yer daha kısa isteyebilir).
 SAMPLING = {
-    # Karar ve yapılandırılmış veri (JSON): yönlendirme, kayıt, durum bildirimi, güvenlik taraması, öğrenme.
-    # Aynı mesaja hep aynı kararı versin diye tamamen deterministik.
+    # Karar ve form doldurma (JSON): yönlendirme, kayıt, güvenlik taraması. Aynı mesaja hep aynı karar.
     "karar": dict(temperature=0.0, top_k=1, top_p=1.0, num_predict=700),
+    # Araç seçen ajan (assistant.py): hangi aracı hangi değerlerle çağıracağına karar verir; çok az rastgelelik.
+    "ajan": dict(temperature=0.1, top_k=20, top_p=0.9, num_predict=500),
     # Bilgi sorusu (RAG): cevap bilgi parçalarına sadık kalsın diye çok düşük rastgelelik.
     "soru": dict(temperature=0.1, top_k=20, top_p=0.8, num_predict=400),
-    # Kısa açıklamalar (sabah kontrolü nedeni, haftalık plan girişi): biraz daha doğal dil.
+    # Kısa açıklamalar (sabah kontrolünün nedeni, haftalık planın girişi): biraz daha doğal dil.
     "aciklama": dict(temperature=0.2, top_k=40, top_p=0.9, num_predict=300),
     # Koçun kendi veri yorumu: bütün veriyi okuyup eğilimi anlatır ve fikir verir. Sayılar koddan gelir.
     "yorum": dict(temperature=0.3, top_k=40, top_p=0.9, num_predict=450),
-}
-# Hangi ajan hangi ayarı kullanır (Ayarlar > Sistem'deki tablo için)
-SAMPLING_USERS = {
-    "karar": "Baş Koç (yönlendirme), Kayıt, Toparlanma (durum bildirimi), Güvenlik, Öğrenme",
-    "soru": "Antrenman, Beslenme, Toparlanma ajanlarının bilgi soruları (RAG)",
-    "aciklama": "Baş Koç'un sabah kontrolü ve haftalık plan açıklamaları",
-    "yorum": "Baş Koç'un veri yorumu (bütün ölçümler, antrenmanlar ve öğünler)",
+    # Çeviri (site İngilizceyken): yorum katmadan, hep aynı çeviri.
+    "ceviri": dict(temperature=0.0, top_k=1, top_p=1.0, num_predict=1500),
 }
 
 

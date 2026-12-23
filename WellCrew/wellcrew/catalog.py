@@ -33,6 +33,66 @@ EXERCISES = {
     "calf raise": dict(aliases=["baldır"], group="legs", equipment="ekipmansiz", sets=3, reps=15),
     "plank": dict(aliases=[], group="core", equipment="ekipmansiz", sets=3, reps=45, unit="saniye"),
     "crunch": dict(aliases=["mekik"], group="core", equipment="ekipmansiz", sets=3, reps=15),
+    # Diz, bel ve omuz dostu hareketler (sakatlık yolunda ve yeni başlayanlarda kullanılır)
+    "glute bridge": dict(aliases=["kalça köprüsü", "köprü hareketi"], group="legs", equipment="ekipmansiz", sets=3, reps=12),
+    "hip thrust": dict(aliases=["kalça itişi"], group="legs", equipment="dambil", sets=3, reps=10),
+    "floor press": dict(aliases=["yerde press"], group="push", equipment="dambil", sets=3, reps=10),
+    "side plank": dict(aliases=["yan plank"], group="core", equipment="ekipmansiz", sets=3, reps=30, unit="saniye"),
+    "dead bug": dict(aliases=["ölü böcek"], group="core", equipment="ekipmansiz", sets=3, reps=10),
+    "bird dog": dict(aliases=["kuş köpek"], group="core", equipment="ekipmansiz", sets=3, reps=10),
+}
+
+# Hangi hareket hangi bölgeyi zorlar? Kullanıcının "zorlanan bölge" dediği yere yük bindiren hareketler programa
+# girmez, yerine aynı kas grubundan başka bir hareket konur (agents/training.py).
+LOADS = {
+    "diz": ["squat", "goblet squat", "vücut ağırlığıyla squat", "leg press", "lunge", "leg curl"],
+    "bel": ["squat", "deadlift", "romanian deadlift", "barbell row", "overhead press", "crunch", "hip thrust"],
+    "omuz": ["bench press", "dambıl bench press", "şınav", "overhead press", "dambıl omuz press", "lateral raise",
+             "dips", "barfiks", "side plank"],
+    "el_bilegi": ["bench press", "şınav", "overhead press", "dips", "barfiks", "deadlift", "bird dog"],
+    "ayak_bilegi": ["squat", "vücut ağırlığıyla squat", "lunge", "calf raise"],
+}
+AREAS = {"diz": "Diz", "bel": "Bel", "omuz": "Omuz", "el_bilegi": "El bileği", "ayak_bilegi": "Ayak bileği"}
+
+
+def risky(areas) -> set[str]:
+    """Verilen bölgeleri zorlayan hareketler."""
+    return {name for area in areas or [] for name in LOADS.get(area, [])}
+
+
+HOW = {   # yeni başlayanlar için: hareketin tek cümlelik tarifi
+    "bench press": "Sırtüstü yat, barı göğsüne kontrollü indir, sonra yukarı it.",
+    "dambıl bench press": "Sırtüstü yat, dambılları göğüs hizasına indir ve yukarı it.",
+    "şınav": "Vücudun düz bir çizgi; göğsünü yere yaklaştır ve it. Zor gelirse dizlerinin üstünde yap.",
+    "overhead press": "Ayakta, barı omuz hizasından başının üstüne it; karnını sıkı tut.",
+    "dambıl omuz press": "Otururken dambılları omuz hizasından yukarı it.",
+    "lateral raise": "Hafif dambıllarla kollarını yana, omuz hizasına kadar kaldır.",
+    "triceps pushdown": "Dirseklerin gövdene yapışık; kabloyu aşağı it.",
+    "dips": "Paralel barda dirseklerini bükerek alçal ve yüksel.",
+    "barbell row": "Kalçadan öne eğil, sırtın düz; barı karnına çek.",
+    "lat pulldown": "Barı göğsünün üstüne çek, yavaşça bırak.",
+    "barfiks": "Barı omuz genişliğinde tut, çenen barı geçene kadar kendini çek.",
+    "dambıl row": "Bir elinle sehpaya dayan, diğer elinle dambılı beline doğru çek.",
+    "inverted row": "Sağlam bir masa ya da barın altına uzan, göğsünü bara doğru çek.",
+    "biceps curl": "Dirseklerin sabit; dambılları omzuna doğru kaldır.",
+    "face pull": "Kabloyu yüzüne doğru çek, dirseklerini yanlara aç.",
+    "squat": "Bar sırtında, sandalyeye oturur gibi kalçanı geriye ver; dizlerin ayak uçlarınla aynı yönde.",
+    "goblet squat": "Dambılı göğsünde tut, sandalyeye oturur gibi çömel ve kalk.",
+    "vücut ağırlığıyla squat": "Kollarını öne uzat, sandalyeye oturur gibi çömel ve kalk.",
+    "deadlift": "Bar ayaklarının üstünde, sırtın düz; bacaklarınla iterek doğrul.",
+    "romanian deadlift": "Dizlerin hafif bükük; kalçanı geriye iterek ağırlığı indir, sırtın düz.",
+    "leg press": "Ayakların platformda omuz genişliğinde; dizlerini 90 dereceye kadar bük ve it.",
+    "lunge": "Öne uzun bir adım at, iki dizini de bük, sonra geri dön.",
+    "leg curl": "Makinede topuklarını kalçana doğru çek.",
+    "calf raise": "Parmak uçlarında yüksel, bir saniye bekle, yavaşça in.",
+    "plank": "Dirseklerin ve parmak uçların yerde; vücudunu düz tut ve bekle.",
+    "crunch": "Sırtüstü yat, omuzlarını yerden hafifçe kaldır; boynunu çekme.",
+    "glute bridge": "Sırtüstü yat, dizlerin bükük; kalçanı yukarı kaldır ve bir saniye sık.",
+    "hip thrust": "Sırtın sehpada, dambıl kalçanda; kalçanı yukarı it.",
+    "floor press": "Yerde sırtüstü yat, dambılları yukarı it; dirseklerin yere değince dur.",
+    "side plank": "Yan yat, dirseğinin üstünde yüksel; vücudunu düz tut.",
+    "dead bug": "Sırtüstü yat; karşı kolunla bacağını uzat, belin yerden kalkmasın.",
+    "bird dog": "Dört ayak üstünde karşı kolunu ve bacağını uzat, iki saniye bekle.",
 }
 
 CARDIO = {
@@ -76,6 +136,13 @@ SESSIONS = {
     "legs": dict(title="Bacak günü", heavy=True, slots=[
         ["squat", "goblet squat", "vücut ağırlığıyla squat"], ["romanian deadlift", "lunge"],
         ["leg press", "lunge"], ["leg curl", "lunge"], ["calf raise"]]),
+    # Yeni başlayanlar: öğrenmesi kolay hareketler, 2 set
+    "start_a": dict(title="Başlangıç A", heavy=True, slots=[
+        ["goblet squat", "vücut ağırlığıyla squat", "glute bridge"], ["dambıl bench press", "şınav", "floor press"],
+        ["lat pulldown", "dambıl row", "inverted row"], ["plank", "dead bug"]]),
+    "start_b": dict(title="Başlangıç B", heavy=True, slots=[
+        ["glute bridge"], ["leg press", "vücut ağırlığıyla squat", "hip thrust"], ["dambıl omuz press", "şınav"],
+        ["dambıl row", "inverted row"], ["dead bug", "bird dog"]]),
 }
 
 SPLITS = {
@@ -86,6 +153,7 @@ SPLITS = {
     5: ["push", "pull", "legs", "upper_a", "lower_b"],
     6: ["push", "pull", "legs", "push", "pull", "legs"],
 }
+BEGINNER_SPLITS = {1: ["start_a"], 2: ["start_a", "start_b"], 3: ["start_a", "start_b", "start_a"]}
 
 # --- Besinler (100 g için yaklaşık değerler) -------------------------------------
 # piece_g: 1 adet / 1 dilim kaç gram. category: alışveriş listesindeki reyon.

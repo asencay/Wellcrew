@@ -1,12 +1,11 @@
-"""Bugün sayfasının verisi: ölçüm listesinden kartlarda gösterilecek sayıları hesaplar. Çizim yapmaz; bu yüzden
-arayüz açılmadan test edilebilir. Ölçümler sağlık MCP sunucusundan gelir (örnek veri modu kapalıyken örnek
-kayıtlar zaten gelmez)."""
+"""Sayfaların ortak hesapları: ölçüm listesinden kutularda gösterilecek sayılar, koçun son kararı, takvim yerleşimi.
+Çizim yapmaz; bu yüzden arayüz açılmadan test edilebilir. Ölçümler sağlık MCP sunucusundan gelir."""
 from datetime import date, timedelta
 from statistics import mean, pstdev
 
-from .. import clock, db
-from ..agents.recovery import HRV_SD_FLOOR, MIN_HISTORY, RHR_SD_FLOOR, WEIGHTS
-from ..metrics import BY_KEY
+from . import clock, db
+from .agents.recovery import HRV_SD_FLOOR, MIN_HISTORY, RHR_SD_FLOOR
+from .metrics import BY_KEY
 
 DAY_NAMES = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 
@@ -25,14 +24,23 @@ def agent_of(line: str) -> tuple[int | None, str]:
     return None, line
 
 
-def remember(what: str, trace: list[str], text: str = ""):
-    """Ajanların son işini saklar; Ayarlar > Ajanlar bunu gösterir (sayfa yenilense de kalır). Gün ve saat
-    clock'tan gelir (örnek veri modunda örnek gün), böylece "Bugünün kaydı" sabah kontrolüyle aynı saati kullanır."""
-    db.set_setting("last_run", {"what": what, "text": text[:90], "day": clock.today().isoformat(),
-                                "time": clock.now().strftime("%H:%M"), "trace": list(trace or [])})
+def steps(rows: list[dict]) -> list[dict]:
+    """Ajan günlüğünün satırları ekranda gösterilecek hâliyle: saat, hangi ajan, ne yaptı, kaç milisaniye sürdü."""
+    out = []
+    for r in rows:
+        i, text = agent_of(r["text"])
+        out.append({"time": r["ts"][11:16], "agent": i or 0, "name": AGENTS[i or 0][0], "text": cap(text),
+                    "node": r["node"], "ms": r["ms"]})
+    return out
 
 
 relative = clock.relative     # "25 Kasım Çarşamba 16:30" -> "yarın 16:30" (web arayüzü dash.relative diye kullanır)
+
+
+def cap(text: str) -> str:
+    """İlk harfi büyütür, Türkçeye uygun: 'ısınma' -> 'Isınma', 'iskele' -> 'İskele'."""
+    text = str(text or "")
+    return {"i": "İ", "ı": "I"}.get(text[:1], text[:1].upper()) + text[1:]
 
 
 def by_day(rows: list[dict]) -> dict:
@@ -72,25 +80,6 @@ def change(rows: list[dict], key: str, until: date) -> tuple[float, str] | None:
     return (value - mean(week), "7 günlük ortalamana göre") if week else None
 
 
-def direction(key: str, diff: float) -> str:
-    """Farkın rengi için: 'good', 'bad' ya da '' (iyi mi kötü mü belli değilse, örneğin kilo)."""
-    better = BY_KEY[key].higher_is_better
-    if better is None or abs(diff) < 1e-9:
-        return ""
-    return "good" if (diff > 0) == better else "bad"
-
-
-def week(rows: list[dict], key: str, today: date) -> list[tuple[str, float | None, str]]:
-    """Bu haftanın (pazartesi-pazar) değerleri: (gün adı, değer, tarih)."""
-    monday = today - timedelta(days=today.weekday())
-    m = by_day(rows)
-    out = []
-    for i in range(7):
-        d = (monday + timedelta(days=i)).isoformat()
-        out.append((DAY_NAMES[i], (m.get(d) or {}).get(key), d))
-    return out
-
-
 def last_night(rows: list[dict], today: date) -> dict | None:
     """En son uyku kaydı (uyanılan gün). Bu sabahınki yoksa önceki gecelerden en yenisi."""
     for r in reversed(rows):
@@ -116,14 +105,6 @@ def normal_band(rows: list[dict], key: str, day: str) -> tuple[float, float, flo
     mu = mean(history)
     sd = max(pstdev(history), {"hrv_ms": HRV_SD_FLOOR, "resting_hr": RHR_SD_FLOOR}.get(key, 0.0))
     return mu - sd, mu + sd, mu, len(history)
-
-
-def ring_segments(parts: dict) -> list[tuple[str, float, float]]:
-    """Hazırlık halkasının dilimleri: (parça, skordaki payı, puanı). Pay, skora giren parçaların ağırlıklarından
-    gelir (eksik parça varsa diğerlerinin payı büyür; skor da böyle hesaplanır)."""
-    present = [k for k in ("hrv", "sleep", "rhr", "checkin") if k in parts]
-    total = sum(WEIGHTS[k] for k in present)
-    return [(k, WEIGHTS[k] / total, parts[k]) for k in present]
 
 
 # Kararın başlığına konan kısa neden: hazırlığı en çok düşüren parça, kendi eşiğinin altındaysa.
@@ -162,7 +143,7 @@ def decision(note: dict | None, acts: list[dict]) -> dict | None:
             "state": "done" if done else "undone"}
 
 
-# --- takvim (Streamlit ve web arayüzü ortak) ---------------------------------------------------
+# --- takvim yerleşimi --------------------------------------------------------------------------
 
 def week_moves(monday: date) -> dict[str, dict]:
     """O haftada koçun taşıdığı (geri alınmamış) etkinlikler: etkinlik kimliği -> eski ve yeni saat."""

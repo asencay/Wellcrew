@@ -10,12 +10,12 @@ from wellcrew.services import demo_data
 def test_questions_go_to_the_right_place(tb, llm):
     demo_data.load("normal", toolbox=tb, llm=llm)
     cases = {
-        "squat'ta kaç kilo kaldırıyorum?": "yorum",
-        "bench press gelişimim nasıl?": "yorum",
-        "son antrenmanımda bench kaç set yaptım?": "yorum",
-        "verilerimi yorumla": "yorum",
-        "bu hafta geçen haftadan daha mı aktifim?": "yorum",
-        "dinlenik nabzım yükseliyor mu?": "yorum",
+        "squat'ta kaç kilo kaldırıyorum?": "insight",
+        "bench press gelişimim nasıl?": "insight",
+        "son antrenmanımda bench kaç set yaptım?": "insight",
+        "verilerimi yorumla": "insight",
+        "bu hafta geçen haftadan daha mı aktifim?": "insight",
+        "dinlenik nabzım yükseliyor mu?": "insight",
         "dün kaç adım attım?": "data",
         "solunum hızım kaç?": "data",
         "kaç kat çıktım?": "data",
@@ -106,7 +106,7 @@ def test_off_topic_router_answer_still_reads_data(tb):
         def structured(self, messages, schema, **k):
             return schema(intent="other", topic="general")
     s = head_coach.chat("kardiyo toparlanma değerim", tb, Router())
-    assert s["intent"] == "yorum"
+    assert s["intent"] == "insight"
     assert "sağlık ve sporla ilgili değil" not in s["reply"]
 
 

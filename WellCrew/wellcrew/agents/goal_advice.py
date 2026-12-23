@@ -98,7 +98,7 @@ PROMPT = (
 def advice(sex: str, age: int, height_cm: float, weight_kg: float, llm) -> dict:
     """{range, bmi, state, goal, target, weeks, weekly, alternatives, text, used_model}"""
     from . import insight
-    from .head_coach import FOREIGN, PERSONA, SENTENCE, first_sentences
+    from .checks import FOREIGN, PERSONA, SENTENCE, first_sentences
     p = plan(sex, age, height_cm, weight_kg)
     text = code_text(p)
     p.update(text=text, used_model=False)

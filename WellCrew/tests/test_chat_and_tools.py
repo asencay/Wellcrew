@@ -1,5 +1,5 @@
 from wellcrew import db
-from wellcrew.agents import head_coach, nutrition
+from wellcrew.agents import head_coach, knowledge, nutrition
 from wellcrew.services import demo_data
 
 
@@ -100,23 +100,6 @@ def test_rag_finds_warm_up_advice():
     assert any("ısınma" in h["text"].lower() for h in hits)
 
 
-def test_chat_bubble_warms_up_the_model_once(monkeypatch):
-    from wellcrew.llm import FakeLLM
-    from wellcrew.ui import chat
-
-    class Stub:
-        is_fake = False
-        calls = 0
-
-        def warm_up(self):
-            Stub.calls += 1
-
-    monkeypatch.setattr(chat, "_warmed_at", 0.0)
-    assert chat.warm_up(FakeLLM()) is None
-    chat.warm_up(Stub()).join(5)
-    assert chat.warm_up(Stub()) is None and Stub.calls == 1     # 4 dakika içinde tekrar yüklemez
-
-
 def test_health_questions_are_not_refused(tb, llm):
     demo_data.load("normal", toolbox=tb, llm=llm)
     for msg in ["Kefir içmem sağlığıma nasıl yararlı olur?", "Protein tozu gelişimimi etkiler mi?",
@@ -133,7 +116,7 @@ def test_general_sleep_question_is_not_a_data_question(tb, llm):
     s = head_coach.chat("Akşam kahve içmek uykumu bozar mı?", tb, llm)
     assert s["intent"] == "question"
     s = head_coach.chat("Bu hafta nasıl uyudum?", tb, llm)
-    assert s["intent"] == "yorum"            # kendi verisi + yorum: Veri ajanının kesin cevabı ve eğilim
+    assert s["intent"] == "insight"            # kendi verisi + yorum: Veri ajanının kesin cevabı ve eğilim
     assert s["reply"].startswith("Bu hafta") and "önceki 7 güne göre" in s["reply"]
 
 
@@ -151,31 +134,15 @@ def test_model_offline_says_so_instead_of_unrelated_text(tb, llm):
 
     demo_data.load("normal", toolbox=tb, llm=llm)
     s = head_coach.chat("Bitkisel çay mide yanmasına iyi gelir mi?", tb, Offline())
-    assert s["reply"] == head_coach.OFFLINE_REPLY
+    assert s["reply"] == knowledge.OFFLINE_REPLY
     s = head_coach.chat("Preworkout ile parol beraber alsam sorun olur mu?", tb, Offline())
     assert "aerobik" not in s["reply"]
 
 
 def test_sampling_settings_are_in_one_place():
     from wellcrew import config
-    assert set(config.SAMPLING) == {"karar", "soru", "aciklama", "yorum"}
+    assert set(config.SAMPLING) == {"karar", "ajan", "soru", "aciklama", "yorum", "ceviri"}
     for opts in config.SAMPLING.values():
         assert {"temperature", "top_k", "top_p", "num_predict"} <= set(opts)
     assert config.sampling("karar")["temperature"] == 0.0
     assert config.sampling("soru", num_predict=60)["num_predict"] == 60
-
-
-def test_real_llm_sends_sampling_options(monkeypatch):
-    from wellcrew.llm import LLM
-
-    seen = []
-
-    class Client:
-        def chat(self, model, messages, options, format=None):
-            seen.append(options)
-            return type("R", (), {"message": type("M", (), {"content": "Tamam."})()})()
-
-    llm = LLM.__new__(LLM)
-    llm.model, llm.client = "x", Client()
-    llm.chat([{"role": "user", "content": "selam"}], profile="soru")
-    assert seen[-1] == {"temperature": 0.1, "top_k": 20, "top_p": 0.8, "num_predict": 400}

@@ -7,7 +7,7 @@ gelişimim nasıl?", "verilerimi yorumla" gibi sorularda koçun bütün resmi g�
    kg; Apple Sağlık'tan gelen koşu ve yürüyüşler), öğünler, durum bildirimleri, hazırlık skoru ve bu haftanın
    planı. Ortalamalar, değişimler ve eğilimler KODLA hesaplanır; modele hazır sayılar gider.
 2. Baş Koç bu paketi okuyup kısa bir yorum ve 1-2 fikir yazar (dil modeli).
-3. Uydurma kontrolü: cevapta pakette olmayan bir sayı geçen cümle atılır (head_coach.grounded). Model yoksa ya
+3. Uydurma kontrolü: cevapta pakette olmayan bir sayı geçen cümle atılır (checks.grounded). Model yoksa ya
    da cevap kontrolden geçemezse kodun yazdığı cevap (fallback) kullanılır; sayılar yine doğrudur.
 
 Tanı koymaz: değerler yalnız kişinin kendi ortalamasıyla ve hedefleriyle karşılaştırılır.
@@ -21,7 +21,7 @@ from .. import clock, db
 from ..catalog import CARDIO, EXERCISES
 from ..clock import MONTHS, WEEKDAYS
 from ..metrics import BY_KEY, METRICS, SLEEP_STAGES, fmt, fmt_hours, fmt_metric
-from ..rule_parser import fold  # noqa: F401  (head_coach insight.fold'u kullanır)
+from ..rule_parser import fold
 from . import nutrition, recovery
 
 DAYS = 90               # koçun baktığı geçmiş
@@ -390,7 +390,7 @@ PROMPT = (
 
 
 # --- sayı kontrolü (birimiyle) -------------------------------------------------------------------------
-# head_coach.grounded yalnız sayının bilgilerde geçip geçmediğine bakar. Veri paketi büyük olduğu için orada hemen
+# checks.grounded yalnız sayının bilgilerde geçip geçmediğine bakar. Veri paketi büyük olduğu için orada hemen
 # her sayı bir yerde geçer (ör. 120 protein hedefi). Burada sayı BİRİMİYLE birlikte aranır: "HRV'n 120 ms" ancak
 # pakette "120 ms" varsa geçer.
 UNIT_WORDS = {"saat": "sa", "dakika": "dk", "dakikada": "dk", "kilogram": "kg", "kilo": "kg", "kalori": "kcal",
@@ -521,7 +521,7 @@ def lead(want: dict, pack: dict, direct: str, text: str = "") -> tuple[str, list
     if (want.get("overall") or not want.get("metrics") or not direct.strip()
             or COMPARE.search(fold(text)) or not VALUE.search(fold(text))):
         return "", []
-    from .head_coach import SENTENCE
+    from .checks import SENTENCE
     first = EMOJI.sub("", (SENTENCE.findall(direct.strip()) or [direct.strip()])[0]).strip()
     words = TOKEN.findall(_norm(first))
     for i, w in enumerate(words):
@@ -551,7 +551,7 @@ def direct_answer(text: str, tb, today: date, want: dict) -> str:
 
 def answer(text: str, tb, llm, today: date | None = None, want: dict | None = None) -> dict:
     """{reply, used_model, focus, sources}"""
-    from .head_coach import FOREIGN, PERSONA, SENTENCE, clean_citations, cited_sources, first_sentences, grounded
+    from .checks import FOREIGN, PERSONA, SENTENCE, clean_citations, cited_sources, first_sentences, grounded
     from ..rag import format_context, get_kb, references
     today = today or clock.today()
     want = want or wants(text) or {"metrics": [], "exercise": None, "workouts": False, "overall": True}

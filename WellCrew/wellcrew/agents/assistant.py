@@ -1,0 +1,218 @@
+"""Araç kullanan ajan (tool-using agent): kullanıcı koçtan bir İŞ istediğinde çalışır.
+Örnek: "Yarınki bacak antrenmanımı akşam 8'e al", "Bunu unutma: pazartesi akşamları futbol oynuyorum".
+
+Döngü (ReAct): düşün (agent_node) -> yap (tools_node) -> sonucu gör -> yeniden düşün ... -> cevap yaz
+Hangi aracın hangi değerlerle çağrılacağına dil modeli karar verir. Araçların neye izin verdiğini kod belirler:
+yalnız koçun takvime koyduğu etkinlikler değişir, her değişiklik eylem kaydına yazılır ve geri alınabilir.
+
+Hafıza:
+  kısa süreli  bu sohbetin son mesajları (state["messages"])
+  uzun süreli  LangGraph deposu (store), ad alanı ("memories", user_id): bkz. memory.py
+"""
+import re
+from datetime import date, datetime, timedelta
+
+from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool
+from langgraph.store.base import BaseStore
+
+from .. import clock, db, memory
+from ..clock import nice_time
+from ..llm import text_of
+from ..rag import get_kb
+from ..services import learning
+from . import log_agent, recovery, training
+from .calendar_agent import CalendarAgent
+from .checks import SENTENCE, grounded
+
+HORIZON_DAYS = 14          # ajan bugünden en fazla iki hafta sonrasına bakar
+MAX_STEPS = 6              # en fazla kaç kez araç çağırabilir (sonsuz döngüye girmesin)
+
+PROMPT = """You are the head coach of WellCrew, a fitness app. The user asks you to DO something for them.
+Today is {today}, {weekday}. The time is {time}.
+
+Rules:
+1. Use the tools to do the job. Never say that you did something unless a tool did it.
+2. Before you move, lighten or cancel a workout, call read_calendar to find its id. Only events with
+   "editable": true can be changed; the others belong to the user.
+3. If the user gives no time, call find_free_time and take the first slot.
+4. If the user tells you a lasting fact, preference or limit, call remember.
+5. If the request is unclear, ask ONE short question instead of guessing.
+6. When you are done, answer in 1-3 short sentences in Turkish. Call the user "sen". Say the day and the time.
+
+What you remember about this user (long-term memory):
+{memories}"""
+
+DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|not et|unut|sil)(d|t)[ıiuü]m\b")
+FAILED = "Bunu şu an yapamadım. Takvim sayfasından kendin de değiştirebilirsin."
+
+
+class Tools:
+    """Ajanın araçları. @tool her fonksiyonun adını, parametrelerini ve İngilizce açıklamasını modele tanıtır."""
+
+    def __init__(self, tb, llm, today: date):
+        self.tb, self.llm, self.today = tb, llm, today
+        self.calendar = CalendarAgent(tb, "sohbet", today.isoformat())
+        self.actions = []          # (eylem numarası, yapılan iş): cevabın kontrolü ve "Geri al" düğmesi için
+        self.last_day = today + timedelta(days=HORIZON_DAYS)
+        self.by_name = {t.name: t for t in self.build()}
+
+    def workout(self, event_id: str) -> dict:
+        for e in self.calendar.training_events(self.today.isoformat(), self.last_day.isoformat()):
+            if e["id"] == event_id:
+                return e
+        raise ValueError("No editable workout with this id. Call read_calendar first.")
+
+    def did(self, action_id: int, summary: str) -> str:
+        self.actions.append((action_id, summary))
+        return "Done: " + summary
+
+    def build(self) -> list:
+        cal, today = self.calendar, self.today
+
+        @tool
+        def read_calendar(start_day: str, end_day: str) -> list[dict]:
+            """List the events in the user's calendar between two days (YYYY-MM-DD), with their ids."""
+            ours = {e["id"] for e in cal.training_events(start_day, end_day)}
+            return [{"id": e["id"], "title": e["title"], "start": e["start"], "end": e["end"][11:16],
+                     "editable": e["id"] in ours} for e in cal.events(start_day, end_day)]
+
+        @tool
+        def find_free_time(day: str, minutes: int = 60) -> list[str]:
+            """Free start times on a day (YYYY-MM-DD) for a session of this length, best ones first."""
+            return cal.free_slots(date.fromisoformat(day), minutes, learning.constraints(),
+                                  int(db.get_profile()["preferred_hour"]))[:5]
+
+        @tool
+        def move_workout(event_id: str, new_start: str) -> str:
+            """Move one of the coach's workouts to a new start time (YYYY-MM-DDTHH:MM)."""
+            event, start = self.workout(event_id), self.check_time(new_start)
+            title = event["title"].replace("WellCrew · ", "")
+            summary = f"{title} antrenmanını {nice_time(start)} saatine taşıdım"
+            return self.did(cal.move(event, start, summary, "Sohbette sen istedin."), summary)
+
+        @tool
+        def lighten_workout(event_id: str) -> str:
+            """Make a workout easier: fewer sets and 10% less weight."""
+            event = self.workout(event_id)
+            title = event["title"].replace("WellCrew · ", "")
+            summary = f"{title} antrenmanını hafiflettim"
+            change = {"intensity": "hafif", "title": event["title"] + " (hafif)",
+                      "details": training.deload_details(event["details"])}
+            return self.did(cal.change_many([(event, change)], summary, "Sohbette sen istedin."), summary)
+
+        @tool
+        def cancel_workout(event_id: str) -> str:
+            """Cancel one of the coach's workouts."""
+            event = self.workout(event_id)
+            title = event["title"].replace("WellCrew · ", "")
+            summary = f"{title} antrenmanını iptal ettim"
+            change = {"intensity": "iptal", "title": "İPTAL: " + event["title"]}
+            return self.did(cal.change_many([(event, change)], summary, "Sohbette sen istedin."), summary)
+
+        @tool
+        def add_session(name: str, start: str, minutes: int = 30) -> str:
+            """Add a light session (walk, run, bike, swim, stretching) to the calendar. name: short Turkish name.
+            start: YYYY-MM-DDTHH:MM."""
+            start, name = self.check_time(start), name.strip().lower()[:40]
+            details = {"exercises": [{"name": name, "sets": None, "reps": None, "unit": "dakika", "weight_kg": None,
+                                      "note": "Sohbette sen istedin."}]}
+            summary = f"{nice_time(start)} için {minutes} dakikalık {name} ekledim"
+            action, _ = cal.create(name.capitalize(), start, minutes, "cardio", "orta", details, summary,
+                                   "Sohbette sen istedin.")
+            return self.did(action, summary)
+
+        @tool
+        def remember(fact: str) -> str:
+            """Save a lasting fact, preference or limit about the user in long-term memory. fact: one short
+            Turkish sentence."""
+            memory.add("bilgi", fact)
+            rule = learning.rule_from_text(fact, self.llm)      # "sabahları olmasın" gibi ise plana da uygulanır
+            return f"Saved: {fact}" + (f" New planning rule: {rule}." if rule else "")
+
+        @tool
+        def forget(memory_id: str) -> str:
+            """Delete one memory by its id."""
+            return "Forgotten." if memory.forget(memory_id) else "No memory with this id."
+
+        @tool
+        def save_record(sentence: str) -> str:
+            """Log a workout the user did or something they ate. sentence: the user's own Turkish words."""
+            return log_agent.handle(sentence, self.tb, self.llm, today)["reply"]
+
+        @tool
+        def read_health() -> dict:
+            """Today's readiness score (0-100) with its reasons, and a summary of the last 7 days."""
+            r = recovery.readiness(today, self.tb, learning.constraints()["readiness_offset"])
+            return {"readiness": r["score"], "low": r["low"], "why": r["explain"],
+                    "last_7_days": self.tb.call("health", "weekly_summary", end_date=today.isoformat())}
+
+        @tool
+        def search_knowledge(question: str) -> list[str]:
+            """Search the knowledge base (WHO, ACSM and other guidelines). question: in Turkish."""
+            return [h["text"] for h in get_kb().search(question, k=3)]
+
+        return [read_calendar, find_free_time, move_workout, lighten_workout, cancel_workout, add_session, remember,
+                forget, save_record, read_health, search_knowledge]
+
+    def check_time(self, start: str) -> str:
+        """Modelin verdiği saat geçerli mi: geçmişte değil, iki haftadan uzak değil, o saat dolu değil."""
+        when = datetime.fromisoformat(start)
+        if when <= clock.now() or when.date() > self.last_day:
+            raise ValueError(f"The time must be in the future and before {self.last_day}.")
+        for e in self.calendar.events(start[:10], start[:10]):
+            if e["start"] <= start[:16] < e["end"] and e.get("intensity") != "iptal":
+                raise ValueError(f"This time is taken by '{e['title']}' ({e['start'][11:16]}-{e['end'][11:16]}).")
+        return start[:16]
+
+
+def build_nodes(tb, llm, today: date):
+    """Döngünün iki düğümü (node): ajan (düşünür) ve araçlar (yapar)."""
+    tools = Tools(tb, llm, today)
+
+    def agent_node(state, config: RunnableConfig, *, store: BaseStore):
+        if llm.is_fake:
+            return {"reply": FAILED, "trace": ["Baş Koç: dil modeli kapalı olduğu için işi yapamadı."]}
+        user_id = config["configurable"]["user_id"]
+        memories = store.search(("memories", user_id), limit=50)
+        prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=f"{clock.now():%H:%M}",
+                               memories="\n".join(f"- [{m.key}] {m.value['text']}" for m in memories) or "- nothing yet")
+        model = llm.bind_tools(list(tools.by_name.values()))          # model artık bu araçları çağırabilir
+        answer = model.invoke([SystemMessage(prompt), *state["messages"]])
+        if answer.tool_calls and sum(isinstance(m, ToolMessage) for m in state["messages"]) < MAX_STEPS:
+            names = ", ".join(c["name"] for c in answer.tool_calls)
+            return {"messages": [answer], "trace": [f"Baş Koç: düşündü ve araç seçti: {names}."]}
+        reply = check_answer(text_of(answer), state["messages"], tools.actions)
+        return {"messages": [AIMessage(reply)], "reply": reply, "action_ids": [a for a, _ in tools.actions],
+                "trace": [f"Baş Koç: {len(memories)} hatırayı ve araçların sonucunu okuyup cevabı yazdı."]}
+
+    def tools_node(state):
+        messages, trace = [], []
+        for call in state["messages"][-1].tool_calls:
+            try:
+                result = tools.by_name[call["name"]].invoke(call["args"])
+            except Exception as e:  # noqa: BLE001 - hata modele geri gider; model başka bir yol dener
+                result = f"Error: {e}"
+            messages.append(ToolMessage(str(result), tool_call_id=call["id"], name=call["name"]))
+            args = ", ".join(f"{k}={v}" for k, v in call["args"].items())
+            trace.append(f"Araç {call['name']}({args}): {str(result)[:160]}")
+        return {"messages": messages, "trace": trace}
+
+    return agent_node, tools_node
+
+
+def next_step(state) -> str:
+    """Model araç istediyse araçlara, istemediyse güvenlik denetimine git."""
+    return "tools" if getattr(state["messages"][-1], "tool_calls", None) else "safety_review"
+
+
+def check_answer(text: str, messages: list, actions: list) -> str:
+    """Modelin son cevabı araçların gerçekten yaptığıyla uyuşuyor mu? Uyuşmuyorsa cevabı kod yazar."""
+    facts = {"seen": [str(m.content) for m in messages]}
+    text = re.sub(r"\b(\d{1,2})\.(\d{2})\b", r"\1:\2", text)                       # 20.00 -> 20:00
+    text = " ".join(s.strip() for s in SENTENCE.findall(text) if grounded(s, facts)) or ""
+    tool_worked = any(isinstance(m, ToolMessage) and not str(m.content).startswith("Error") for m in messages)
+    if text and (tool_worked or not DONE.search(text)):
+        return text
+    return "Tamam: " + "; ".join(summary for _, summary in actions) + "." if actions else FAILED

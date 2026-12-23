@@ -2,8 +2,8 @@
 
 Her bölümün verisi burada hazırlanır; değişiklikler server.py'deki /api/... adreslerine gider.
 - Ajanlar: ekipteki 8 ajan. Toparlanma ve Takvim ajanı kapatılabilir (kapalıyken ne olduğu NOTES'ta yazar,
-  davranışı head_coach'taki sabah kontrolü uygular); diğerleri hep açık. Altta bugünün kaydı: sabah kontrolünün
-  ve koçun son işinin adımları (ajanların kendi yazdığı satırlar).
+  davranışı head_coach'taki sabah kontrolü uygular); diğerleri hep açık. Altta ajan günlüğü (agent_log): bugün
+  çalışan iş akışlarının adımları.
 - Öğrenme: hafıza düğmesi, öğrenilen kurallar (silinebilir) ve öğrenme deneyinin sonucu. Deney bir SİMÜLASYONDUR
   (20 sanal kullanıcı); sonucu results/learning_experiment.json'dan okunur, grafik ve altında bunu söyler.
 - Yapay zekâ: model (EVREN ya da bu bilgisayardaki Ollama) ya da "Yalnız kurallar" (modelsiz yedek).
@@ -17,8 +17,8 @@ from datetime import date, timedelta
 from .. import clock, config, db
 from ..agents import head_coach, nutrition
 from ..services import learning
-from ..ui import dashboard as dash
-from ..ui.widgets import cap
+from .. import dashboard as dash
+from ..dashboard import cap
 from . import views
 
 # --- ikonlar (24x24, çizgi) ------------------------------------------------------------------------
@@ -64,26 +64,9 @@ def agents() -> list[dict]:
     return out
 
 
-def _steps(trace: list[str], time: str) -> list[dict]:
-    out = []
-    for line in trace:
-        i, rest = dash.agent_of(line)
-        i = 0 if i is None else i
-        out.append({"time": time, "agent": i, "name": dash.AGENTS[i][0], "text": cap(rest)})
-    return out
-
-
 def log(today: date) -> list[dict]:
-    """Bugünün kaydı: bugünkü sabah kontrolünün adımları ve (bugünse) koçun son işinin adımları, saat sırasıyla.
-    Ajanların zaten yazdığı satırlar gösterilir; yeni bir kayıt tutulmaz."""
-    items = []
-    run = db.get_setting("last_morning_run") or {}
-    if run.get("day") == today.isoformat():
-        items += _steps(run.get("trace", []), run.get("time", ""))
-    last = db.get_setting("last_run") or {}
-    if last.get("day") == today.isoformat() and last.get("what") != "Sabah kontrolü":
-        items += _steps(last.get("trace", []), last.get("time", ""))
-    return sorted(items, key=lambda e: e["time"])        # sıralama kararlı: aynı saattekiler yerinde kalır
+    """Ajan günlüğü: bugün çalışan iş akışlarının adımları, eskiden yeniye."""
+    return dash.steps(list(reversed(db.list_log(60, day=today.isoformat()))))
 
 
 # --- öğrenme ---------------------------------------------------------------------------------------
@@ -115,7 +98,7 @@ def rule_label(r: dict) -> str:
 
 def rules() -> list[dict]:
     return [{"id": r["id"], "label": rule_label(r), "text": r["text"], "icon": ICON[RULE_ICON.get(r["rule_type"], "clock")]}
-            for r in db.active_rules()]
+            for r in learning.rules()]
 
 
 def pct(v: float) -> str:
@@ -213,7 +196,7 @@ def model_view(ok: bool | None) -> dict:
               "where": name, "cap": (f"Sayıları kod hesaplar, {name} cevabı yazar. Bunun için mesajın "
                                      + ("EVREN'e gider." if evren else f"{host} adresine gider."))}
     else:
-        ai = {"kind": "local", "name": "Bu bilgisayar", "sub": db.get_setting("model") or config.MODEL,
+        ai = {"kind": "local", "name": "Bu bilgisayar", "sub": config.MODEL,
               "tag": "İnternetsiz", "where": "bu bilgisayarda",
               "cap": "Sayıları kod hesaplar, model cevabı bu bilgisayarda yazar. Mesajın dışarı çıkmaz."}
     rules_only = config.FAKE_LLM or bool(db.get_setting("force_fake_llm", False))
@@ -311,7 +294,7 @@ def save_profile(raw: dict) -> str:
 
 # --- sayfanın bütünü -------------------------------------------------------------------------------
 
-def ayarlar(ok: bool | None, old_url: str) -> dict:
+def ayarlar(ok: bool | None) -> dict:
     today = clock.today()
     return {
         "today": today.isoformat(),
@@ -323,6 +306,5 @@ def ayarlar(ok: bool | None, old_url: str) -> dict:
         "sim": simulation(),
         "model": model_view(ok),
         "profile": profile_view(today),
-        "old": old_url,
         "inside": views.inside(),
     }

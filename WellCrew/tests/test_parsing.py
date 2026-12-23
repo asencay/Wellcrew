@@ -1,21 +1,16 @@
 from wellcrew.agents import log_agent
-from wellcrew.evaluation.logging_eval import SAMPLE_TEST, COLUMNS, score_case
 from wellcrew.rule_parser import fake_CheckinParse, fake_FeedbackRule, fake_Intent
 
 
-def test_logging_baseline_parses_sample_sentences(llm):
-    cases = {}
-    for row in SAMPLE_TEST:
-        r = dict(zip(COLUMNS, row))
-        c = cases.setdefault(r["id"], {"sentence": r["sentence"], "type": r["type"], "day_offset": r["day_offset"],
-                                       "meal": r["meal"], "items": []})
-        if r["name"]:
-            c["items"].append({"name": r["name"], **{f: r[f] for f in
-                                                     ["weight_kg", "sets", "reps", "duration_min", "distance_km",
-                                                      "amount"]}})
-    for c in cases.values():
-        ok, total, errors = score_case(c, log_agent.parse(c["sentence"], llm))
-        assert ok == total, (c["sentence"], errors)
+def test_log_agent_reads_workouts_and_meals(llm):
+    e = log_agent.parse("Bugün bench press 60 kg 3x8 yaptım", llm)
+    x = e.exercises[0]
+    assert (e.type, x.name, x.weight_kg, x.sets, x.reps) == ("workout", "bench press", 60, 3, 8)
+    e = log_agent.parse("Dün 5 km koştum", llm)
+    assert (e.day_offset, e.exercises[0].distance_km) == (-1, 5)
+    e = log_agent.parse("Öğlen mercimek çorbası içtim", llm)
+    assert (e.type, e.meal, e.foods[0].name) == ("meal", "lunch", "mercimek çorbası")
+    assert log_agent.parse("Yarın spora gitmeyi düşünüyorum", llm).type == "other"
 
 
 def test_missing_info_question(llm):

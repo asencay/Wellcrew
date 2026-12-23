@@ -24,10 +24,10 @@ USER_EVENTS = [  # (gün, başlangıç, bitiş, başlık): kullanıcının kendi
 
 # Örnek veriyle denerken oluşan kayıtlar (koçun planları, takvimi, eylemleri, sohbet...). Örnek veriden çıkınca
 # bunlar da silinir; telefondan ve Apple Health'ten gelen gerçek ölçümler, profil ve ayarlar kalır.
-TRIAL_TABLES = ["events", "task_items", "actions", "feedback", "memory_rules", "plans", "notifications", "chat",
+TRIAL_TABLES = ["events", "task_items", "actions", "feedback", "plans", "agent_log", "notifications", "chat",
                 "checkins", "ratings"]
 DEMO_SETTINGS = ["demo_today", "last_morning", "last_weekly", "deload_week", "pending_log", "last_data_query",
-                 "last_run", "last_morning_run"]
+                 "morning_tips"]
 
 
 def leftovers() -> int:
@@ -137,11 +137,8 @@ def load(scenario: str = "dusuk_gun", seed: int = 7, toolbox=None, llm=None) -> 
     # bu haftanın planı pazar günü yapılmış gibi
     tb = toolbox or get_toolbox()
     db.set_setting("demo_today", (week_start - timedelta(days=1)).isoformat())
-    state = head_coach.weekly(week_start - timedelta(days=1), tb, llm, week_start=week_start)
+    head_coach.weekly(week_start - timedelta(days=1), tb, llm, week_start=week_start)
     db.set_setting("demo_today", today.isoformat())
-    # Ayarlar > Ajanlar açılışta bu planın adımlarını göstersin (biçim ui/chat.py remember() ile aynı)
-    db.set_setting("last_run", {"what": "Haftalık plan", "text": "", "time": "",
-                                "trace": list(state.get("trace") or [])})
 
     # dün (pazartesi) yapılan antrenman kaydı; 'kacirilan' senaryosunda yok
     if scenario != "kacirilan":

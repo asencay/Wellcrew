@@ -20,6 +20,9 @@ def _reverse(action: dict, tb):
         elif t == "change_events":
             for ch in p["changes"]:
                 tb.call("calendar", "update_event", event_id=ch["event_id"], **ch["old"])
+            if p.get("limitation"):             # "dizim ağrıyor" diye yapılan değişiklik: bölgeyi profilden de çıkar
+                left = [a for a in db.get_profile()["limitations"] or [] if a != p["limitation"]]
+                db.save_profile({"limitations": left})
         elif t == "create_tasks":
             tb.call("calendar", "delete_task_list", batch_id=p["batch_id"])
     except ToolError as e:

@@ -1,20 +1,23 @@
 # WellCrew kütüphaneleri (Python 3.11-3.13 ile denendi)
+# Ajanlar ve dil modeli
 langgraph==1.2.16
+langgraph-checkpoint-sqlite==3.2.0
+langchain-openai==1.8.11
+langchain-ollama==1.2.0
 mcp[cli]==1.30.0
-ollama==0.6.3
 chromadb==1.5.9
-streamlit==1.66.1
+pydantic==2.14.1
+# Web sitesi
 fastapi==0.168.1
 uvicorn==0.56.0
-pydantic==2.14.1
-pandas==3.1.0
-scipy==1.18.1
-matplotlib==3.11.2
-openpyxl==3.1.5
-pypdf==6.21.2
 requests==2.34.2
+# Google Takvim ve Görevler
 google-api-python-client==2.201.0
 google-auth-oauthlib==1.5.0
 google-auth-httplib2==0.4.4
 tzdata==2026.5
+# Bilgi tabanını indirme, ölçümler ve testler
+pypdf==6.21.2
+scipy==1.18.1
+matplotlib==3.11.2
 pytest==9.1.1

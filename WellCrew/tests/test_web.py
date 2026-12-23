@@ -9,8 +9,8 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from wellcrew import clock, db
-from wellcrew.agents import head_coach, recovery
+from wellcrew import clock, db, memory
+from wellcrew.agents import explain, head_coach, recovery
 from wellcrew.services import demo_data
 from wellcrew.web import takvim, views
 
@@ -175,8 +175,8 @@ def test_why_chip_explains_the_move(low_day, client):
     reply = client.post("/api/chat", json={"text": "Neden taşıdın?"}, headers=H).json()["reply"]
     assert "sen geri aldın" in reply
     # genel sorular bu yola girmez
-    assert not head_coach.WHY.search("neden kas ağrısı olur?")
-    assert not head_coach.WHY.search("neden protein eklemeliyim?")
+    assert not explain.WHY.search("neden kas ağrısı olur?")
+    assert not explain.WHY.search("neden protein eklemeliyim?")
 
 
 def test_chat_logs_meal_and_food_tile_updates(low_day, client):
@@ -303,7 +303,7 @@ def test_calendar_agent_off_only_suggests(tb, llm):
     assert "taşımanı öneririm" in note and head_coach.TIPS_NOTE in note
     coach = views.coach(clock.today(), recovery.readiness(clock.today(), tb))
     assert coach["state"] == "tip" and "yarın" in coach["text"] and coach["text"].endswith(head_coach.TIPS_NOTE)
-    assert "Takvim ajanı kapalı" in " ".join(db.get_setting("last_morning_run")["trace"])
+    assert "Takvim ajanı kapalı" in " ".join(r["text"] for r in db.last_run("morning"))
     # açınca yine kendisi taşır
     head_coach.set_agent(head_coach.TAKVIM, True)
     assert head_coach.morning(clock.today(), tb, llm, force=True)["action_ids"]
@@ -344,7 +344,6 @@ def test_ayarlar_page_html(low_day, client):
     assert d["log"] and d["log"][0]["time"] == "07:30" and d["log"][0]["name"] == "Toparlanma ajanı"
     assert d["sim"] is None and d["memory"] is True and d["rules"] == []
     assert d["profile"]["phone"] == {"state": "demo", "text": "Örnek veri"}
-    assert d["old"].endswith(":8501/ayarlar")
     assert client.get("/static/ayarlar.js").status_code == 200 and client.get("/static/ayarlar.css").status_code == 200
 
 
@@ -401,8 +400,8 @@ def test_learning_chart_reads_simulation_results():
 
 
 def test_rules_and_memory(client):
-    rid = db.add_rule("exclude_food", {"food": "brokoli"}, "'brokoli' yemeğini menüye koyma")
-    db.add_rule("avoid_slot", {"slot": "morning"}, "Sabah saatlerine antrenman koyma")
+    rid = memory.add("kural", "'brokoli' yemeğini menüye koyma", rule_type="exclude_food", params={"food": "brokoli"})
+    memory.add("kural", "Sabah saatlerine antrenman koyma", rule_type="avoid_slot", params={"slot": "morning"})
     d = _page_data(client.get("/ayarlar").text)
     assert [r["label"] for r in d["rules"]] == ["Brokoli yok", "Sabah antrenman yok"]
     r = client.post(f"/api/rules/{rid}/forget", headers=H)

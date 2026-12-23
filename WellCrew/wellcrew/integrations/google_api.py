@@ -1,7 +1,7 @@
 """Google Calendar ve Google Tasks bağlantısı (API).
 
 İki çalışma şekli var:
-- Tek kullanıcı (Streamlit ve giriş kapalı web): Google Cloud Console'da "Masaüstü uygulaması" OAuth istemcisi
+- Tek kullanıcı (giriş kapalı): Google Cloud Console'da "Masaüstü uygulaması" OAuth istemcisi
   oluşturup indirilen dosyayı credentials/credentials.json olarak kaydet. İlk bağlanmada tarayıcı açılır, izin
   verince credentials/token.json oluşur. Ayrıntılar: README.md, "Google bağlantısı".
 - Birden çok kullanıcı (giriş açık web, WELLCREW_AUTH=google): her kullanıcı Ayarlar > Hesap'tan kendi Google

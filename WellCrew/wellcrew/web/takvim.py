@@ -13,8 +13,8 @@ from .. import clock, db
 from ..catalog import MEAL_SLOTS
 from ..clock import MONTHS, WEEKDAYS
 from ..metrics import fmt
-from ..ui import dashboard as dash
-from ..ui.widgets import cap
+from .. import dashboard as dash
+from ..dashboard import cap
 from . import antrenman, views
 
 PX = 0.6                    # dakika başına piksel: 1 saat 36 piksel

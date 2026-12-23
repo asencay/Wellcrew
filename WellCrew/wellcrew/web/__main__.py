@@ -1,7 +1,7 @@
-"""python -m wellcrew.web : yeni web arayüzünü başlatır.
+"""python -m wellcrew.web : siteyi başlatır.
 
 Adres ve kapı ortam değişkenleriyle değişir: WELLCREW_WEB_HOST (varsayılan 127.0.0.1, yalnız bu bilgisayar) ve
-WELLCREW_WEB_PORT (varsayılan 8600). Streamlit arayüzü 8501'de ayrıca çalışmaya devam edebilir."""
+WELLCREW_WEB_PORT (varsayılan 8600)."""
 import os
 
 import uvicorn

@@ -1,11 +1,12 @@
-"""SQLite veritabanı: bütün kayıtlar, takvim, eylem kaydı ve öğrenme belleği burada.
+"""SQLite veritabanı: bütün kayıtlar, takvim, eylem kaydı ve ajan günlüğü burada. Uzun süreli hafıza da aynı
+dosyada, LangGraph'ın kendi tablosunda durur (memory.py).
 
 Tarihler metin olarak saklanır: gün 'YYYY-AA-GG', saat 'YYYY-AA-GGTSS:DD'.
 """
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import config
@@ -42,9 +43,8 @@ CREATE TABLE IF NOT EXISTS actions (
     undo_reason_text TEXT, undone_at TEXT);
 CREATE TABLE IF NOT EXISTS feedback (
     id INTEGER PRIMARY KEY, ts TEXT, action_id INTEGER, reason_code TEXT, context TEXT);
-CREATE TABLE IF NOT EXISTS memory_rules (
-    id INTEGER PRIMARY KEY, created_at TEXT, rule_type TEXT, params TEXT, text TEXT,
-    active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS agent_log (
+    id INTEGER PRIMARY KEY, run_id TEXT, ts TEXT, graph TEXT, title TEXT, node TEXT, text TEXT, ms INTEGER);
 CREATE TABLE IF NOT EXISTS plans (week_start TEXT PRIMARY KEY, plan TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY, ts TEXT, text TEXT, action_ids TEXT, seen INTEGER DEFAULT 0);
@@ -91,7 +91,7 @@ def init_db():
 
 
 def _add_column(c, table, col, kind):
-    """Eksik sütunu ekler. Güncellemeden sonraki ilk açılışta Streamlit, web sunucusu ve MCP sunucuları
+    """Eksik sütunu ekler. Güncellemeden sonraki ilk açılışta web sunucusu ve MCP sunucuları
     aynı anda başlar; biri sütunu bir an önce eklediyse ötekiler hata vermeden devam eder."""
     try:
         c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
@@ -124,7 +124,8 @@ DEFAULT_PROFILE = {
     "training_days": 4, "session_minutes": 60, "preferred_hour": 18,
     "equipment": "salon",       # salon | dambil | ekipmansiz
     "activity": "orta",         # az | orta | cok
-    "limitations": "",
+    "level": "duzenli",         # yeni | duzenli: yeni başlayana ayrı program yazılır
+    "limitations": [],          # zorlanan bölgeler: diz, bel, omuz ... (catalog.AREAS)
 }
 
 
@@ -375,28 +376,31 @@ def feedback_by_code(reason_code):
     return rows
 
 
-def add_rule(rule_type, params: dict, text) -> int:
+# --- ajan günlüğü -------------------------------------------------------------
+
+LOG_DAYS = 30
+
+
+def add_log(run_id, graph, title, node, lines: list[str], ms):
+    """Bir iş akışı adımını yazar (adımın birden çok satırı olabilir). 30 günden eski kayıtlar silinir."""
+    from . import clock
     with connect() as c:
-        cur = c.execute("INSERT INTO memory_rules (created_at,rule_type,params,text) VALUES (?,?,?,?)",
-                        (now(), rule_type, json.dumps(params, ensure_ascii=False), text))
-        return cur.lastrowid
+        c.executemany("INSERT INTO agent_log (run_id,ts,graph,title,node,text,ms) VALUES (?,?,?,?,?,?,?)",
+                      [(run_id, clock.now().isoformat(), graph, title[:90], node, line, ms) for line in lines or [""]])
+        c.execute("DELETE FROM agent_log WHERE ts < ?", ((clock.now() - timedelta(days=LOG_DAYS)).isoformat(),))
 
 
-def active_rules(rule_type=None):
+def list_log(limit=200, graph=None, day=None) -> list[dict]:
+    """Günlük satırları, yeniden eskiye."""
     with connect() as c:
-        if rule_type:
-            rows = _rows(c.execute("SELECT * FROM memory_rules WHERE active=1 AND rule_type=? ORDER BY id",
-                                   (rule_type,)))
-        else:
-            rows = _rows(c.execute("SELECT * FROM memory_rules WHERE active=1 ORDER BY id"))
-    for r in rows:
-        r["params"] = json.loads(r["params"])
-    return rows
+        return _rows(c.execute("SELECT * FROM agent_log WHERE graph LIKE ? AND ts LIKE ? ORDER BY id DESC LIMIT ?",
+                               (graph or "%", f"{day or ''}%", limit)))
 
 
-def set_rule_active(rule_id, active: bool):
-    with connect() as c:
-        c.execute("UPDATE memory_rules SET active=? WHERE id=?", (int(active), rule_id))
+def last_run(graph, day=None) -> list[dict]:
+    """Bir iş akışının (o günkü) son çalışmasının adımları, sırasıyla."""
+    rows = list_log(200, graph, day)
+    return [r for r in reversed(rows) if r["run_id"] == rows[0]["run_id"]] if rows else []
 
 
 def save_plan(week_start, plan: dict):
@@ -479,6 +483,8 @@ def backup() -> Path:
 def reset_all():
     """Bütün veriyi siler (Ayarlar'daki 'Tüm verimi sil' düğmesi)."""
     with connect() as c:
-        for t in ["workouts", "meals", "daily_metrics", "checkins", "ratings", "events", "task_items",
-                  "actions", "feedback", "memory_rules", "plans", "notifications", "chat", "profile", "water"]:
-            c.execute(f"DELETE FROM {t}")
+        tables = {r["name"] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for t in ["workouts", "meals", "daily_metrics", "checkins", "ratings", "events", "task_items", "actions",
+                  "feedback", "store", "agent_log", "plans", "notifications", "chat", "profile", "water"]:
+            if t in tables:                  # store: uzun süreli hafıza (memory.py), ilk hatırada oluşur
+                c.execute(f"DELETE FROM {t}")

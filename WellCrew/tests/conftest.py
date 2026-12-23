@@ -16,13 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402
 
-from wellcrew import config, db, scheduler  # noqa: E402
-
-# Arka plandaki zamanlayıcı testlerde başlamasın. Arayüz testleri sayfaları açınca zamanlayıcı da başlıyordu;
-# her dakika veritabanına baktığı için başka bir testin geçici veritabanını kilitleyebiliyordu
-# (Windows'ta "database is locked" hatası, 23 Kasım 2026). Zamanlayıcının kararları test_shortcuts_sync.py'de
-# scheduler.due() ile denenir.
-scheduler._started = True
+from wellcrew import config, db  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

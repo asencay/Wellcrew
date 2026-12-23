@@ -2,13 +2,13 @@
 
 Kullanıcı bir eylemi geri alırken bir sebep seçer. Sebep ve eylemin bağlamı (gün, saat,
 yemek, hareket) 'feedback' tablosuna yazılır. Aynı sebep aynı bağlamda LEARN_THRESHOLD kez
-tekrarlanınca bir bellek kuralı (memory_rules) oluşur. Ajanlar sonraki kararlarında
-constraints() ile bu kuralları okur. Başarı ölçüsü: haftalık geri alma oranının düşmesi.
+tekrarlanınca bir kural öğrenilir ve uzun süreli hafızaya yazılır (memory.py). Ajanlar sonraki
+kararlarında constraints() ile bu kuralları okur. Başarı ölçüsü: haftalık geri alma oranının düşmesi.
 """
 from collections import Counter
 from datetime import date, datetime
 
-from .. import config, db
+from .. import config, db, memory
 from ..clock import WEEKDAYS, monday_of
 from .calendar import slot_of
 
@@ -46,12 +46,17 @@ def context_of(action: dict) -> dict:
     return ctx
 
 
+def rules(rule_type: str | None = None) -> list[dict]:
+    """Öğrenilmiş kurallar: [{'id', 'text', 'rule_type', 'params'}], eskiden yeniye."""
+    return [r for r in memory.recall("kural") if rule_type in (None, r["rule_type"])]
+
+
 def _has_rule(rule_type, key, value):
-    return any(r["params"].get(key) == value for r in db.active_rules(rule_type))
+    return any(r["params"].get(key) == value for r in rules(rule_type))
 
 
 def _add(rule_type, params, text):
-    db.add_rule(rule_type, params, text)
+    memory.add("kural", text, rule_type=rule_type, params=params)
     return text
 
 
@@ -63,7 +68,7 @@ def learn(action: dict, reason_code: str, reason_text: str = "", llm=None) -> li
 
     if reason_code == "saat_uymuyor" and "slot" in ctx:
         same = [f for f in db.feedback_by_code(reason_code) if f["context"].get("slot") == ctx["slot"]]
-        avoided = {r["params"]["slot"] for r in db.active_rules("avoid_slot")}
+        avoided = {r["params"]["slot"] for r in rules("avoid_slot")}
         if (len(same) >= config.LEARN_THRESHOLD and ctx["slot"] not in avoided
                 and len(avoided) < len(SLOTS) - 1):
             learned.append(_add("avoid_slot", {"slot": ctx["slot"]},
@@ -71,7 +76,7 @@ def learn(action: dict, reason_code: str, reason_text: str = "", llm=None) -> li
 
     elif reason_code == "gun_uymuyor" and "weekday" in ctx:
         same = [f for f in db.feedback_by_code(reason_code) if f["context"].get("weekday") == ctx["weekday"]]
-        avoided = {r["params"]["weekday"] for r in db.active_rules("avoid_weekday")}
+        avoided = {r["params"]["weekday"] for r in rules("avoid_weekday")}
         if len(same) >= config.LEARN_THRESHOLD and ctx["weekday"] not in avoided and len(avoided) < 3:
             learned.append(_add("avoid_weekday", {"weekday": ctx["weekday"]},
                                 f"{WEEKDAYS[ctx['weekday']]} günlerine antrenman koyma"))
@@ -104,8 +109,8 @@ def rule_from_text(text: str, llm=None):
     llm = llm or get_llm()
     messages = [
         {"role": "system", "content":
-            "The user undid an action of a fitness coach app and wrote the reason in Turkish. "
-            "Turn it into ONE scheduling or menu rule. rule_type options: earliest_hour (no workouts before "
+            "The user of a fitness coach app wrote, in Turkish, why they undid an action or what they want the "
+            "coach to remember. Turn it into ONE scheduling or menu rule. rule_type options: earliest_hour (no workouts before "
             "this hour, value = hour 0-23), latest_start_hour (no workouts starting after this hour), "
             "avoid_weekday (value = 0 Monday ... 6 Sunday), avoid_slot (value = morning, afternoon or evening), "
             "exclude_food (value = food name in Turkish), exclude_exercise (value = exercise name), "
@@ -141,7 +146,7 @@ def rule_from_text(text: str, llm=None):
 
 
 def readiness_offset() -> int:
-    total = sum(r["params"]["delta"] for r in db.active_rules("readiness_offset"))
+    total = sum(r["params"]["delta"] for r in rules("readiness_offset"))
     return max(OFFSET_MIN, total)
 
 
@@ -152,7 +157,7 @@ def constraints() -> dict:
          "exclude_foods": set(), "exclude_exercises": set()}
     if not memory_enabled():
         return c
-    for r in db.active_rules():
+    for r in rules():
         p = r["params"]
         if r["rule_type"] == "earliest_hour":
             c["earliest_hour"] = max(c["earliest_hour"], p["hour"])

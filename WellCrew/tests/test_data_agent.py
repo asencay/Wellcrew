@@ -145,6 +145,6 @@ def test_chat_explains_what_active_calories_mean(tb, llm, monkeypatch):
     monkeypatch.setenv("WELLCREW_TODAY", TODAY.isoformat())
     db.upsert_metrics(TODAY.isoformat(), source="iphone", steps=6000, active_kcal=320, exercise_min=20)
     s = head_coach.chat("aktif kalorinin anlamı ne", tb, llm)
-    assert s["intent"] == "anlam"
+    assert s["intent"] == "meaning"
     assert "hareket ederek yaktığın enerji" in s["reply"]
     assert "320 kcal" in s["reply"]

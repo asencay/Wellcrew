@@ -1,14 +1,13 @@
 """Komut satırı: python -m wellcrew <komut>
 
 Komutlar:
-  status                 Ollama, model ve MCP durumunu gösterir
+  status                 Dil modeli ve MCP sunucularının durumunu gösterir
   demo [senaryo]         Demo verisi yükler (normal, dusuk_gun, uc_dusuk_gun, kacirilan)
   morning [--force]      Sabah kontrolünü çalıştırır
   weekly                 Gelecek haftayı planlar
   chat "mesaj"           Baş Koç'a bir mesaj gönderir
   kb                     Bilgi tabanını (RAG) yeniden oluşturur
   import-health DOSYA    Apple Health export.zip ya da export.xml içe aktarır
-  model [ad]             Uygulamanın dil modelini gösterir ya da değiştirir (Ayarlar > Sistem > Dil modeli ile aynı)
 """
 import sys
 
@@ -55,11 +54,6 @@ def main(argv=None):
             print(apple_health.import_file(args[0], progress=lambda n: print(f"{n} kayıt okundu...")))
         except apple_health.ExportError as e:
             print(e)
-    elif cmd == "model":
-        from . import config
-        if args:
-            db.set_setting("model", args[0])
-        print("Dil modeli:", db.get_setting("model") or config.MODEL)
     else:
         print(f"Bilinmeyen komut: {cmd}\n{__doc__}")
 

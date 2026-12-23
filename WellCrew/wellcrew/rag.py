@@ -122,7 +122,7 @@ class KnowledgeBase:
     kelimelerle örtüşmeye göre yeniden sıralanır. Embedding modeli Türkçede zayıf kalsa da
     'kardiyo', 'protein' gibi anahtar kelimeler doğru parçayı öne çıkarır."""
 
-    CANDIDATES = 8
+    CANDIDATES = 24         # benzerliğe göre ilk 24 parça; anahtar kelimelerle yeniden sıralanıp ilk 3'ü seçilir
     KEYWORD_WEIGHT = 0.3
     VERSION = "2"           # parçalama ya da embedding biçimi değişince vektörler yeniden hesaplansın
 

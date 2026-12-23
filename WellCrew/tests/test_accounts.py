@@ -206,7 +206,7 @@ def test_each_user_sees_only_own_data(site):
         assert db.water_by_day("2000-01-01", "2100-01-01") == {}
     # Ayşe yönetici değil: davet edemez
     assert site.post("/api/hesap/davet", headers=H, json={"email": "x@gmail.com"}).status_code == 403
-    # ortak veritabanı (Streamlit'in) hiç kullanılmadı
+    # ortak veritabanı hiç kullanılmadı
     with pytest.raises(RuntimeError):
         db.get_setting("x")
 

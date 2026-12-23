@@ -1,6 +1,6 @@
 """Dil modelinin doldurduğu formlar (şemalar).
 
-Modelden serbest metin yerine bu formlara uyan JSON isteriz (Ollama'nın 'format' özelliği).
+Modelden serbest metin yerine bu formlara uyan JSON isteriz (llm.py: response_format).
 Böylece cevabı program güvenle okuyabilir.
 """
 from typing import Literal
@@ -34,7 +34,7 @@ class Entry(BaseModel):
 
 # --- Baş Koç: mesajın ne istediğine karar verir (hangi uzmana gidecek) ---
 class Intent(BaseModel):
-    intent: Literal["log", "checkin", "question", "data", "plan", "other"]
+    intent: Literal["action", "log", "checkin", "question", "data", "plan", "other"]
     topic: Literal["training", "nutrition", "recovery", "general"]
 
 

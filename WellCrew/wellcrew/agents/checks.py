@@ -1,0 +1,99 @@
+"""Metin kontrolleri: dil modelinin yazdığı cümleler kullanıcıya gitmeden önce buradan geçer.
+
+Dil modeli bazen uydurur (hallucination). Bu yüzden:
+  grounded()        cümledeki her sayı, modele verilen bilgilerde de geçiyor mu?
+  direction_slip()  model bir ölçümün yönünü ters mi söyledi (HRV düşükken "yüksek" gibi)?
+  say()             modele kısa bir metin yazdırır; kontrolden geçmezse kodun hazır cümlesini kullanır
+"""
+import json
+import re
+
+from .. import rule_parser
+from . import safety
+
+PERSONA = ("Sen WellCrew'un Baş Koçusun: kullanıcının antrenman, beslenme ve toparlanmasını planlayan bir "
+           "ekibin yöneticisisin. Doğal, akıcı Türkçe yaz; kullanıcıya 'sen' diye hitap et, kısa ve samimi ol. "
+           "Sadece sana verilen bilgileri kullan; sayı, olay ya da plan uydurma. Başlık ya da madde işareti kullanma. "
+           "Tanı koyma, hastalık yorumu yapma, doktordan bahsetme. Acil bir belirti varsa 112'yi aramasını söyle.")
+
+NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def grounded(text: str, facts: dict) -> bool:
+    """Uydurma kontrolü: metindeki her sayı modele verilen bilgilerde de geçmeli."""
+    source = json.dumps(facts, ensure_ascii=False, default=str)
+    known = {n.replace(",", ".") for n in NUMBER.findall(source)}
+    return all(n.replace(",", ".") in known for n in NUMBER.findall(text))
+
+
+HIGH_WORDS = re.compile(r"yüksel|yüksek|üstünde|üzerinde|\bart(tı|mış|ış)")
+LOW_WORDS = re.compile(r"düşük|düştü|düşmüş|düşüş|altında|azal")
+
+
+def direction_slip(text: str, explain: list[str]) -> bool:
+    """Yön kontrolü: model HRV'yi ya da dinlenik nabzı ölçümlerin tersine anlatıyor mu?
+    Örnek: HRV normalin altındayken "HRV'n ve dinlenik nabzın yüksek" yazmak. Sayı kontrolü (grounded)
+    bunu yakalayamaz, çünkü cümlede sayı yoktur."""
+    expected = {}
+    for line in explain:
+        line = rule_parser.lower(line)
+        state = line.rsplit("(", 1)[-1] if "(" in line else ""
+        if line.startswith("hrv bugün") and state:
+            expected[r"\bhrv"] = "low" if "altında" in state else "high" if "üstünde" in state else "normal"
+        elif line.startswith("dinlenik nabız") and state:
+            expected[r"nab[ıi]z|nabz|kalp at"] = "high" if "yüksek" in state else "low" if "düşük" in state else "normal"
+    for clause in re.split(r"[.,;:!?]| ama | fakat | ancak ", rule_parser.lower(text)):
+        high, low = bool(HIGH_WORDS.search(clause)), bool(LOW_WORDS.search(clause))
+        for pattern, want in expected.items():
+            if re.search(pattern, clause) and ((want == "low" and high and not low) or
+                                               (want == "high" and low and not high) or
+                                               (want == "normal" and high != low)):
+                return True
+    return False
+
+
+# "5.8 saat" gibi ondalıklarda bölmez; cümle sonundaki [1] gibi kaynak işaretini cümleyle birlikte tutar
+SENTENCE = re.compile(r"(?:[^.!?]|\.(?=\d))+[.!?]+(?:\s*\[\d\])*")
+FOREIGN = re.compile(r"[\u3000-\u9fff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff]")    # Çince, Korece, Kiril, Arap harfleri
+
+
+def first_sentences(text: str, n: int) -> str:
+    """İlk n cümleyi bırakır; yarım kalan son cümleyi atar."""
+    return " ".join(x.strip() for x in SENTENCE.findall(text.replace("\n", " "))[:n])
+
+
+def cited_sources(text: str, hits: list[dict]) -> str:
+    """Cevabın altına sadece cevapta [n] ile kullanılan kaynakları yazar."""
+    used = sorted({int(n) for n in re.findall(r"\[(\d)\]", text) if 1 <= int(n) <= len(hits)}) or [1]
+    return "Kaynak: " + "; ".join(f"{hits[i - 1]['title']} ({hits[i - 1]['section']})" for i in used)
+
+
+def clean_citations(text: str) -> str:
+    """Modelin bazen yazdığı bozuk kaynak işaretlerini temizler: '[g2]' ve '[Kullanıcı Verisi]' silinir,
+    '[2, Kullanıcı Verisi]' '[2]' olur; [1], [2] gibi olanlar kalır."""
+    text = re.sub(r"\[(\d)\s*,[^\]\d]*\]", r"[\1]", text)
+    return re.sub(r"\s?\[(?:[^\]\d\s][^\]]{0,5}|[^\]\d]{6,40})\]", "", text)
+
+
+def say(llm, instruction: str, facts: dict, fallback: str, num_predict=300, max_sentences=None,
+        forbid=None) -> str:
+    """Dil modeline verilen bilgilerden kısa bir Türkçe metin yazdırır. Model yoksa, metin bilgilerde olmayan
+    bir sayı içeriyorsa ya da yasak bir ifade (forbid) geçiyorsa hazır metni (fallback) kullanır."""
+    if llm.is_fake:
+        return fallback
+    try:
+        text = llm.chat([{"role": "system", "content": PERSONA + " " + instruction},
+                         {"role": "user", "content": json.dumps(facts, ensure_ascii=False, default=str)}],
+                        profile="aciklama", num_predict=num_predict)
+    except Exception:
+        return fallback
+    if max_sentences:
+        text = first_sentences(text, max_sentences)
+    if not text or not grounded(text, facts) or (forbid and re.search(forbid, rule_parser.lower(text))):
+        return fallback
+    return safety.review_reply(text)
+
+
+def capitalize(text: str) -> str:
+    """Türkçeye uygun ilk harf büyütme (i -> İ)."""
+    return ("İ" if text[:1] == "i" else text[:1].upper()) + text[1:]

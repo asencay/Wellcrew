@@ -1,7 +1,9 @@
 from datetime import date, timedelta
 
-from wellcrew import config, db
-from wellcrew.agents import head_coach, nutrition, recovery, safety
+import pytest
+
+from wellcrew import config, db, memory
+from wellcrew.agents import checks, head_coach, nutrition, recovery, safety
 from wellcrew.services import actions, demo_data, learning
 
 
@@ -18,19 +20,25 @@ def test_readiness_low_and_normal():
     assert recovery.compute(day, [])["score"] is None
 
 
-def test_morning_scenarios(tb, llm):
-    from wellcrew.evaluation.scenario_eval import run
-    rows = run(tb, llm)
-    assert all(r["ok"] for r in rows), rows
+# Örnek günler ve sabah kontrolünün yapması gereken değişiklikler
+SCENARIOS = {"normal": [], "dusuk_gun": ["create_event", "move_event"], "uc_dusuk_gun": ["change_events"],
+             "kacirilan": ["move_event"]}
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_morning_check_acts_as_expected(scenario, tb, llm):
+    demo_data.load(scenario, toolbox=tb, llm=llm)
+    r = head_coach.morning(toolbox=tb, llm=llm)
+    assert sorted(db.get_action(a)["action_type"] for a in r["action_ids"]) == SCENARIOS[scenario]
 
 
 def test_direction_slip_catches_reversed_measurements():
     explain = ["HRV bugün 38 ms, 30 günlük ortalaman 52 ms (normalin altında).",
                "Dinlenik nabız 63, ortalaman 56 (yüksek).", "Uyku 5 sa 48 dk (7 saatin altında)."]
-    assert head_coach.direction_slip("HRV'n ve dinlenik nabzın yüksek, uykun da kısa kalmış.", explain)
-    assert head_coach.direction_slip("Dinlenik nabzın düşük.", explain)
-    assert not head_coach.direction_slip("HRV'n ortalamanın altında, dinlenik nabzın yüksek ve uykun kısa.", explain)
-    assert not head_coach.direction_slip("HRV'n düşük ve dinlenik nabzın yüksek; vücudun yorgun görünüyor.", explain)
+    assert checks.direction_slip("HRV'n ve dinlenik nabzın yüksek, uykun da kısa kalmış.", explain)
+    assert checks.direction_slip("Dinlenik nabzın düşük.", explain)
+    assert not checks.direction_slip("HRV'n ortalamanın altında, dinlenik nabzın yüksek ve uykun kısa.", explain)
+    assert not checks.direction_slip("HRV'n düşük ve dinlenik nabzın yüksek; vücudun yorgun görünüyor.", explain)
 
 
 def test_morning_uses_measurements_when_model_reverses_hrv(tb, llm):
@@ -39,7 +47,7 @@ def test_morning_uses_measurements_when_model_reverses_hrv(tb, llm):
     class Reversed(FakeLLM):
         is_fake = False
 
-        def chat(self, messages, profile="aciklama", temperature=None, num_predict=None):
+        def chat(self, messages, profile="aciklama", num_predict=None):
             return "HRV'n ve dinlenik nabzın yüksek, uykun da kısa kalmış."
 
     demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
@@ -74,7 +82,7 @@ def test_time_rule_after_two_undos(tb, llm):
 
 
 def test_memory_off_ignores_rules():
-    db.add_rule("avoid_slot", {"slot": "evening"}, "x")
+    memory.add("kural", "x", rule_type="avoid_slot", params={"slot": "evening"})
     db.set_setting("memory_enabled", False)
     assert learning.constraints()["avoid_slots"] == set()
 
@@ -107,7 +115,7 @@ def test_safety_red_flags_and_reply_review():
 
 
 def test_grounding_check_rejects_invented_numbers():
-    from wellcrew.agents.head_coach import clean_citations, first_sentences, grounded
+    from wellcrew.agents.checks import clean_citations, first_sentences, grounded
     facts = {"skor": 27, "açıklama": ["HRV 38 ms, ortalama 56 ms", "Uyku 5.8 saat"]}
     assert grounded("Skorun 27, HRV'n 38 ms; uykun 5,8 saat.", facts)
     assert not grounded("Dün gece 6 saatten az uyumuşsun.", facts)

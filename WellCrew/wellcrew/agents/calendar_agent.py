@@ -36,13 +36,16 @@ class CalendarAgent:
         return [e for e in self.events(start, end)
                 if e["created_by_agent"] and e["kind"] in ("training", "cardio", "light") and e["intensity"] != "iptal"]
 
-    def find_slot(self, day: date, minutes: int, cons: dict, preferred_hour: int | None) -> str | None:
+    def free_slots(self, day: date, minutes: int, cons: dict, preferred_hour: int | None) -> list[str]:
+        """O günün boş başlangıç saatleri, tercih edilen saate yakın olan önce. Öğrenilmiş kurallara uyar."""
         if day.weekday() in cons["avoid_weekdays"]:
-            return None
-        slots = self.tb.call("calendar", "free_slots", day=day.isoformat(), minutes=minutes,
-                             earliest_hour=cons["earliest_hour"], latest_start_hour=cons["latest_start_hour"],
-                             avoid_slots=sorted(cons["avoid_slots"]), preferred_hour=preferred_hour)["slots"]
-        return slots[0] if slots else None
+            return []
+        return self.tb.call("calendar", "free_slots", day=day.isoformat(), minutes=minutes,
+                            earliest_hour=cons["earliest_hour"], latest_start_hour=cons["latest_start_hour"],
+                            avoid_slots=sorted(cons["avoid_slots"]), preferred_hour=preferred_hour)["slots"]
+
+    def find_slot(self, day: date, minutes: int, cons: dict, preferred_hour: int | None) -> str | None:
+        return next(iter(self.free_slots(day, minutes, cons, preferred_hour)), None)
 
     # --- değiştirme (her biri bir eylem kaydı) ---
     def create(self, title, start, minutes, kind, intensity, details, summary, reason, extra=None):
@@ -59,7 +62,7 @@ class CalendarAgent:
                              {"event_id": ev["id"], "title": ev["title"], "old_start": ev["start"], "old_end": ev["end"],
                               "new_start": new_start, "new_end": new_end, "week_of": self.week_of, **(extra or {})})
 
-    def change_many(self, changes: list[tuple[dict, dict]], summary, reason):
+    def change_many(self, changes: list[tuple[dict, dict]], summary, reason, **extra):
         """changes: [(etkinlik, yeni alanlar)]. Hepsi tek eylem olarak kaydedilir (tek tıkla geri alınır)."""
         log = []
         for ev, fields in changes:
@@ -67,7 +70,7 @@ class CalendarAgent:
             self.tb.call("calendar", "update_event", event_id=ev["id"], **fields)
             log.append({"event_id": ev["id"], "old": old, "new": fields})
         return db.log_action(self.routine, AGENT, "change_events", summary, reason,
-                             {"changes": log, "week_of": self.week_of})
+                             {"changes": log, "week_of": self.week_of, **extra})
 
     def create_tasks(self, list_title, items, summary, reason):
         r = self.tb.call("calendar", "create_task_list", list_title=list_title, items=items)

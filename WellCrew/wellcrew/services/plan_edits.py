@@ -53,8 +53,7 @@ def swap_exercise(week_start: str, session_seq: int, ex_index: int, reason_code=
     session = next(s for s in plan["training"]["sessions"] if s["seq"] == session_seq)
     old = session["exercises"][ex_index]["name"]
     learned = learning.learn(_pseudo_action("swap_exercise", week_start, exercise=old), reason_code, reason_text)
-    equipment = db.get_profile().get("equipment", "salon")
-    new = training.swap_exercise(session, ex_index, learning.constraints(), equipment)
+    new = training.swap_exercise(session["exercises"], ex_index, db.get_profile(), learning.constraints())
     if session.get("event_id"):
         # Etkinlik planlandığı günde olmayabilir: koç onu başka bir güne taşımış olabilir (sabah kontrolü). Bu
         # yüzden planın haftası ve sonraki hafta aranır.

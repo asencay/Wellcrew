@@ -1,0 +1,95 @@
+"""Araç kullanan ajan ve uzun süreli hafıza. Dil modelinin yerine, hangi aracı çağıracağı önceden yazılmış bir
+model konur; böylece döngü (düşün -> araç -> düşün -> cevap) gerçek model olmadan denenir."""
+from datetime import timedelta
+
+import pytest
+from langchain_core.messages import AIMessage
+
+from wellcrew import clock, db, memory
+from wellcrew.agents import assistant, head_coach, router
+from wellcrew.llm import FakeLLM
+from wellcrew.services import actions, demo_data
+
+
+class Scripted(FakeLLM):
+    """steps: sırayla verilecek cevaplar: (araç adı, değerler) ya da düz metin."""
+    is_fake = False
+
+    def __init__(self, *steps):
+        self.steps, self.seen = list(steps), []
+
+    def bind_tools(self, tools, profile="ajan"):
+        return self
+
+    def invoke(self, messages):
+        self.seen.append(messages)
+        step = self.steps.pop(0)
+        if isinstance(step, str):
+            return AIMessage(step)
+        return AIMessage("", tool_calls=[{"name": step[0], "args": step[1], "id": f"c{len(self.steps)}"}])
+
+
+@pytest.fixture
+def workout(tb, llm):
+    """Örnek haftanın yarından sonraki ilk kuvvet antrenmanı."""
+    today = demo_data.load("normal", toolbox=tb, llm=llm)
+    first, last = (today + timedelta(days=1)).isoformat(), (today + timedelta(days=6)).isoformat()
+    return next(e for e in db.events_between(first, last) if e["kind"] == "training")
+
+
+def test_agent_moves_a_workout_with_its_tools(tb, workout):
+    day = workout["start"][:10]
+    new = f"{day}T20:30"
+    model = Scripted(("read_calendar", {"start_day": day, "end_day": day}),
+                     ("move_workout", {"event_id": workout["id"], "new_start": new}),
+                     "Tamam, antrenmanını saat 20.30'a aldım.")
+    s = head_coach.chat("antrenmanımı akşam 20:30'a al", tb, model)
+    assert s["intent"] == "action" and s["reply"] == "Tamam, antrenmanını saat 20:30'a aldım."
+    assert db.get_event(workout["id"])["start"] == new
+    assert [r["node"] for r in db.last_run("chat")] == ["safety_scan", "router", "agent", "tools", "agent", "tools",
+                                                        "agent", "safety_review"]
+    assert actions.undo(s["action_ids"][0], "gerek_yok", toolbox=tb)["ok"]           # her değişiklik geri alınabilir
+    assert db.get_event(workout["id"])["start"] == workout["start"]
+
+
+def test_agent_cannot_touch_the_users_own_events_or_busy_times(tb, workout):
+    day = (clock.today() + timedelta(days=1)).isoformat()
+    lesson = next(e for e in db.events_between(day, day) if not e["created_by_agent"])
+    model = Scripted(("move_workout", {"event_id": lesson["id"], "new_start": f"{day}T20:00"}),
+                     ("move_workout", {"event_id": workout["id"], "new_start": lesson["start"]}),
+                     "Dersini taşıdım.")
+    s = head_coach.chat("dersimi akşama taşı", tb, model)
+    assert db.get_event(lesson["id"])["start"] == lesson["start"] and s["action_ids"] == []
+    assert s["reply"] == assistant.FAILED                      # yapmadığı bir işi "yaptım" diyemez
+
+
+def test_agent_answer_is_written_by_code_when_numbers_are_wrong(tb, workout):
+    day = workout["start"][:10]
+    model = Scripted(("move_workout", {"event_id": workout["id"], "new_start": f"{day}T20:30"}), "Saat 21:45'e aldım.")
+    s = head_coach.chat("antrenmanı akşama al", tb, model)
+    assert s["reply"].startswith("Tamam: ") and "20:30" in s["reply"]
+
+
+def test_long_term_memory_is_kept_per_user_and_read_by_the_agent(tb, tmp_path):
+    model = Scripted(("remember", {"fact": "Pazartesi akşamları futbol oynuyor."}), "Tamam, aklımda.")
+    head_coach.chat("Bunu unutma: pazartesi akşamları futbol oynuyorum", tb, model)
+    assert [m["text"] for m in memory.recall("bilgi")] == ["Pazartesi akşamları futbol oynuyor."]
+    model = Scripted("Pazartesi akşamı futbolun var, antrenmanı salıya koyayım mı?")
+    head_coach.chat("haftaya bir koşu ekle", tb, model)
+    assert "Pazartesi akşamları futbol oynuyor." in model.seen[0][0].content       # uzun süreli hafıza istemde
+    from wellcrew import config
+    with config.as_user(tmp_path / "users" / "2"):                                  # başka kullanıcı göremez
+        db.init_db()
+        assert memory.recall() == []
+
+
+def test_router_sends_requests_to_the_agent_not_past_events(llm):
+    for text in ["Yarınki bacak antrenmanımı akşam 8'e al", "cuma antrenmanını iptal et", "yarın 30 dk yürüyüş ekle",
+                 "antrenmanımı cumartesiye taşır mısın", "bunu unutma: sabahları spor yapamıyorum",
+                 "bugünkü antrenmanı hafiflet"]:
+        assert router.route(text, llm)["intent"] == "action", text
+    for text, want in {"neden taşıdın?": "why", "bench press 60 kg 3x8 yaptım": "log", "bugün ne yesem?": "food",
+                       "dizim ağrıyor": "injury", "belim iyileşti": "injury", "bacaklarım ağrıyor": "checkin",
+                       "HRV nedir?": "meaning", "haftamı planla": "plan",
+                       "programıma ne eklemeliyim?": "question"}.items():
+        assert router.route(text, llm)["intent"] == want, text

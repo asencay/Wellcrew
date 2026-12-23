@@ -12,7 +12,7 @@ WellCrew teşhis koymaz, hastalık tahmini yapmaz, hiçbir veriyi dışarı gön
 """
 import re
 
-from .. import config
+from .. import catalog, config
 from ..rule_parser import fold, lower
 from ..schemas import SafetyReview
 
@@ -123,10 +123,19 @@ def review_week_plan(training: dict, nutrition: dict, profile: dict) -> list[dic
                        "fix": {"protein_per_kg": 1.6}})
     aerobic = sum(s["minutes"] for s in training["sessions"] if s["kind"] == "cardio")
     strength_days = len([s for s in training["sessions"] if s["kind"] == "training"])   # her biri ayrı günde
-    if aerobic < 150:
+    if aerobic < 150 and profile.get("level") == "yeni":
+        issues.append({"code": "beginner_aerobic", "severity": "info", "agent": "training",
+                       "message": f"Yeni başladığın için kardiyo bu hafta {aerobic} dakika; her hafta biraz artacak, "
+                                  "hedef DSÖ'nün önerdiği 150 dakika."})
+    elif aerobic < 150:
         issues.append({"code": "who_aerobic", "severity": "block", "agent": "training",
                        "message": f"Haftalık aerobik süre {aerobic} dakika; DSÖ en az 150 dakika öneriyor.",
                        "fix": {"cardio_minutes": 150}})
+    risky = catalog.risky(profile.get("limitations"))
+    loaded = {e["name"] for s in training["sessions"] for e in s["exercises"] if e["name"] in risky}
+    if loaded:
+        issues.append({"code": "limitation", "severity": "block", "agent": "training",
+                       "message": f"Zorlanan bölgene yük bindiren hareket var: {', '.join(sorted(loaded))}.", "fix": {}})
     if strength_days < 2:
         issues.append({"code": "who_strength", "severity": "warn", "agent": "training",
                        "message": "DSÖ haftada en az 2 gün kas güçlendirme öneriyor; profilinde daha az gün seçili."})

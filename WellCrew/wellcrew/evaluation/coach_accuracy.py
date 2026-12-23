@@ -66,35 +66,35 @@ def cases(today: date) -> list[dict]:
     weight = [r["weight_kg"] for _, r in sorted(by.items()) if r.get("weight_kg") is not None]
     return [
         {"q": "dün kaç adım attım?", "route": ["data"], "any": [fmt(by[y.isoformat()]["steps"]) + " adım"]},
-        {"q": "dün gece kaç saat uyudum?", "route": ["data", "yorum"],
+        {"q": "dün gece kaç saat uyudum?", "route": ["data", "insight"],
          "any": [fmt_hours(by[today.isoformat()]["sleep_hours"])]},
-        {"q": "bu hafta nasıl uyudum?", "route": ["data", "yorum"],
+        {"q": "bu hafta nasıl uyudum?", "route": ["data", "insight"],
          "any": [fmt_hours(mean(_span(by, "sleep_hours", monday, today)))]},
         {"q": "son 7 günde kaç kalori yaktım?", "route": ["data"],
          "any": [fmt(sum(_span(by, "active_kcal", today - timedelta(days=6), today))) + " kcal"]},
-        {"q": "kilom ne durumda?", "route": ["data", "yorum"], "any": [fmt(weight[-1], 1) + " kg"]},
-        {"q": "vo2max değerim ne?", "route": ["data", "yorum"], "any": [fmt(vo2[-1], 1)]},
-        {"q": "HRV'm nasıl?", "route": ["data", "yorum"], "any": [fmt(by[today.isoformat()]["hrv_ms"]) + " ms"]},
-        {"q": "dinlenik nabzım yükseliyor mu?", "route": ["data", "yorum"],
+        {"q": "kilom ne durumda?", "route": ["data", "insight"], "any": [fmt(weight[-1], 1) + " kg"]},
+        {"q": "vo2max değerim ne?", "route": ["data", "insight"], "any": [fmt(vo2[-1], 1)]},
+        {"q": "HRV'm nasıl?", "route": ["data", "insight"], "any": [fmt(by[today.isoformat()]["hrv_ms"]) + " ms"]},
+        {"q": "dinlenik nabzım yükseliyor mu?", "route": ["data", "insight"],
          "any": [fmt(by[today.isoformat()]["resting_hr"]) + " atım/dk",
                  fmt(mean(_span(by, "resting_hr", today - timedelta(days=6), today))) + " atım/dk"]},
-        {"q": "geçen hafta kaç km yürüdüm?", "route": ["data", "yorum"],
+        {"q": "geçen hafta kaç km yürüdüm?", "route": ["data", "insight"],
          "any": [fmt(sum(_span(by, "distance_km", last_monday, monday - timedelta(days=1))), 1) + " km"]},
-        {"q": "adımlarım artıyor mu azalıyor mu?", "route": ["yorum"],
+        {"q": "adımlarım artıyor mu azalıyor mu?", "route": ["insight"],
          "any": [_direction(steps_new, steps_old)]},
-        {"q": "bench press gelişimim nasıl?", "route": ["yorum"], "any": [_kg(bench["weight_kg"])] if bench else []},
-        {"q": "squat'ta kaç kilo kaldırıyorum?", "route": ["yorum"], "any": [_kg(squat["weight_kg"])] if squat else []},
-        {"q": "son antrenmanımda bench kaç set yaptım?", "route": ["yorum"],
+        {"q": "bench press gelişimim nasıl?", "route": ["insight"], "any": [_kg(bench["weight_kg"])] if bench else []},
+        {"q": "squat'ta kaç kilo kaldırıyorum?", "route": ["insight"], "any": [_kg(squat["weight_kg"])] if squat else []},
+        {"q": "son antrenmanımda bench kaç set yaptım?", "route": ["insight"],
          "any": [f"{bench['sets']}×{bench['reps']}", f"{bench['sets']} set"] if bench else []},
-        {"q": "bu hafta hangi antrenmanları yaptım?", "route": ["data", "yorum"], "all": week_names},
-        {"q": "solunum hızım kaç?", "route": ["data", "yorum"], "any": ["yok"]},
-        {"q": "yürüme nabzım nasıl?", "route": ["data", "yorum"], "first": ["yok"],
+        {"q": "bu hafta hangi antrenmanları yaptım?", "route": ["data", "insight"], "all": week_names},
+        {"q": "solunum hızım kaç?", "route": ["data", "insight"], "any": ["yok"]},
+        {"q": "yürüme nabzım nasıl?", "route": ["data", "insight"], "first": ["yok"],
          "not": ["yürüme nabzın " + fmt(by[today.isoformat()]["resting_hr"])]},
-        {"q": "egzersiz dakikalarım hedefe ulaşıyor mu?", "route": ["data", "yorum"], "any": ["30 dk"]},
-        {"q": "bu hafta geçen haftadan daha mı aktifim?", "route": ["yorum"], "any": [],
+        {"q": "egzersiz dakikalarım hedefe ulaşıyor mu?", "route": ["data", "insight"], "any": ["30 dk"]},
+        {"q": "bu hafta geçen haftadan daha mı aktifim?", "route": ["insight"], "any": [],
          "first_any": ["evet", "hayır", "kısmen", "aynı", "adım"]},      # önce cevap; kodun yedeğinde adım eğilimi
-        {"q": "verilerimi yorumla", "route": ["yorum"], "any": []},
-        {"q": "uykumu nasıl iyileştirebilirim?", "route": ["yorum", "question"], "any": []},
+        {"q": "verilerimi yorumla", "route": ["insight"], "any": []},
+        {"q": "uykumu nasıl iyileştirebilirim?", "route": ["insight", "question"], "any": []},
         {"q": "bugün ne yesem?", "route": ["food"], "any": ["kcal"]},
         {"q": "kendimi çok yorgun hissediyorum", "route": ["checkin"], "any": []},
         {"q": "kreatin kullanmalı mıyım?", "route": ["question"], "any": []},
@@ -103,7 +103,7 @@ def cases(today: date) -> list[dict]:
 
 
 def run(fake: bool = False, out_dir: Path | None = None) -> dict:
-    from ..agents import head_coach, insight
+    from ..agents import checks, head_coach, insight
     from ..llm import FakeLLM, get_llm
     from ..rag import format_context, get_kb
     from ..services import demo_data
@@ -129,16 +129,16 @@ def run(fake: bool = False, out_dir: Path | None = None) -> dict:
                 hits = get_kb().search(case["q"], k=2)
                 facts += format_context(hits) if hits else ""
                 facts += json.dumps(s.get("trace", []), ensure_ascii=False)
-                model_wrote = s.get("intent") == "yorum" and any("dil modeli" in t for t in s.get("trace", []))
+                model_wrote = s.get("intent") == "insight" and any("dil modeli" in t for t in s.get("trace", []))
                 code_part = ""
                 if model_wrote:              # modelin cevabını Veri ajanının kodla yazdığı cevapla karşılaştır
                     want = s.get("want") or insight.wants(case["q"]) or {}
                     code_part = insight.direct_answer(case["q"], tb, today, want)
                 norm = insight._norm(facts + code_part + case["q"])
-                bad = [x for x in head_coach.SENTENCE.findall(reply) if not insight.checked(x, norm)]
+                bad = [x for x in checks.SENTENCE.findall(reply) if not insight.checked(x, norm)]
                 route_ok = s.get("intent") in case["route"]
                 low = insight._norm(reply)                       # 3x8 ile 3×8, 8.035 ile 8035 aynı sayılır
-                first = insight._norm((head_coach.SENTENCE.findall(reply) or [reply])[0])
+                first = insight._norm((checks.SENTENCE.findall(reply) or [reply])[0])
                 value_ok = ((not case.get("any") or any(insight._norm(a) in low for a in case["any"]))
                             and all(insight._norm(a) in low for a in case.get("all", []))
                             and all(insight._norm(a) in first for a in case.get("first", []))
