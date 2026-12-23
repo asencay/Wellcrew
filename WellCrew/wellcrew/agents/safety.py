@@ -38,8 +38,8 @@ SOFT = re.compile(fold(r"baş(ım)?\s*dön|bulantı|midem bulan|uyuş|karıncala
                        r"sersem|soğuk ter|terliyorum|kol\w* ağr|çene|sakatl|burkul|şişti|şişlik|şişm"))
 STOP_TEMPLATE = ("Yazdığın şey ({reason}) ciddi bir uyarı işareti olabilir. Lütfen antrenmanı hemen bırak ve dinlen. "
                  "Belirti geçmiyorsa, artıyorsa ya da ağırsa hemen 112'yi ara. "
-                 "WellCrew tanı koymaz. Bugünkü antrenmanlarını iptal ettim; iyi olduğunda 'Koçun yaptıkları' "
-                 "listesinden geri alabilirsin.")
+                 "WellCrew tanı koymaz.")
+CANCELLED = " Bugünkü antrenmanlarını iptal ettim; iyi olduğunda 'Koçun yaptıkları' listesinden geri alabilirsin."
 
 
 def rule_red_flag(text: str):
@@ -78,8 +78,8 @@ def screen(text: str, llm) -> dict:
     return {"red_flag": False, "reason": None, "method": "kural"}
 
 
-def stop_message(reason: str) -> str:
-    return STOP_TEMPLATE.format(reason=reason)
+def stop_message(reason: str, cancelled: bool) -> str:
+    return STOP_TEMPLATE.format(reason=reason) + (CANCELLED if cancelled else "")
 
 
 # --- cevap denetimi ------------------------------------------------------------------------

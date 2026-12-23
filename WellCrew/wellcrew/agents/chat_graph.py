@@ -59,7 +59,7 @@ def build(tb, llm, today: date, store=None):
             changes = [(e, {"intensity": "iptal", "title": "İPTAL: " + e["title"]}) for e in todays]
             ids.append(calendar.change_many(changes, f"Bugünkü {len(todays)} antrenmanı iptal ettim",
                                             f"Mesajında acil uyarı işareti vardı: {s['safety']['reason']}."))
-        return {"reply": safety.stop_message(s["safety"]["reason"]), "action_ids": ids,
+        return {"reply": safety.stop_message(s["safety"]["reason"], bool(todays)), "action_ids": ids,
                 "trace": [f"Güvenlik denetçisi diğer ajanları durdurdu; bugünkü {len(todays)} antrenmanı iptal etti."]}
 
     def route(s):

@@ -1,9 +1,9 @@
 """Araç kullanan ajanın iş denetimi: koçtan istenen işler gerçekten yapıldı mı?
 
 Her iş yeni ve geçici bir veritabanında, örnek veriyle denenir (kullanıcı verisine dokunmaz). Orada bugün salıdır;
-perşembe 18:00'de "Üst vücut B", cuma 19:00'da "Alt vücut B", pazar 18:00'de yürüyüş vardır. Ajanın ne söylediğine değil, takvimde ve
-hafızada ne değiştiğine bakılır. Yapmaması gereken işler de sorulur (kullanıcının dersini taşımak, dolu ya da geçmiş
-bir saate antrenman koymak): o zaman hiçbir şey değişmemelidir.
+perşembe 18:00'de "Üst vücut B", cuma 19:00'da "Alt vücut B", pazar 18:00'de yürüyüş vardır. Ajanın ne
+söylediğine değil, takvimde ve hafızada ne değiştiğine bakılır. Yapmaması gereken işler de sorulur (kullanıcının
+dersini taşımak, dolu ya da geçmiş bir saate antrenman koymak): o zaman hiçbir şey değişmemelidir.
 
 Çalıştırma (gerçek modelle): .venv/bin/python -m wellcrew.evaluation.agent_tasks
 Sonuç results/ajan_isleri.md ve .json dosyalarına yazılır.
