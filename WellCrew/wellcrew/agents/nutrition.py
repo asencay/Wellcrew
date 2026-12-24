@@ -23,9 +23,21 @@ COMMON_FOODS = {
     "çiğ köfte": (170, 4.5, 200), "dürüm": (220, 13.0, 250), "pide": (260, 11.0, 250), "mantı": (180, 7.5, 250),
     "börek": (300, 8.0, 150), "baklava": (430, 6.0, 80), "pizza": (265, 11.0, 300), "hamburger": (250, 13.0, 220),
     "patates kızartması": (310, 3.4, 150), "kola": (42, 0.0, 330), "çikolata": (540, 7.0, 40),
-    "leblebi": (365, 20.0, 50),
+    "leblebi": (365, 20.0, 50), "tavuk": (165, 31.0, 150), "balık": (180, 22.0, 150), "balık ekmek": (210, 11.0, 250),
+    "et": (230, 26.0, 120), "hindi": (150, 29.0, 150), "kıyma": (250, 25.0, 100), "sucuk": (430, 20.0, 40),
+    "kebap": (230, 17.0, 200), "iskender": (190, 11.0, 350), "tantuni": (210, 12.0, 200), "gözleme": (250, 9.0, 200),
+    "kumpir": (150, 4.5, 400), "menemen": (100, 5.5, 250), "karnıyarık": (130, 5.0, 250), "cacık": (45, 2.3, 200),
+    "makarna": (160, 6.0, 250), "nohut": (165, 8.0, 200), "kuru fasulye": (120, 6.5, 250), "mercimek": (116, 9.0, 200),
+    "ekmek": (265, 9.0, 50), "poğaça": (350, 8.0, 80), "peynir": (265, 14.0, 30), "yulaf": (380, 13.0, 50),
+    "portakal": (47, 0.9, 200), "sütlaç": (130, 3.5, 200), "dondurma": (207, 3.5, 100), "kek": (370, 5.5, 80),
+    "bisküvi": (450, 7.0, 30), "cips": (535, 6.5, 50), "protein tozu": (390, 78.0, 30), "whey": (390, 78.0, 30),
+    "zeytinyağlı": (85, 2.0, 250), "dolma": (120, 3.5, 200), "sarma": (150, 2.5, 200),
 }
-SLICE_GRAMS = {"pizza": 110, "pide": 80, "börek": 100, "baklava": 30}     # bir dilim
+# Malzeme tablosundakilerin bir porsiyonu (gram); burada olmayanlar 100 g sayılır
+PORTION_GRAMS = {"beyaz peynir": 30, "kaşar peyniri": 30, "zeytin": 30, "bal": 20, "fıstık ezmesi": 30, "ceviz": 30,
+                 "badem": 30, "zeytinyağı": 10, "yulaf ezmesi": 50, "yoğurt": 200, "süzme yoğurt": 200, "süt": 200,
+                 "kefir": 200}
+SLICE_GRAMS = {"ekmek": 25, "pizza": 110, "pide": 80, "börek": 100, "baklava": 30}     # bir dilim
 UNIT_GRAMS = {"g": 1, "ml": 1, "litre": 1000, "kase": 200, "bardak": 200, "tabak": 250, "porsiyon": 250,
               "yemek kaşığı": 15, "tatlı kaşığı": 5, "kaşık": 10, "avuç": 30, "fincan": 70, "paket": 100}
 
@@ -186,38 +198,24 @@ def _grams(amount, unit, piece_g, portion_g):
     return amount * (piece_g or portion_g)        # adet, dilim, kutu ...
 
 
-def _find(table: dict, n: str):
-    """Tablodaki en uzun eşleşen yiyecek adı. Türkçe karaktersiz yazılsa da bulur ('cig kofte')."""
-    return next((k for k in sorted(table, key=len, reverse=True) if fold(k) in n), None)
-
-
 def lookup_food(name: str, amount=None, unit=None, online=True) -> dict | None:
     """Yiyeceğin yaklaşık kalori ve proteini. Bilinmiyorsa None."""
-    n = fold(name)
-    key = next((k for k in catalog.INGREDIENTS if fold(k) == n), None)
-    table = "catalog" if key else None
-    if not key:
-        key = _find(COMMON_FOODS, n)
-        table = "common" if key else None
-        if not key:
-            key = _find(catalog.INGREDIENTS, n)
-            table = "catalog" if key else None
-    if table == "catalog":
-        info = catalog.INGREDIENTS[key]
-        g = _grams(amount, unit, info.get("piece_g"), 100)
-        return {"name": key, "kcal": round(info["kcal"] * g / 100), "protein_g": round(info["protein"] * g / 100, 1),
-                "grams": round(g), "source": "WellCrew tablosu (yaklaşık)"}
-    if table == "common":
-        kcal100, prot100, portion = COMMON_FOODS[key]
-        if unit == "dilim" and key in SLICE_GRAMS:
-            g = (amount or 1) * SLICE_GRAMS[key]
+    # Adı metinde geçen en uzun yiyecek: "tavuklu makarna" makarna sayılır; "balık" içindeki "bal" sayılmaz
+    foods = sorted([*COMMON_FOODS, *catalog.INGREDIENTS], key=len, reverse=True)
+    key = next((k for k in foods if _has(name, k)), None)
+    if key:
+        if key in COMMON_FOODS:
+            kcal, protein, portion = COMMON_FOODS[key]
+            piece = SLICE_GRAMS.get(key) if unit == "dilim" else None
         else:
-            g = _grams(amount, unit, None, portion)
-        return {"name": key, "kcal": round(kcal100 * g / 100), "protein_g": round(prot100 * g / 100, 1),
+            info = catalog.INGREDIENTS[key]
+            kcal, protein, portion, piece = info["kcal"], info["protein"], PORTION_GRAMS.get(key, 100), info.get("piece_g")
+        g = _grams(amount, unit, piece, portion)
+        return {"name": key, "kcal": round(kcal * g / 100), "protein_g": round(protein * g / 100, 1),
                 "grams": round(g), "source": "WellCrew tablosu (yaklaşık)"}
     if online:
         from ..integrations import openfoodfacts
-        info = openfoodfacts.lookup(n)
+        info = openfoodfacts.lookup(fold(name))
         if info:
             g = _grams(amount, unit, None, 100)
             return {"name": name, "kcal": round(info["kcal_100g"] * g / 100),

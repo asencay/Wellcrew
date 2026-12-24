@@ -66,3 +66,9 @@ def test_injury_words():
     assert limits.parse("diz ağrım geçti") == ("remove", "diz")
     assert limits.parse("squat dizlere zararlı mı?") is None
     assert limits.parse("akşam dizi izledim") is None
+
+
+def test_a_chest_press_is_replaced_with_another_chest_press(tb):
+    exercises = [{"name": n, "sets": 3} for n in ("bench press", "lateral raise")]
+    _, changes = training.avoid_risky(exercises, {**db.DEFAULT_PROFILE, "limitations": ["omuz"]}, learning.constraints())
+    assert changes == [("bench press", "floor press"), ("lateral raise", "triceps pushdown")]

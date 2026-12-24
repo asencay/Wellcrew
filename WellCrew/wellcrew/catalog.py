@@ -10,6 +10,7 @@ EXERCISES = {
     "bench press": dict(aliases=["bench", "göğüs pres"], group="push", equipment="salon", sets=3, reps=8),
     "dambıl bench press": dict(aliases=["dumbbell bench", "dambıl bench"], group="push", equipment="dambil", sets=3, reps=10),
     "şınav": dict(aliases=["sinav", "push up", "push-up", "şınav çektim"], group="push", equipment="ekipmansiz", sets=3, reps=12),
+    "floor press": dict(aliases=["yerde press"], group="push", equipment="dambil", sets=3, reps=10),
     "overhead press": dict(aliases=["omuz press", "ohp", "military press"], group="push", equipment="salon", sets=3, reps=8),
     "dambıl omuz press": dict(aliases=["dumbbell shoulder press"], group="push", equipment="dambil", sets=3, reps=10),
     "lateral raise": dict(aliases=["yana açış"], group="push", equipment="dambil", sets=3, reps=12),
@@ -36,7 +37,6 @@ EXERCISES = {
     # Diz, bel ve omuz dostu hareketler (sakatlık yolunda ve yeni başlayanlarda kullanılır)
     "glute bridge": dict(aliases=["kalça köprüsü", "köprü hareketi"], group="legs", equipment="ekipmansiz", sets=3, reps=12),
     "hip thrust": dict(aliases=["kalça itişi"], group="legs", equipment="dambil", sets=3, reps=10),
-    "floor press": dict(aliases=["yerde press"], group="push", equipment="dambil", sets=3, reps=10),
     "side plank": dict(aliases=["yan plank"], group="core", equipment="ekipmansiz", sets=3, reps=30, unit="saniye"),
     "dead bug": dict(aliases=["ölü böcek"], group="core", equipment="ekipmansiz", sets=3, reps=10),
     "bird dog": dict(aliases=["kuş köpek"], group="core", equipment="ekipmansiz", sets=3, reps=10),

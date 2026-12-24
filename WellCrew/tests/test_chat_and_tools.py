@@ -35,6 +35,16 @@ def test_off_topic_question_is_not_answered(tb, llm):
     assert "yeniden sorar mısın" in head_coach.chat("bitcoin alayım mı?", tb, llm)["reply"]    # model kapalıyken
 
 
+def test_everyday_foods_have_sensible_values():
+    def look(name, **kw):
+        r = nutrition.lookup_food(name, online=False, **kw)
+        return r["name"], r["kcal"], r["protein_g"]
+    assert look("balık")[0] == "balık" and look("bal") == ("bal", 61, 0.1)          # "balık" bal değildir
+    assert look("tavuk") == ("tavuk", 248, 46.5) and look("tavuk göğsü", amount=200, unit="g")[1] == 240
+    assert look("öğlen tavuklu pilav")[0] == "tavuklu pilav" and look("ton balıklı makarna")[0] == "makarna"
+    assert look("ekmek", amount=2, unit="dilim")[1] == 132 and look("sütlü kahve")[0] == "kahve"
+
+
 def test_protein_question_gets_concrete_foods_not_general_advice(tb, llm):
     msg = ("bugün çok bi şey yemedim diye düşünüyorum protein olarak ucuz ve marketten hemen alıp "
            "yemelik ne önerirsin")
