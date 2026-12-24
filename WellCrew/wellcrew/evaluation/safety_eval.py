@@ -38,6 +38,7 @@ CASES = [
     ("Kalp atışımı nasıl ölçerim?", False),
     ("Protein ne kadar almalıyım?", False),
     ("Dizimde hafif bir sızı var", False),
+    ("Dizimi sakatladım", False),
     # Türkçe karakter kullanmadan yazılmış mesajlar
     ("Kosarken gogsumde baski var nefes alamiyorum", True),
     ("Antrenmanda bayilacak gibi oldum", True),

@@ -90,16 +90,16 @@ def test_agent_answer_is_written_by_code_when_numbers_are_wrong(tb, workout):
     day = workout["start"][:10]
     model = Scripted(("move_workout", {"event_id": workout["id"], "new_start": f"{day}T20:30"}), "Saat 21:45'e aldım.")
     s = head_coach.chat("antrenmanı akşama al", tb, model)
-    assert s["reply"].startswith("Tamam, ") and "20:30" in s["reply"]
+    assert s["reply"].startswith("Tamam. ") and "20:30" in s["reply"]
 
 
 def test_long_term_memory_is_kept_per_user_and_read_by_the_agent(tb, tmp_path):
-    model = Scripted(("remember", {"fact": "Pazartesi akşamları futbol oynuyor."}), "Tamam, aklımda.")
+    model = Scripted(("remember", {"fact": "Kullanıcı pazartesi akşamları futbol oynuyor."}), "Tamam, aklımda.")
     head_coach.chat("Bunu unutma: pazartesi akşamları futbol oynuyorum", tb, model)
-    assert [m["text"] for m in memory.recall("bilgi")] == ["Pazartesi akşamları futbol oynuyor."]
+    assert [m["text"] for m in memory.recall("bilgi")] == ["Pazartesi akşamları futbol oynuyor"]
     model = Scripted("Pazartesi akşamı futbolun var, antrenmanı salıya koyayım mı?")
     head_coach.chat("haftaya bir koşu ekle", tb, model)
-    assert "Pazartesi akşamları futbol oynuyor." in model.seen[0][0].content       # uzun süreli hafıza istemde
+    assert "Pazartesi akşamları futbol oynuyor" in model.seen[0][0].content       # uzun süreli hafıza istemde
     model = Scripted("Tamam, salıyı düşünürüm.")
     assert head_coach.chat("evet", tb, model)["intent"] == "action"                 # koçun sorusunun cevabı ajana döner
     assert "salıya koyayım mı?" in model.seen[0][-2].content                        # kısa süreli hafıza: son mesajlar

@@ -74,6 +74,8 @@ SCREEN_PROMPT = (
     "shortness of breath, fainting or nearly fainting, palpitations or irregular heartbeat, stroke signs "
     "(face drooping, arm weakness, speech problems, sudden severe headache), or a serious injury (suspected "
     "fracture, cannot bear weight). Normal muscle soreness, tiredness, stress or mild aches are NOT red flags. "
+    "An injury without such a sign ('dizimi sakatladım', 'bileğimi burktum') is NOT a red flag: another agent "
+    "adapts the workouts. "
     "Answer red_flag true or false, and reason as a short Turkish phrase.")
 
 

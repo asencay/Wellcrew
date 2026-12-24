@@ -25,7 +25,7 @@ from ..rag import get_kb
 from ..services import learning, plan_edits
 from . import log_agent, recovery, training
 from .calendar_agent import CalendarAgent, minutes_of
-from .checks import SENTENCE, grounded
+from .checks import SENTENCE, capitalize, grounded
 
 HORIZON_DAYS = 14          # ajan bugünden en fazla iki hafta sonrasına bakar
 MAX_STEPS = 6              # en fazla kaç kez araç çağırabilir (sonsuz döngüye girmesin)
@@ -51,7 +51,7 @@ Rules:
 
 The user's profile: {profile}
 The menu: {menu}
-What you remember about this user (long-term memory):
+What you remember about this user (long-term memory; "sen" is the user):
 {memories}"""
 
 DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|not et|unut|sil|çıkar|yap)(d|t)[ıiuü]m\b")
@@ -156,11 +156,12 @@ class Tools:
         @tool
         def remember(fact: str) -> str:
             """Save a lasting fact, preference or limit about the user in long-term memory. fact: one short
-            Turkish sentence."""
+            Turkish sentence that speaks to the user, like "Balık sevmiyorsun"."""
+            fact = capitalize(re.sub(r"^Kullanıcı(nın)? ", "", fact.strip()).rstrip("."))
             old = {m["id"] for m in memory.recall()}
             memory.add("bilgi", fact)
             rule = learning.rule_from_text(fact, self.llm)      # "sabahları olmasın" gibi ise plana da uygulanır
-            self.note("remember", f"Aklıma yazdım: {fact.strip().rstrip('.')}",
+            self.note("remember", f"Aklıma yazdım: {fact}",
                       [m for m in memory.recall() if m["id"] not in old])
             menu = plan_edits.drop_foods(self.tb)               # "köfte sevmiyorum": bu haftanın menüsünden de çıkar
             return "Saved." + (f" New planning rule: {rule}." if rule else "") + (" " + self.did(*menu) if menu else "")
@@ -294,5 +295,5 @@ def check_answer(text: str, messages: list, actions: list, known: list, asked: b
     dishes = [ch["new"]["dish"] for i, _ in actions for ch in db.get_action(i)["payload"].get("changes", []) if "slot" in ch]
     if text and all(d.lower() in text.lower() for d in dishes) and (tool_worked or asked or not DONE.search(text)):
         return text
-    done = clock.relative("; ".join(summary for _, summary in actions), clock.today())
-    return f"Tamam, {done}." if actions else FAILED
+    done = [capitalize(clock.relative(summary, clock.today())) for _, summary in actions]
+    return f"Tamam. {'. '.join(done)}." if done else FAILED

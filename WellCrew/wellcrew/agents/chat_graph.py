@@ -72,7 +72,7 @@ def build(tb, llm, today: date, store=None):
         if explain.WHY.search(rule_parser.lower(s["text"])):
             return {"reply": explain.explain_last(s["text"], today),
                     "trace": ["Baş Koç: son kararının gerekçesini eylem kaydından okudu (sayılar ölçümlerden, kodla)."]}
-        return {"reply": explain.changes(today), "trace": ["Baş Koç: bu haftaki işlerini eylem kaydından okudu."]}
+        return {"reply": explain.changes(s["text"], today), "trace": ["Baş Koç: yaptığı işleri eylem kaydından okudu."]}
 
     def injury(s):
         area = s["want"]["area"]

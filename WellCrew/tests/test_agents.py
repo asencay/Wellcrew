@@ -157,5 +157,7 @@ def test_what_did_you_change_this_week(tb, llm):
     r = head_coach.morning(toolbox=tb, llm=llm)
     reply = head_coach.chat("Bu hafta ne değiştirdin?", tb, llm)["reply"]
     assert reply.startswith("Bu hafta yaptıklarım:\n- Haftanın planını yaptım: takvime") and "saatine taşıdım" in reply
+    reply = head_coach.chat("Bugün neleri değiştirdin?", tb, llm)["reply"]                     # yalnız bugünün işleri
+    assert reply.startswith("Bugün yaptıklarım:\n- ") and "saatine taşıdım" in reply and "Haftanın planını" not in reply
     actions.undo(r["action_ids"][0], "gerek_yok", toolbox=tb, llm=llm)
     assert "(geri alındı)" in head_coach.chat("Bu hafta ne değiştirdin?", tb, llm)["reply"]

@@ -68,7 +68,7 @@ def drop_foods(tb) -> tuple[int, str] | None:
     if not changes:
         return None
     names = "; ".join(f"{nice_date(c['day'])} {catalog.MEAL_SLOTS[c['slot']].lower()} {c['new']['dish']}" for c in changes)
-    summary = f"Sevmediğin yemeği menüden çıkardım: {names}"
+    summary = f"Sevmediğin yemeklerin yerine bunları koydum: {names}"
     return _save(monday, plan, changes, summary, "Sevmediğini söyledin.", tb), summary
 
 

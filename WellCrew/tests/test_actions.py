@@ -102,10 +102,11 @@ def test_asking_again_never_brings_back_a_rejected_dish(tb, today):
 def test_disliked_food_leaves_the_rest_of_the_menu(tb, today):
     food = next(f for f in ("yumurta", "tavuk", "yoğurt") if any(
         not nutrition.dish_allowed(d, {f}) for d in menu(today).values()))
-    model = Scripted(("remember", {"fact": f"{food} sevmiyorum"}), "Tamam.")
+    model = Scripted(("remember", {"fact": f"{food} sevmiyorsun"}), "Tamam.")
     s = head_coach.chat(f"{food} sevmiyorum, bir daha menüye koyma", tb, model)
     assert all(nutrition.dish_allowed(d, {food}) for d in menu(today).values())
-    assert len(s["action_ids"]) == 2 and any("menüden çıkardım" in r["text"] for r in did()[:2])
+    assert len(s["action_ids"]) == 2 and any("yerine bunları koydum" in r["text"] for r in did()[:2])
+    assert s["reply"].startswith(f"Tamam. Aklıma yazdım: {food.capitalize()} sevmiyorsun. Sevmediğin yemeklerin yerine")
 
 
 def test_every_dish_can_be_shopped_and_eaten():

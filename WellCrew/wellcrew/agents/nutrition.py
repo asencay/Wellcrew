@@ -14,7 +14,8 @@ KCAL_PER_KG = 7700          # 1 kg vücut ağırlığı yaklaşık 7700 kcal
 
 # Katalogda olmayan sık yiyecekler: (kcal/100 g, protein/100 g, bir porsiyon gram). YAKLAŞIK değerler.
 COMMON_FOODS = {
-    "pilav": (150, 3.0, 150), "köfte": (240, 18.0, 150), "döner": (210, 18.0, 150),
+    "pilav": (150, 3.0, 150), "tavuklu pilav": (165, 8.5, 300), "tavuk pilav": (165, 8.5, 300),
+    "nohutlu pilav": (165, 4.5, 300), "köfte": (240, 18.0, 150), "döner": (210, 18.0, 150),
     "ayran": (36, 1.7, 200), "çay": (1, 0.0, 100), "kahve": (2, 0.3, 100),
     "mercimek çorbası": (60, 3.5, 250), "çorba": (55, 2.5, 250), "simit": (330, 10.0, 110),
     "tost": (270, 13.0, 150), "salata": (40, 1.5, 200), "lahmacun": (230, 10.0, 150),

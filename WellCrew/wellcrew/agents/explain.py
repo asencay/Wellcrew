@@ -32,9 +32,11 @@ def _lower_first(text: str) -> str:
     return text if first not in ("Bugün", "Yarın", "Bu", "Haftanın") else first.lower() + text[len(first):]
 
 
-def changes(today: date) -> str:
-    """"Bu hafta ne değiştirdin?": haftanın planı (önceki pazar yapılır) ve koçun sonraki işleri, eylem kaydından."""
-    since = (clock.monday_of(today) - timedelta(days=1)).isoformat()
+def changes(text: str, today: date) -> str:
+    """"Bu hafta (ya da bugün) ne değiştirdin?": haftanın planı (önceki pazar yapılır) ve koçun sonraki işleri,
+    eylem kaydından."""
+    when = "Bugün" if "bugün" in rule_parser.lower(text) else "Bu hafta"
+    since = (today if when == "Bugün" else clock.monday_of(today) - timedelta(days=1)).isoformat()
     acts = [a for a in reversed(db.list_actions(300)) if a["ts"] >= since]
     planned = [a for a in acts if a["routine"] == "pazar" and a["action_type"] == "create_event" and a["status"] == "done"]
     lines = [f"Haftanın planını yaptım: takvime {len(planned)} etkinlik koydum"] if planned else []
@@ -43,8 +45,8 @@ def changes(today: date) -> str:
             summary = actions.current(a)["summary"] if a["status"] == "done" else a["summary"]
             lines.append(capitalize(clock.relative(summary, today)) + (" (geri alındı)" if a["status"] != "done" else ""))
     if not lines:
-        return "Bu hafta planında bir değişiklik yapmadım."
-    return "Bu hafta yaptıklarım:\n" + "\n".join(f"- {line}" for line in dict.fromkeys(lines))
+        return f"{when} planında bir değişiklik yapmadım."
+    return f"{when} yaptıklarım:\n" + "\n".join(f"- {line}" for line in dict.fromkeys(lines))
 
 
 def explain_last(text: str, today: date) -> str:
