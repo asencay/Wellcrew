@@ -145,6 +145,8 @@ def ask_model(text: str, t: str, general, llm) -> dict:
         intent = "question"                          # ilaç sorusunun kendi kuralları var (doz yazılmaz)
     if intent == "question" and topic == "general" and not HEALTHISH.search(t) and not insight.mentions_data(text):
         intent = "other"                             # "saat kaç", para, siyaset: rehberlerde aranacak bir şey yok
+    if intent == "data" and not llm.is_fake and not data_agent.about_user(text):
+        return talk("bir ölçüm geçiyor ama kimin için sorulduğu belli değil", llm)       # "bir maratoncunun nabzı kaç"
     vague = intent == "data" and not llm.is_fake      # "formda mıyım sence": belli bir ölçüm sorulmadı, yorum isteniyor
     if vague or intent == "other" and insight.mentions_data(text) and not GREETING.search(t):
         plain = fold(text)

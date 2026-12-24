@@ -109,6 +109,7 @@ API_KEY = os.getenv("WELLCREW_API_KEY", "")
 API_MODEL = os.getenv("WELLCREW_API_MODEL", "gemma-4-31b")
 API_EMBED_MODEL = os.getenv("WELLCREW_API_EMBED_MODEL", "qwen3-embedding-8b")
 API_TIMEOUT = float(os.getenv("WELLCREW_API_TIMEOUT", "30"))     # saniye; cevap gelmezse yeniden denenir
+API_PARALLEL = int(os.getenv("WELLCREW_API_PARALLEL", "2"))       # EVREN bir hesaptan aynı anda en çok 2 istek kabul eder
 # Her isteğe eklenen alanlar (JSON). Varsayılan: düşünen (thinking) modellerde düşünmeyi kapatır; cevap kısa ve
 # hızlı gelir. Sağlayıcı bu alanı tanımazsa .env'de WELLCREW_API_EXTRA={} yazılır.
 API_EXTRA = json.loads(os.getenv("WELLCREW_API_EXTRA") or '{"thinking": false}')

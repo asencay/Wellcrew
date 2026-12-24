@@ -147,11 +147,16 @@ def test_score_question_without_todays_measurements_says_why_and_shows_no_source
 
 @pytest.mark.parametrize("text", [
     "iyi gidiyor. sence haftalık maximum kaç kilo vermek sağlıklı kabul edilir", "günde kaç adım atmak iyi",
-    "kaç saat uyku yeterli", "bir maratoncunun nabzı kaç", "ayda kaç kilo alınır", "sporcularda vo2max kaç"])
+    "kaç saat uyku yeterli", "bir maratoncunun nabzı kaç", "ayda kaç kilo alınır", "sporcularda vo2max kaç",
+    "Haftada güvenli bir şekilde kaç kilo verebilirim?"])
 def test_general_questions_are_left_to_the_language_model(text, llm, monkeypatch):
     """25 Aralık: "haftada kaç kilo vermek sağlıklı" sorusuna kurallar "Dün: 74,8 kg" diye cevap verdi."""
     monkeypatch.setattr(llm, "structured", lambda *a, **k: Intent(intent="question", topic="general"))
     assert router.route(text, llm)["intent"] == "question"
+    monkeypatch.setattr(llm, "structured", lambda *a, **k: Intent(intent="data", topic="general"))
+    monkeypatch.setattr(llm, "is_fake", False)
+    assert router.route(text, llm)["intent"] in ("question", "ask")    # model "veri sorusu" dese de kendi ölçümü yazılmaz
+    assert router.route("formda mıyım sence", llm)["intent"] == "insight"
 
 
 @pytest.mark.parametrize("text", [

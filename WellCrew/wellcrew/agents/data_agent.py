@@ -40,9 +40,10 @@ ADVICE = re.compile(r"m[ae]li(y[iu]m)?\b|m[ae]li m[iu]y[iu]m|\bgerek|\blazim|olm
                     r"\boner|tavsiye|\bideal|insanlar|normalde|\w+s[ae]m m[iu]\b|\betkil|\betkisi|\bfayda|\bzarar|"
                     r"\bonemli")
 # "kilom", "uykum", "yürüdüm", "kaç kiloyum": kendinden söz ediyor. "adım", "maksimum", "akşam" gibi sözler -m ile biter
-# ama kendinden söz etmez.
+# ama kendinden söz etmez; "kaç kilo verebilirim", "kaç adım atmalıyım" da geçmiş kaydını değil genel bir bilgiyi sorar.
 ABOUT_ME = re.compile(r"\b(benim|bende)\b|\b(?!(adim|gram|kilogram|program|tamam|aksam|devam|toplam|yasam|onem|donem|sistem|"
-                      r"ma(x|ks)imum|minimum|optimum|yarim|bakim|dilim|egitim)(u|i|un|in|da|de|a|e)?\b)"
+                      r"ma(x|ks)imum|minimum|optimum|yarim|bakim|dilim|egitim)(u|i|un|in|da|de|a|e)?\b|"
+                      r"\w+([ae]bil|m[ae]li|[ae]c[ae]g)\w*)"
                       r"\w{2,}[aeiou]m(u|i|un|in|da|de|a|e)?\b")
 GENERAL = re.compile(r"\w{2,}m[ae]k\b|\b\w+l[ae]rd[ae]\b")            # "kilo vermek", "sporcularda"
 FOLLOWUP_START = re.compile(r"^(peki|ya|ve|bir de|o zaman|ayrica)\b")

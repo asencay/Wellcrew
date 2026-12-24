@@ -2,7 +2,9 @@
 sunucu cevap verir; internete çıkılmaz."""
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import time
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from langchain_core.tools import tool
@@ -42,7 +44,7 @@ def server(monkeypatch):
         def log_message(self, *args):
             pass
 
-    srv = HTTPServer(("127.0.0.1", 0), Handler)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     srv.replies, srv.calls = [], []
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     monkeypatch.setattr(config, "LLM_PROVIDER", "api")
@@ -74,6 +76,27 @@ def test_structured_asks_for_a_form_and_retries_once(server):
     server.replies = ["olmadı", "yine olmadı"]
     with pytest.raises(llm.LLMError):
         llm.LLM().structured(USER, Answer)
+
+
+def test_no_more_requests_at_once_than_the_provider_allows(server):
+    """25 Aralık: EVREN sınırı 2 isteğe indirdi; fazlası 429 alıyor ve koç hazır cümleye düşüyordu."""
+    busy, most, lock = 0, 0, threading.Lock()
+
+    class Slow(list):
+        def pop(self, i):
+            nonlocal busy, most
+            with lock:
+                busy += 1
+                most = max(most, busy)
+            time.sleep(0.1)
+            with lock:
+                busy -= 1
+            return "Merhaba"
+
+    server.replies = Slow()
+    with ThreadPoolExecutor(6) as pool:
+        answers = list(pool.map(lambda _: llm.LLM().chat(USER), range(6)))
+    assert answers == ["Merhaba"] * 6 and most == config.API_PARALLEL
 
 
 def test_model_can_choose_a_tool(server):

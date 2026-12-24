@@ -14,6 +14,7 @@ import math
 import re
 from functools import lru_cache
 
+import httpx
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from pydantic import BaseModel, ValidationError
@@ -23,6 +24,12 @@ from . import config
 
 class LLMError(Exception):
     pass
+
+
+@lru_cache(maxsize=1)
+def connections() -> httpx.Client:
+    """API'ye aynı anda en çok bu kadar istek gider (EVREN fazlasını 429 ile geri çevirir); sonraki istek sırasını bekler."""
+    return httpx.Client(limits=httpx.Limits(max_connections=config.API_PARALLEL))
 
 
 @lru_cache(maxsize=32)
@@ -36,7 +43,7 @@ def chat_model(model: str, profile: str, num_predict: int | None = None):
             top_p=s["top_p"],                                           # olasılık toplamı p olan kelimelerden seç
             extra_body={"top_k": s["top_k"], **config.API_EXTRA},       # yalnız en olası k kelimeden seç
             max_tokens=s["num_predict"],
-            timeout=config.API_TIMEOUT, max_retries=2)
+            timeout=config.API_TIMEOUT, max_retries=4, http_client=connections())
     return ChatOllama(
         model=model, base_url=config.OLLAMA_HOST,
         temperature=s["temperature"], top_p=s["top_p"], top_k=s["top_k"], num_predict=s["num_predict"])
