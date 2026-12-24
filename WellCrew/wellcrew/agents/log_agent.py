@@ -10,6 +10,7 @@ from datetime import date, timedelta
 
 from .. import db
 from ..catalog import MEAL_SLOTS
+from ..clock import nice_date
 from ..schemas import Entry, Exercise, Food
 from . import nutrition
 
@@ -81,26 +82,34 @@ def find_missing(e: Entry):
     return None
 
 
-def save(e: Entry, toolbox, today: date) -> list[str]:
+def save(e: Entry, toolbox, today: date) -> tuple[list[str], int]:
+    """Kayıtları yazar. Dönen: (yazılanlar, eylem numarası). Eylem kaydı sayesinde kayıt geri alınabilir."""
     day = (today + timedelta(days=e.day_offset)).isoformat()
-    lines = []
+    lines, workouts, meals = [], [], []
     for x in e.exercises:
-        toolbox.call("health", "log_workout", date=day, name=x.name, weight_kg=x.weight_kg, sets=x.sets,
-                     reps=x.reps, duration_min=x.duration_min, distance_km=x.distance_km)
+        r = toolbox.call("health", "log_workout", date=day, name=x.name, weight_kg=x.weight_kg, sets=x.sets,
+                         reps=x.reps, duration_min=x.duration_min, distance_km=x.distance_km)
+        workouts.append(r["id"])
         parts = [f"{x.weight_kg:g} kg" if x.weight_kg else "", f"{x.sets}x{x.reps}" if x.sets and x.reps else "",
                  f"{x.duration_min:g} dk" if x.duration_min else "", f"{x.distance_km:g} km" if x.distance_km else ""]
         lines.append(f"{x.name} " + " ".join(p for p in parts if p))
     for f in e.foods:
         info = nutrition.lookup_food(f.name, f.amount, f.unit)
-        toolbox.call("health", "log_meal", date=day, name=f.name, meal=e.meal, amount=f.amount, unit=f.unit,
-                     kcal=info["kcal"] if info else None, protein_g=info["protein_g"] if info else None)
+        r = toolbox.call("health", "log_meal", date=day, name=f.name, meal=e.meal, amount=f.amount, unit=f.unit,
+                         kcal=info["kcal"] if info else None, protein_g=info["protein_g"] if info else None)
+        meals.append(r["id"])
         qty = f"{f.amount:g} {f.unit or ''} ".strip() + " " if f.amount else ""
         lines.append(f"{qty}{f.name}" + (f" (~{info['kcal']} kcal, {info['protein_g']:g} g protein)" if info else ""))
-    return lines
+    what = "Antrenmanını" if workouts else "Yediklerini"
+    summary = (f"{what} kaydettim: {'; '.join(lines)}" + (f" ({nice_date(day)})" if e.day_offset else ""))
+    action = db.log_action("sohbet", "Kayıt ajanı", "log", summary, "Sohbette sen yazdın.",
+                           {"workouts": workouts, "meals": meals, "week_of": today.isoformat()})
+    return lines, action
 
 
 def handle(sentence: str, toolbox, llm, today: date) -> dict:
-    """Bir mesajı işler. Eksik bilgi varsa soruyu döndürür ve cümleyi bekletir; cevap gelince birleştirir."""
+    """Bir mesajı işler. Eksik bilgi varsa soruyu döndürür ve cümleyi bekletir; cevap gelince birleştirir.
+    Kayıt yapıldıysa sonuçta 'action_ids' de olur."""
     pending = db.get_setting("pending_log")
     text = f"{pending}. {sentence}" if pending else sentence
     try:
@@ -116,11 +125,11 @@ def handle(sentence: str, toolbox, llm, today: date) -> dict:
     db.set_setting("pending_log", None)
     if e.type == "other":
         return {"reply": "Bunu antrenman ya da öğün olarak anlamadım, kaydetmedim.", "saved": False}
-    lines = save(e, toolbox, today)
+    lines, action = save(e, toolbox, today)
     when = {0: "bugün", -1: "dün", -2: "önceki gün"}.get(e.day_offset, f"{-e.day_offset} gün önce")
     slot = f" ({MEAL_SLOTS[e.meal].lower()})" if e.meal else ""
     box = "Su" if all(f.name == "su" for f in e.foods) else "Yemek"
     reply = (f"Kaydettim, {when}{slot}:\n" + "\n".join(f"- {line}" for line in lines)
              + ("\n\nTakvim > Antrenmanlarım'da görebilirsin." if e.type == "workout"
                 else f"\n\nAna sayfadaki {box} kutusunda görebilirsin."))
-    return {"reply": reply, "saved": True, "entry": e.model_dump()}
+    return {"reply": reply, "saved": True, "entry": e.model_dump(), "action_ids": [action]}

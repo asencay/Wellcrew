@@ -39,7 +39,7 @@ def changes(today: date) -> str:
     planned = [a for a in acts if a["routine"] == "pazar" and a["action_type"] == "create_event" and a["status"] == "done"]
     lines = [f"Haftanın planını yaptım: takvime {len(planned)} etkinlik koydum"] if planned else []
     for a in acts:
-        if a["routine"] != "pazar":
+        if a["routine"] != "pazar" and a["action_type"] in learning.PLAN_ACTIONS:
             summary = actions.current(a)["summary"] if a["status"] == "done" else a["summary"]
             lines.append(capitalize(clock.relative(summary, today)) + (" (geri alındı)" if a["status"] != "done" else ""))
     if not lines:

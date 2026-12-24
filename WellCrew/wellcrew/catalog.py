@@ -189,6 +189,16 @@ INGREDIENTS = {
     "zeytin": dict(kcal=115, protein=0.8, category="Kahvaltılık"),
     "bal": dict(kcal=304, protein=0.3, category="Kahvaltılık"),
     "zeytinyağı": dict(kcal=884, protein=0.0, category="Yağ ve sos"),
+    "hindi göğsü": dict(kcal=114, protein=23.7, category="Et, tavuk, balık"),
+    "levrek": dict(kcal=97, protein=18.4, category="Et, tavuk, balık"),
+    "kaşar peyniri": dict(kcal=390, protein=25.0, category="Süt ürünleri ve yumurta"),
+    "kefir": dict(kcal=55, protein=3.4, category="Süt ürünleri ve yumurta"),
+    "patlıcan": dict(kcal=25, protein=1.0, category="Meyve ve sebze"),
+    "taze fasulye": dict(kcal=31, protein=1.8, category="Meyve ve sebze"),
+    "avokado": dict(kcal=160, protein=2.0, piece_g=150, unit="adet", category="Meyve ve sebze"),
+    "çilek": dict(kcal=32, protein=0.7, category="Meyve ve sebze"),
+    "badem": dict(kcal=579, protein=21.2, category="Kuruyemiş"),
+    "leblebi": dict(kcal=365, protein=20.0, category="Kuruyemiş"),
 }
 
 # Yemekler: (malzeme, gram). slot: hangi öğünde önerilebilir.
@@ -226,9 +236,35 @@ DISHES = {
     "Lor peyniri ve ceviz": dict(slot="snack", items=[("lor peyniri", 150), ("ceviz", 15)]),
     "Elma ve ceviz": dict(slot="snack", items=[("elma", 180), ("ceviz", 20)]),
     "Ayran ve ceviz": dict(slot="snack", items=[("yoğurt", 200), ("ceviz", 15)]),
+    "Kaşarlı omlet ve domates": dict(slot="breakfast", items=[
+        ("yumurta", 150), ("kaşar peyniri", 30), ("domates", 100), ("tam buğday ekmeği", 60)]),
+    "Avokadolu yumurtalı ekmek": dict(slot="breakfast", items=[
+        ("tam buğday ekmeği", 60), ("avokado", 75), ("yumurta", 100)]),
+    "Kefirli yulaf ve çilek": dict(slot="breakfast", items=[
+        ("yulaf ezmesi", 60), ("kefir", 250), ("çilek", 100), ("badem", 15)]),
+    "Hindili sandviç ve ayran": dict(slot="lunch", items=[
+        ("tam buğday ekmeği", 90), ("hindi göğsü", 100), ("domates", 50), ("kaşar peyniri", 20), ("yoğurt", 100)]),
+    "Köfteli bulgur pilavı ve cacık": dict(slot="lunch", items=[
+        ("dana kıyma", 120), ("bulgur", 70), ("yoğurt", 150), ("salatalık", 80)]),
+    "Tavuklu makarna": dict(slot="lunch", items=[
+        ("makarna", 80), ("tavuk göğsü", 130), ("biber", 50), ("zeytinyağı", 10)]),
+    "Karnıyarık, pilav ve cacık": dict(slot="dinner", items=[
+        ("patlıcan", 250), ("dana kıyma", 100), ("domates", 80), ("soğan", 40), ("pirinç", 50), ("yoğurt", 100),
+        ("zeytinyağı", 10)]),
+    "Fırında levrek ve salata": dict(slot="dinner", items=[
+        ("levrek", 200), ("patates", 150), ("domates", 100), ("salatalık", 80), ("zeytinyağı", 10)]),
+    "Etli taze fasulye ve bulgur": dict(slot="dinner", items=[
+        ("taze fasulye", 250), ("dana kıyma", 100), ("domates", 80), ("soğan", 40), ("bulgur", 60), ("zeytinyağı", 10)]),
+    "Süzme yoğurt ve çilek": dict(slot="snack", items=[("süzme yoğurt", 200), ("çilek", 150)]),
+    "Kefir ve badem": dict(slot="snack", items=[("kefir", 250), ("badem", 20)]),
+    "Leblebi ve elma": dict(slot="snack", items=[("leblebi", 40), ("elma", 180)]),
 }
 
 MEAL_SLOTS = {"breakfast": "Kahvaltı", "lunch": "Öğle", "dinner": "Akşam", "snack": "Ara öğün"}
+
+
+# "Balık sevmiyorum" diyen kullanıcıya somonlu yemek de çıkmasın diye malzemenin genel adı
+GROUPS = {"somon": "balık", "levrek": "balık", "dana kıyma": "et"}
 
 
 def dish_nutrition(name, scale=1.0):

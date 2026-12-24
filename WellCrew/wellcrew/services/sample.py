@@ -11,6 +11,7 @@ Bu klasör varken site onu gösterir (accounts.folder); kapatınca silinir.
 import json
 import re
 import shutil
+import traceback
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -18,7 +19,8 @@ from .. import catalog, clock, config, db, memory
 from ..agents import head_coach
 from ..llm import FakeLLM
 from ..toolbox import DirectToolbox
-from . import actions
+from ..integrations import google_api
+from . import actions, calendar
 from .calendar import LocalCalendar, new_id
 
 NAME, FILE = "ornek", "ornek-veri.json"
@@ -71,7 +73,6 @@ def load(home: Path, path: Path, llm):
     with config.as_user(folder):
         db.init_db()
         db.set_setting("sample", True)
-        db.set_setting("sunum_gorunumu", True)       # örnek veri sunum içindir: ajanların nasıl çalıştığı da görünür
         db.set_setting("profile_confirmed", True)
         db.save_profile(data["profile"])
         days = [date.fromisoformat(d) for d in data["days"]]
@@ -94,8 +95,11 @@ def load(home: Path, path: Path, llm):
             memory.add("bilgi", text)
         db.set_setting("demo_today", None)
         head_coach.morning(today, tb, llm, force=True)
+    leave_google(since=str(today))               # Google Takvim bağlıysa orada da bu plan görünsün
     folder.rename(home / NAME)
     folder.parent.rmdir()
+    with config.as_user(home / NAME):
+        join_google()
 
 
 def new_day(today: date):
@@ -107,6 +111,29 @@ def new_day(today: date):
 
 
 def close():
-    """Örnek veriyi siler; site yine kullanıcının kendi verisini gösterir."""
+    """Örnek veriyi siler; site (ve bağlıysa Google Takvim) yine kullanıcının kendi planını gösterir."""
     if db.get_setting("sample"):
-        shutil.rmtree(config.user_dir())
+        folder = config.user_dir()
+        leave_google()
+        shutil.rmtree(folder)
+        with config.as_user(folder.parent):
+            join_google()
+
+
+def join_google():
+    """Açık olan veritabanının planını Google Takvim'e yazar (bağlıysa)."""
+    if google_api.state() == "on":
+        _try(calendar.push)
+
+
+def leave_google(**since):
+    """Açık olan veritabanının planını Google Takvim'den siler (bağlıysa)."""
+    if google_api.state() == "on":
+        _try(calendar.withdraw, **since)
+
+
+def _try(job, **args):
+    try:
+        job(**args)
+    except Exception:  # noqa: BLE001 - Google'a ulaşılamasa da site veriyi değiştirir
+        traceback.print_exc()

@@ -35,6 +35,7 @@ from .. import accounts, clock, config, db
 from ..integrations import google_api, shortcuts_sync
 from ..metrics import (SHORTCUT_HISTORY_DAYS, SHORTCUT_HISTORY_INPUT, SHORTCUT_NAME, SHORTCUT_PLACEHOLDER,
                        shortcut_description)
+from ..services import calendar, sample
 from .render import page
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -280,16 +281,15 @@ def _takvim_back(request: Request, data: dict, tokens: dict, back: str):
     granted = set((tokens.get("scope") or "").split())
     if not set(google_api.SCOPES) <= granted:
         return _go(back.format("izin"))
-    folder = accounts.folder(user, own=True)
-    with config.as_user(folder):
-        google_api.save_web_tokens(folder, tokens)
-        db.set_setting("calendar_backend", "google")
-        db.set_setting("google_reconnect", False)
-        try:
-            from ..services import calendar
-            calendar.push_local_events()
-        except Exception:  # noqa: BLE001 - plan yine WellCrew'da durur; sonraki değişiklikler Google'a yazılır
-            traceback.print_exc()
+    own = accounts.folder(user, own=True)
+    google_api.save_web_tokens(own, tokens)
+    try:
+        with config.as_user(accounts.folder(user)):
+            calendar.push()
+    except Exception:  # noqa: BLE001 - plan yazılamadıysa bağlanmış sayılmaz; kullanıcı yeniden dener
+        traceback.print_exc()
+        google_api.forget_user_token(own, revoke=False)
+        return _go(back.format("yazilamadi"))
     return _go(back.format("ok"))
 
 
@@ -411,14 +411,18 @@ def phone_setup(request: Request, user: dict) -> dict:
             "recipe": shortcut_description() if user["admin"] or not link else ""}
 
 
+def calendar_view() -> dict:
+    state = google_api.state()
+    return {"ready": oauth_ready(), "on": state != "off", "reconnect": state == "expired"}
+
+
 def account_view(request: Request, user: dict) -> dict:
     """Ayarlar sayfasının Hesap bölümü. Bu fonksiyon kullanıcının klasöründe (as_user) çağrılır."""
     from .ayarlar import phone_view
     from .gecmis import view as history_view
     view = {
         "user": user.get("name") or user["email"].split("@")[0], "email": user["email"], "admin": user["admin"],
-        "calendar": {"ready": oauth_ready(), "on": google_api.user_connected(),
-                     "reconnect": bool(db.get_setting("google_reconnect", False))},
+        "calendar": calendar_view(),
         "phone": {**phone_setup(request, user), **phone_view(clock.today())},
         "history": history_view(),          # Sağlık uygulamasından dışa aktarılan dosya (geçmiş veriler)
         "max": config.MAX_USERS - 1, "invites": None,
@@ -464,10 +468,10 @@ def api_shortcut_link(request: Request, body: LinkIn):
 @router.post("/api/hesap/takvim-kes")
 def api_calendar_off(request: Request):
     user = _me(request)
-    google_api.forget_user_token(accounts.folder(user))
-    db.set_setting("calendar_backend", "local")
-    db.set_setting("google_reconnect", False)
-    return {"calendar": {"ready": oauth_ready(), "on": False, "reconnect": False}}
+    if db.get_setting("sample"):                 # örnek plan kullanıcının gerçek takviminde kalmasın
+        sample.leave_google()
+    google_api.forget_user_token(accounts.folder(user, own=True))
+    return {"calendar": calendar_view()}
 
 
 DELETE_WORDS = {"sil", "sıl", "si\u0307l", "delete"}      # SİL, SIL ve sil: Türkçe ve İngilizce klavyeyle yazılabilir
@@ -509,18 +513,6 @@ def api_invite(request: Request, body: InviteIn):
     except accounts.AccountError as e:
         raise HTTPException(400, str(e)) from e
     return {"invites": invite_list()}
-
-
-class SunumIn(BaseModel):
-    on: bool
-
-
-@router.post("/api/sunum")
-def api_sunum(request: Request, body: SunumIn):
-    """Sunum görünümü (ajanlar, model adı...) yalnız yöneticinin kendi hesabında açılır."""
-    _admin(request)
-    db.set_setting("sunum_gorunumu", body.on)
-    return {"inside": body.on}
 
 
 @router.post("/api/hesap/davet-sil")
@@ -608,7 +600,7 @@ async def api_health_in(token: str, request: Request):
     except ValueError as e:
         return PlainTextResponse(f"WellCrew: {e}", status_code=413)
     if r["status"] == "demo":
-        return PlainTextResponse("WellCrew: örnek veri açıkken telefon verisi alınmıyor.")
+        return PlainTextResponse("WellCrew: yüklenen dosya açıkken telefon verisi alınmıyor.")
     if not r["rows"]:
         return PlainTextResponse("WellCrew: veri boş geldi. Kestirmenin Sağlık izinlerini kontrol et.",
                                  status_code=422)

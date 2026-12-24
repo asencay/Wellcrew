@@ -26,10 +26,10 @@ NUMBER = r"%?(?<![A-Za-z\d])\d+(?:[.,:×x/–-]\d+)*(?![A-Za-z\d])"
 SEPARATORS = (r"\n", " · ", r"(?<!\(ör)[.!?] ", "; ", ": ", ", ", r" \+ ")
 DATE = re.compile(r"(\d+ [A-Z][a-z]+) ([A-Z][a-z]+day)\b")
 SINGULAR = re.compile(r"(?<![\d.,])1 ((?:[a-z-]+ )?)(day|night|week|workout|change|item|passage|slice|can)s\b")
-# Çevrilmeyen alanlar: ekranda yazı olarak görünmeyen kodlar ve kullanıcının adı
+# Çevrilmeyen alanlar: ekranda yazı olarak görünmeyen kodlar, kullanıcının adı ve düzenleme formuna gelen kendi yazıları
 CODES = {"id", "k", "key", "code", "kind", "type", "state", "status", "mode", "do", "hl", "node", "path", "graph", "goal",
          "sex", "level", "equipment", "activity", "limitations", "icon", "color", "href", "user", "email", "recipe",
-         "placeholder"}
+         "placeholder", "edit"}
 
 
 class Texts(BaseModel):

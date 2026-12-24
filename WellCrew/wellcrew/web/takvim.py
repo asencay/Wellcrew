@@ -1,5 +1,5 @@
-"""Takvim sayfasının verisi (Canlı arayüz): haftanın saatli takvimi, seçilen günün programı ve menüsü, alışveriş
-listesi ve koçun bu hafta yaptığı değişiklikler (taşıma, hafifletme, ekleme).
+"""Takvim sayfasının verisi (Canlı arayüz): haftanın saatli takvimi, seçilen günün programı ve menüsü, koçun bu hafta
+yaptığı değişiklikler (taşıma, hafifletme, ekleme).
 
 Çizim yapmaz: konumlar (piksel), kısa Türkçe metinler ve renk türleri JSON olarak tarayıcıya gider; çizimi ve
 hareketleri static/takvim.js yapar. Takvim, takvim aracından (MCP) okunur: Google Takvim'e bağlıysa oradan gelir.
@@ -7,7 +7,7 @@ hareketleri static/takvim.js yapar. Takvim, takvim aracından (MCP) okunur: Goog
 Takvimdeki renk türleri: w antrenman, k yürüyüş ve hafif seans, c kullanıcının kendi etkinliği (ders, randevu),
 a koçun işi (ör. yemek hazırlığı), g koçun taşıdığı antrenmanın eski yeri (kesikli).
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .. import clock, db
 from ..catalog import HOW, MEAL_SLOTS
@@ -15,9 +15,11 @@ from ..clock import MONTHS, WEEKDAYS
 from ..metrics import fmt
 from .. import dashboard as dash
 from ..dashboard import cap
+from ..services import actions
+from ..services.calendar import manual
 from . import antrenman, views
 
-PX = 0.6                    # dakika başına piksel: 1 saat 36 piksel
+PX = 0.8                    # dakika başına piksel: 1 saat 48 piksel
 DAY_FROM, DAY_TO = 8, 22    # takvim en az 08:00-22:00 arasını gösterir; daha erken ya da geç etkinlik varsa genişler
 KIND = {"training": "w", "cardio": "k", "light": "k", "mealprep": "a"}
 LEGEND = {"w": "Antrenman", "k": "Yürüyüş ve hafif seans", "c": "Senin etkinliğin", "a": "Koçun işi",
@@ -33,19 +35,19 @@ def minutes(ts: str) -> int:
     return int(ts[11:13]) * 60 + int(ts[14:16])
 
 
+def length(ev: dict) -> int:
+    """Etkinliğin süresi (dakika)."""
+    return round((datetime.fromisoformat(ev["end"]) - datetime.fromisoformat(ev["start"])).total_seconds() / 60)
+
+
 def full_title(title: str) -> str:
     """'WellCrew · Hafif seans: yürüyüş ve esneme' -> 'Hafif seans: yürüyüş ve esneme'"""
-    return title.split("·", 1)[-1].strip()
+    return title.split("WellCrew ·", 1)[-1].strip()
 
 
 def label(title: str) -> str:
     """Takvim kutusundaki kısa ad: 'Hafif seans', 'Tempolu yürüyüş' (dar kutuda uzun ad okunmuyor)."""
     return full_title(title).split(":", 1)[0].split(" ya da ")[0].strip()
-
-
-def manual(ev: dict) -> bool:
-    """Kullanıcının takvim sayfasından kendisinin eklediği etkinlik (yalnız o silebilir)."""
-    return bool((ev.get("details") or {}).get("manual"))
 
 
 def kind_of(ev: dict) -> str:
@@ -100,8 +102,12 @@ def week_changes(monday: date) -> tuple[list[dict], dict[str, str], int]:
         if kind == "move_event" and "old_start" in p:
             if p["event_id"] in seen:
                 continue
+            a = actions.current(a) if a["status"] == "done" else a       # kullanıcı sonra saatini değiştirmiş olabilir
+            p = a["payload"]
             if first <= p["old_start"][:10] <= last or first <= p["new_start"][:10] <= last:
                 seen.add(p["event_id"])
+                if a["status"] == "done" and p["old_start"] == p["new_start"]:       # kullanıcı eski saatine geri almış
+                    continue
                 moves.append(a)
                 if a["status"] == "done":
                     badge[p["event_id"]] = "moved"
@@ -158,22 +164,9 @@ def day_menu(plan: dict | None, day: str) -> dict | None:
     return {"total": f"{fmt(menu['kcal'])} kcal · {fmt(menu['protein_g'])} g protein", "meals": meals}
 
 
-# --- alışveriş listesi --------------------------------------------------------------------------------
-
-def shopping(monday: date) -> dict:
-    """Haftanın alışveriş listesi (pazar planlaması yazar). Maddeler reyonlara göre gruplu; işaretler kalıcı."""
-    for a in db.list_actions(300):
-        p = a["payload"]
-        if a["action_type"] == "create_tasks" and a["status"] == "done" and p.get("week_of") == monday.isoformat():
-            items = [it for it in db.task_items(p["list_title"]) if it["batch_id"] == p["batch_id"]]
-            return {"items": [{"id": it["id"], "title": it["title"], "group": it["notes"] or "Diğer",
-                               "done": bool(it["done"])} for it in items]}
-    return {"items": []}
-
-
 # --- sayfanın bütünü -----------------------------------------------------------------------------------
 
-def takvim(tb, llm, week: int = 0) -> dict:
+def takvim(tb, week: int = 0) -> dict:
     """week: 0 bu hafta, 1 gelecek hafta."""
     today = clock.today()
     monday = clock.monday_of(today) + timedelta(days=7 * week)
@@ -195,7 +188,7 @@ def takvim(tb, llm, week: int = 0) -> dict:
     h1 = max([DAY_TO] + [-(-e // 60) for _, e in spans])
     height = (h1 - h0) * 60 * PX
     labels = [{"t": f"{h:02d}", "top": round((h - h0) * 60 * PX - (6 if h == h1 else 0), 1)}
-              for h in range(h0, h1 + 1, 2)]
+              for h in range(h0, h1 + 1)]
 
     def top(m):
         return round((m - h0 * 60) * PX, 1)
@@ -214,14 +207,18 @@ def takvim(tb, llm, week: int = 0) -> dict:
             if mv and mv["old_start"][:10] in isos:
                 frm = {"col": isos.index(mv["old_start"][:10]), "top": top(minutes(mv["old_start"]))}
             cancelled = e.get("intensity") == "iptal"
-            blocks.append({"id": e["id"], "k": k, "title": label(e["title"]), "full": full_title(e["title"]),
+            blocks.append({"id": e["id"], "k": k, "full": full_title(e["title"]),
+                           "title": label(e["title"]) if e["created_by_agent"] else e["title"],
                            "time": f"{e['start'][11:16]}–{e['end'][11:16]}" if k == "c"
                            else f"{e['start'][11:16]}, {dur} dk",
-                           "top": top(s), "h": max(round(dur * PX, 1), 16), "lane": lane, "n": n, "sm": dur < 60,
+                           "top": top(s), "h": max(round(dur * PX, 1), 16), "lane": lane, "n": n, "sm": dur < 45,
                            "badge": e["id"] in badge, "move": frm, "x": cancelled})
             rows.append({"id": e["id"], "time": e["start"][11:16], "k": k,
                          "title": full_title(e["title"]) + ("" if k == "c" else f", {dur} dk"),
-                         "tag": "Koç" if e["id"] in badge else "", "x": cancelled, "del": manual(e),
+                         "tag": "Koç" if e["id"] in badge else "", "x": cancelled,
+                         "edit": {"date": iso, "time": e["start"][11:16], "min": length(e),
+                                  "title": full_title(e["title"]), "note": (e.get("details") or {}).get("note", ""),
+                                  "own": not e["created_by_agent"], "del": antrenman.deletable(e)},
                          "ex": exercises(e, sessions) if k in ("w", "k") and e["created_by_agent"] else []})
         gh = []
         for g in ghosts:
@@ -257,10 +254,10 @@ def takvim(tb, llm, week: int = 0) -> dict:
     else:
         sub = "Bu hafta için koçun planı yok."
     kinds = {b["k"] for d in out_days for b in d["ev"]} | ({"g"} if ghosts else set())
-    return {"today": today.isoformat(), "week": week, "demo": db.demo_mode(), "title": week_title(monday),
-            "sub": sub, "height": round(height, 1), "labels": labels, "days": out_days, "now": now, "cards": cards,
+    return {"today": today.isoformat(), "week": week, "title": week_title(monday),
+            "sub": sub, "height": round(height, 1), "from": h0 * 60, "px": PX, "labels": labels, "days": out_days,
+            "now": now, "cards": cards,
             "legend": [{"k": k, "label": LEGEND[k]} for k in LEGEND if k in kinds],
-            "shop": shopping(monday), "plan": bool(plan), "canPlan": week == 1 and not plan,
+            "plan": bool(plan), "canPlan": week == 1 and not plan,
             "reasons": [{"code": c, "label": lab} for c, lab in views.UNDO_REASONS],
-            "sport": antrenman.view(today) if week == 0 else None,
-            "model": views.model_note(llm), "inside": views.inside()}
+            "sport": antrenman.view(today) if week == 0 else None}

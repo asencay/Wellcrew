@@ -67,7 +67,6 @@ def run_user(user: dict, memory: bool, weeks: int, workdir: Path) -> list[dict]:
         config.DB_PATH.unlink()
     db.init_db()
     db.set_setting("memory_enabled", memory)
-    db.set_setting("calendar_backend", "local")
     db.save_profile({**db.DEFAULT_PROFILE, "training_days": user["training_days"], "preferred_hour": 18})
     tb, llm = DirectToolbox(), FakeLLM()
     rows = []
@@ -97,7 +96,7 @@ def run_user(user: dict, memory: bool, weeks: int, workdir: Path) -> list[dict]:
             for slot, meal in day["meals"].items():
                 tries = 0
                 while dislikes_dish(user, meal["dish"]) and tries < 3:
-                    r = plan_edits.swap_meal(week_start.isoformat(), i, slot, toolbox=tb, resync=False)
+                    r = plan_edits.swap_meal(week_start.isoformat(), i, slot)
                     plan = db.get_plan(week_start.isoformat())
                     meal = plan["nutrition"]["menu"][i]["meals"][slot]
                     rejected, tries = rejected + 1, tries + 1

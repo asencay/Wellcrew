@@ -5,6 +5,8 @@
 
 const EIO = "cubic-bezier(.77,0,.175,1)";
 const LIFT = "0 12px 26px rgba(33,26,44,.2)";
+const LENGTHS = [15, 30, 45, 60, 75, 90, 120, 150, 180, 240];      // formdaki süreler (dakika)
+const hhmm = (min) => String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("takvim", () => ({
@@ -24,8 +26,9 @@ document.addEventListener("alpine:init", () => {
     view: "cal",        // cal: haftanın takvimi | sport: Antrenmanlarım
     sport: null,        // Antrenmanlarım'ın verisi (yalnız bu haftanın sayfasıyla gelir)
     shown: 6,           // Antrenmanlarım'da gösterilen gün sayısı ("Daha eski günleri göster" 6 ekler)
-    evOpen: false,      // yan karttaki "Ekle" formu
-    ef: { title: "", time: "18:00", min: 60, train: false },
+    evOpen: false,      // yan karttaki form: yeni etkinlik (ef.id boş) ya da düzenleme
+    ef: { id: null, own: true, title: "", date: "", time: "18:00", min: 60, note: "", train: false },
+    sure: null,         // "Sil"e bir kez basılan etkinlik; ikinci basışta silinir
     wf: { date: "", name: "", kind: "kuvvet", sets: 3, reps: 8, kg: "", min: "", km: "" },
 
     init() {
@@ -61,31 +64,60 @@ document.addEventListener("alpine:init", () => {
     get day() { return this.d.days[this.sel]; },
     pick(i) {
       if (i === this.sel) return;
-      this.sel = i; this.pk++; this.open = null; this.ask = null; this.evOpen = false;
+      this.sel = i; this.pk++; this.open = null; this.ask = null; this.sure = null;
+      if (this.evOpen) this.ef.date = this.day.date;
+    },
+    // Takvimde boş bir yere basınca o gün seçilir; seçili günde basınca o saate yeni etkinlik formu açılır. Form açıksa
+    // etkinlik basılan yere gelir.
+    slot(i, ev) {
+      const box = ev.currentTarget.getBoundingClientRect();
+      const at = this.d.from + (ev.clientY - box.top) / box.height * this.d.height / this.d.px;
+      const time = hhmm(Math.min(1410, Math.max(0, Math.round((at - 15) / 30) * 30))), same = i === this.sel;
+      this.pick(i);
+      if (this.evOpen) this.ef.time = time;
+      else if (same) this.newEvent(time);
     },
     setView(v) {
       this.view = v;
       history.replaceState(null, "", v === "sport" ? "#antrenman" : location.pathname);
     },
 
-    // --- takvime elle ekleme (yan karttaki "Ekle") ------------------------------------------
-    toggleEv() {
-      this.evOpen = !this.evOpen;
-      if (this.evOpen) this.$nextTick(() => this.$refs.evt && this.$refs.evt.focus());
+    // --- etkinlik ekleme ve düzenleme (yan karttaki form) --------------------------------------
+    newEvent(time) {
+      this.openForm({ id: null, own: true, title: "", date: this.day.date, time: time || "18:00", min: 60, note: "", train: false });
+      this.$nextTick(() => this.$refs.evt.focus());
     },
-    async addEvent() {
-      if (this.busy || !this.ef.title.trim()) return;
+    editEvent(r) {
+      this.openForm({ id: r.id, train: false, ...r.edit, title: r.edit.own ? r.edit.title : r.title });
+    },
+    openForm(ef) {
+      this.ef = ef; this.evOpen = true; this.sure = null;
+      this.$nextTick(() => this.$refs.form.scrollIntoView({ block: "nearest", behavior: this.reduced() ? "auto" : "smooth" }));
+    },
+    closeForm() { this.evOpen = false; },
+    get lengths() { return LENGTHS.includes(this.ef.min) ? LENGTHS : [...LENGTHS, this.ef.min].sort((a, b) => a - b); },
+    lengthText(m) {
+      if (m < 60) return m + " dk";
+      return m % 60 && m % 60 !== 30 ? Math.floor(m / 60) + " sa " + m % 60 + " dk" : wcNum(m / 60, 1) + " saat";
+    },
+    // Formdaki etkinliğin takvimdeki yeri (kesikli kutu)
+    draftSt() {
+      const [h, m] = this.ef.time.split(":").map(Number);
+      return "top: " + ((h * 60 + m - this.d.from) * this.d.px) + "px; height: " + Math.max(this.ef.min * this.d.px, 18) + "px";
+    },
+    async saveEvent() {
+      const f = this.ef;
+      if (this.busy || !f.title.trim()) return;
       this.busy = true;
       try {
-        const r = await this.post("/api/etkinlik", { date: this.day.date, time: this.ef.time, minutes: this.ef.min,
-                                                     title: this.ef.title, training: this.ef.train });
+        const r = await this.post("/api/etkinlik" + (f.id ? "/" + encodeURIComponent(f.id) : ""),
+          { date: f.date, time: f.time, minutes: f.min, title: f.title, note: f.note, training: f.train });
         const at = r.page.days.findIndex((x) => x.date === r.date);
         if (r.week !== this.week) this.show(r.page, r.week);
         else { this.calm = true; this.d = r.page; }
         if (at >= 0) { this.sel = at; this.pk++; }
-        this.evOpen = false;
-        this.ef.title = ""; this.ef.train = false;
-        this.say("Takvime eklendi.");
+        this.evOpen = false; this.open = f.id;
+        this.say(f.id ? "Değişiklik kaydedildi." : "Takvime eklendi.");
       } catch (e) {
         this.say(e.message);
       } finally {
@@ -94,11 +126,11 @@ document.addEventListener("alpine:init", () => {
     },
     async delEvent(id) {
       if (this.busy) return;
+      if (this.sure !== id) { this.sure = id; return; }
       this.busy = true;
       try {
-        const r = await this.post("/api/etkinlik/" + id + "/sil?week=" + this.week, {});
-        const keep = this.sel;
-        this.calm = true; this.d = r.page; this.sel = keep;
+        const r = await this.post("/api/etkinlik/" + encodeURIComponent(id) + "/sil?week=" + this.week, {});
+        this.calm = true; this.d = r.page; this.open = null; this.sure = null; this.evOpen = false;
         this.say("Etkinlik silindi.");
       } catch (e) {
         this.say(e.message);
@@ -147,13 +179,14 @@ document.addEventListener("alpine:init", () => {
       const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
       return pts.map((v, i) => (4 + i * 64 / (pts.length - 1)).toFixed(1) + "," + (24 - (v - lo) / span * 20).toFixed(1)).join(" ");
     },
-    // Takvimde bir antrenmana dokununca o gün seçilir ve hareketleri açılır
+    // Takvimde bir etkinliğe dokununca o gün seçilir ve etkinliğin ayrıntısı açılır
     pickEvent(i, e) {
+      this.evOpen = false;
       this.pick(i);
-      const row = this.d.days[i].rows.find((r) => r.id === e.id);
-      if (row && row.ex.length) this.open = e.id;
+      this.open = e.id; this.sure = null;
+      this.$nextTick(() => this.$root.querySelector('[data-row="' + e.id + '"]').scrollIntoView({ block: "nearest", behavior: this.reduced() ? "auto" : "smooth" }));
     },
-    toggle(id) { this.open = this.open === id ? null : id; },
+    toggle(id) { this.open = this.open === id ? null : id; this.sure = null; },
     show(fresh, week) {
       this.calm = false; this.gone = [];
       if (fresh.sport) this.sport = fresh.sport;
@@ -200,7 +233,8 @@ document.addEventListener("alpine:init", () => {
       const cols = this.$root.querySelectorAll(".dc");
       const from = cols[e.move.col], to = cols[i];
       if (!from || !to) return null;
-      return { x: from.getBoundingClientRect().left - to.getBoundingClientRect().left, y: e.move.top - e.top };
+      const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+      return { x: (a.left - b.left) * to.offsetWidth / b.width, y: e.move.top - e.top };       // geniş ekranda sayfa büyütülür (zoom)
     },
     moved() {
       const out = [];

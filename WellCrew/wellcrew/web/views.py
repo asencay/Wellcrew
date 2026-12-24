@@ -49,12 +49,14 @@ TOTAL_SUB = {"distance_km": "Yürüme ve koşu", "flights": "Merdivenle", "stand
 MEAL_SLOTS = ["breakfast", "lunch", "dinner", "snack"]
 SHORT_NAMES = {"resting_hr": "Dinlenik nabız", "vo2max": "VO2max"}
 
-# "Nasıl karar verdim?" oynatılırken her ajanın adımında hangi kutular yanar.
-AGENT_TILES = {2: LEFT, 4: ["exercise_min"], 5: ["active_kcal"]}
-TAKVIM, TOPARLANMA = 3, 2
-
 # Geri alırken sorulan nedenler (tasarımdaki üç seçenek) ve öğrenme koduyla eşleşmesi.
 UNDO_REASONS = [("iyi_hissediyorum", "İyi hissediyorum"), ("saat_uymuyor", "Saat uymuyor"), ("diger", "Başka")]
+MENU_REASONS = [("yemegi_sevmiyorum", "Bu yemeği sevmiyorum"), ("diger", "Başka")]
+# Takvimi değiştirmeyen işlerin düğmesinde yazanlar: (yapılınca, geri alınınca)
+PILLS = {"create_tasks": ("Alışveriş listesi hazır", "Alışveriş listesi kaldırıldı"),
+         "change_menu": ("Menün değişti", "Eski menün geri geldi"), "log": ("Kaydedildi", "Kayıt silindi"),
+         "checkin": ("Not edildi", "Not silindi"), "remember": ("Aklımda", "Unuttum"), "forget": ("Unuttum", "Yine aklımda"),
+         "limitation": ("Not edildi", "Not geri alındı")}
 
 
 # --- küçük yardımcılar ----------------------------------------------------------------------------
@@ -470,8 +472,8 @@ def pill_text(a: dict, today: date, undone: bool = False) -> str:
         ev = p["event"]
         return ("Eklenen seans kaldırıldı" if undone
                 else f"{_short_title(ev['title'])} {_when_phrase(ev['start'], today)}")
-    if kind == "create_tasks":
-        return "Alışveriş listesi kaldırıldı" if undone else "Alışveriş listesi hazır"
+    if kind in PILLS:
+        return PILLS[kind][undone]
     return "Plan eski hâline döndü" if undone else cap(dash.relative(a["summary"], today))
 
 
@@ -527,7 +529,7 @@ def no_score_note(ready: dict, rows: list[dict], today: date) -> str:
 
 def coach(today: date, ready: dict) -> dict:
     """Koçun bugünkü mesajı ve (varsa) geri alınabilir ana eylemi.
-    state: 'run' (bugünkü kontrol yapılmadı), 'none' (değişiklik gerekmedi), 'tip' (Takvim ajanı kapalı; değişikliği
+    state: 'run' (bugünkü kontrol yapılmadı), 'none' (değişiklik gerekmedi), 'tip' (acts_alone kapalı; değişikliği
     yapmadı, önerdi), 'moved' (değişiklik yaptı, geri alınabilir), 'undone' (kullanıcı geri aldı)."""
     notes = db.list_notifications(1)
     note = notes[0] if notes else None
@@ -540,14 +542,12 @@ def coach(today: date, ready: dict) -> dict:
         return {"state": "run", "text": text}
     if dec["state"] == "none":
         tips = db.get_setting("morning_tips")
-        if tips:            # Takvim ajanı kapalı: koç değişikliği yapmadı, öneri olarak yazdı
+        if tips:            # koç değişikliği yapmadı, öneri olarak yazdı
             lead = dash.lead(ready)
             parts = ([lead[1]] if lead else []) + [cap(dash.relative(t, today)) + "." for t in tips]
             return {"state": "tip", "text": " ".join(parts + [morning_graph.TIPS_NOTE])}
         if ready["score"] is None:
             text = "Bugün için ölçüm gelmedi, planın aynı kalıyor."
-        elif ready["low"] and not morning_graph.agent_on(morning_graph.TOPARLANMA):
-            text = "Hazır olman düşük. Toparlanma ajanı kapalı olduğu için planını değiştirmedim."
         else:
             word = "düşük" if ready["low"] else "orta" if ready["score"] < 65 else "iyi"
             text = f"Hazır olman {word}. Bugün planında değişiklik gerekmedi."
@@ -564,46 +564,24 @@ def coach(today: date, ready: dict) -> dict:
 
 def action_view(a: dict, today: date) -> dict:
     """Geri alınabilir eylemin düğmesi: kısa metni, geri alınınca yazacağı metin ve sorulacak nedenler."""
-    return {"actionId": a["id"], "kind": a["action_type"], "pill": pill_text(a, today),
-            "undonePill": pill_text(a, today, undone=True),
-            "reasons": [{"code": c, "label": lab} for c, lab in UNDO_REASONS]}
+    kind, changes = a["action_type"], a["payload"].get("changes", [])
+    reasons = (UNDO_REASONS if kind in ("move_event", "create_event", "change_events")
+               else MENU_REASONS if kind == "change_menu" and len(changes) == 1 else [])
+    return {"actionId": a["id"], "kind": kind, "pill": pill_text(a, today), "canUndo": actions.can_undo(a),
+            "undonePill": pill_text(a, today, undone=True), "reasons": [{"code": c, "label": lab} for c, lab in reasons]}
 
 
 def chat_action(state: dict) -> dict | None:
-    """Sohbette yapılan değişiklik: cevabın altında "Geri al" ile görünür. Birkaç değişiklik varsa birlikte geri
-    alınır. "Haftamı planla"nın düğmesi yoktur: plan takvimden tek tek düzenlenir."""
+    """Sohbette yapılan iş: cevabın altında "Geri al" ile görünür. Birkaç iş varsa bu düğme hepsini geri alır; tek tek
+    geri almak için "Koçun yaptıkları" kartı var. "Haftamı planla"nın düğmesi yoktur."""
     ids = state.get("action_ids") or []
     if not ids or state.get("intent") == "plan":
         return None
     out = action_view(db.get_action(ids[0]), clock.today())
     if len(ids) > 1:
-        actions.link(ids)
-        out.update(pill=f"{len(ids)} değişiklik yaptım", undonePill="Hepsi geri alındı")
+        out.update(pill=f"{len(ids)} değişiklik yaptım", undonePill="Hepsi geri alındı", also=ids[1:], reasons=[],
+                   canUndo=any(actions.can_undo(db.get_action(i)) for i in ids))
     return out
-
-
-def replay(today: date, hero: list[str]) -> dict:
-    """Bugünkü sabah kontrolünün adımları ("Nasıl karar verdim?"), ajan günlüğünden."""
-    steps = dash.steps(db.last_run("morning", today.isoformat()))
-    for s in steps:
-        s.update(hl=[k for k in AGENT_TILES.get(s["agent"], []) if k in hero], pill=s["agent"] == TAKVIM,
-                 arc=s["agent"] == TOPARLANMA)
-    return {"time": steps[0]["time"] if steps else "", "steps": steps}
-
-
-def inside() -> bool:
-    """Sunum görünümü: ajanlar, yapay zekâ seçimi, "Nasıl karar verdim?" ve model adı görünsün mü?
-    Müşteri bunları görmez (Ahmet, 19 Aralık: "yapay zekanın nasıl çalıştığını bilmesine gerek yok"); yönetici
-    hocaya gösterirken Ayarlar > Hesap'tan açar. Girişsiz (tek kişilik, yerel) kurulumda hep açıktır."""
-    return not config.AUTH or bool(db.get_setting("sunum_gorunumu", False))
-
-
-def model_note(llm) -> str:
-    if llm.is_fake:
-        return "Yapay zekâ şu an kapalı; koç kural tabanlı yedekle cevap veriyor."
-    if config.LLM_PROVIDER == "api" and "evren" in config.API_BASE_URL:
-        return f"Yapay zekâ: EVREN ({llm.model}), yerli altyapı"
-    return f"Yapay zekâ: {llm.model}"
 
 
 # --- sayfanın bütünü -------------------------------------------------------------------------------
@@ -621,7 +599,7 @@ def ready_view(ready: dict) -> dict:
     return {"score": score, "threshold": ready["threshold"], "word": word, "state": state}
 
 
-def ana(tb, llm) -> dict:
+def ana(tb) -> dict:
     today = clock.today()
     start = (today - timedelta(days=LOOKBACK_DAYS)).isoformat()
     rows = tb.call("health", "get_metrics", start=start, end=today.isoformat())["items"]
@@ -665,23 +643,17 @@ def ana(tb, llm) -> dict:
         state = {**state, "text": (state["text"] + " " + note) if state["state"] == "run" else note, "ask": True}
     return {
         "today": today.isoformat(),
-        "demo": db.demo_mode(),
         "sync": (f"{'' if sync[:10] == today.isoformat() else short_date(sync) + ' '}{sync[11:16]}"
                  if sync else None),
         "ready": ready_view(ready),
         "coach": state,
         "chips": chips(state["state"], state.get("kind"), state.get("ask", False)),
-        "replay": replay(today, hero),
-        "agents": [name for name, _, _ in dash.AGENTS],
-        "agentsOff": [i for i, (name, _, _) in enumerate(dash.AGENTS) if not morning_graph.agent_on(name)],
         "left": [tile(k) for k in lay["left"]],
         "right": [tile(k) for k in lay["right"]],
         "more": [tile(k, False) for k in lay["more"]],
         "missing": [{"label": BY_KEY[k].name, "hint": BY_KEY[k].phone_tip} for k in lay["missing"]],
         "history": {k: waiting_history(k, today) if k in lay["waiting"] else history(k, rows, today, sync, extra)
                     for k in keys},
-        "model": model_note(llm),
-        "inside": inside(),
         "waterStep": WATER_STEP_ML,
     }
 

@@ -23,8 +23,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
-from .. import clock, config, db, scheduler
+from .. import clock, config, db
 from ..integrations import apple_health
+from ..llm import get_llm
 from ..services import sample
 
 router = APIRouter()
@@ -101,7 +102,7 @@ def _check(path: Path) -> Path:
             raise apple_health.ExportError("Zip dosyası bozuk ya da yarım inmiş. Dışa aktarmayı yeniden yap.") from e
     if kind == ".json":
         if config.user_dir() is None:
-            raise apple_health.ExportError("Örnek veri dosyası yalnız Google ile girilen bir hesaba yüklenir.")
+            raise apple_health.ExportError("Bu dosya yalnız Google ile girilen bir hesaba yüklenir.")
         try:
             sample.read(path, clock.today())
         except (ValueError, KeyError, TypeError) as e:
@@ -118,7 +119,7 @@ def _work(key: str, folder: Path | None, path: Path):
             with _one:
                 _set(key, state="okuyor")
                 if path.suffix == ".json":
-                    sample.load(folder, path, scheduler.model())
+                    sample.load(folder, path, get_llm())
                 else:
                     r = apple_health.import_file(path, days=DAYS, progress=lambda n: _set(key, records=n))
                     result = {"state": "bitti", "at": db.now(), "days": r["days"], "first": r["first"],
@@ -157,7 +158,7 @@ async def api_history_upload(request: Request):
     if size and size.isdigit() and int(size) > MAX_UPLOAD:
         raise HTTPException(413, "Dosya çok büyük (1 GB'tan fazla).")
     if await run_in_threadpool(db.demo_mode):
-        raise HTTPException(409, "Örnek veri açıkken dosya yüklenmez.")
+        raise HTTPException(409, "Önce yüklediğin dosyayı kaldır, sonra yenisini yükle.")
     key, user_folder = _key(), config.user_dir()
     with _jobs_lock:
         if key in _jobs:

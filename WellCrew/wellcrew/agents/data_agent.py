@@ -369,7 +369,7 @@ def inventory(tb, today: date) -> str:
                     f"{_val(m.key, last[m.key])}")
     sources = sorted({r.get("source") for r in rows if r.get("source")})
     names = {"iphone": "iPhone kestirmesi", "apple_health": "Apple Health dışa aktarımı", "elle": "elle giriş",
-             "demo": "örnek veri"}
+             "demo": "yüklenen dosya"}
     if not have:
         text = "Son 90 günde hiç ölçümün yok."
     else:

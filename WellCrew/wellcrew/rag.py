@@ -67,6 +67,7 @@ def load_chunks() -> list[dict]:
         if path.suffix == ".txt":
             text = clean_source(text)
         title = next((line[2:].strip() for line in text.splitlines() if line.startswith("# ")), path.stem)
+        short = re.search(r"^Kısa ad: (.+)\n", text, flags=re.M)        # cevabın altında kaynak olarak yazan ad
         refs = ""
         m = re.search(r"^## Kaynaklar\s*\n(.*)", text, flags=re.S | re.M)
         if m:
@@ -76,16 +77,12 @@ def load_chunks() -> list[dict]:
         sections = re.split(r"^## ", text, flags=re.M)
         for i, sec in enumerate(sections):
             heading, _, body = sec.partition("\n")
-            if i == 0:
-                if url:                     # indirilen kaynakta ilk bölüm sadece başlık ve adres
-                    continue
-                heading, body = "Giriş", sec
             body = body.strip()
-            if len(body) < 40:
+            if i == 0 or len(body) < 40:        # ilk bölüm yalnız başlık, not ve adres
                 continue
             for j, part in enumerate(_split_long(body)):
                 chunks.append({"id": f"{path.stem}-{i}-{j}", "title": title, "section": heading.strip(" #"),
-                               "text": part, "file": path.name,
+                               "name": short.group(1) if short else title.replace(":", ","), "text": part, "file": path.name,
                                "refs": refs or (url.group(1) if url else "")})
     return chunks
 

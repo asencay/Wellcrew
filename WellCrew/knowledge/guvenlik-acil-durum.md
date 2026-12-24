@@ -1,4 +1,5 @@
 # Güvenlik ve acil durum işaretleri
+Kısa ad: Amerikan Kalp Derneği
 
 Bu dosya, proje için hazırlanmış kısa bir Türkçe özettir. WellCrew tanı koymaz. Acil bir durumdan şüpheleniyorsan 112'yi ara.
 

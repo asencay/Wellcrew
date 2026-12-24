@@ -19,6 +19,8 @@ why and learns a rule from the answer.
 | 8 | `wellcrew/llm.py`, `config.py` | The language model and the sampling settings (`SAMPLING`) |
 | 9 | `wellcrew/agents/safety.py`, `journal.py` | Safety checks and the log of every agent step |
 
+The three agent graphs, drawn from the code: [docs/graphs.md](docs/graphs.md).
+
 Other folders: `wellcrew/web` (site: FastAPI and Alpine.js, Turkish and English), `wellcrew/integrations` (iPhone
 Shortcuts, Apple Health file, Google Calendar and Tasks, Open Food Facts), `wellcrew/evaluation` (tests of the agents
 and the learning simulation), `knowledge` (texts for RAG), `tests`.
@@ -31,6 +33,8 @@ cp .env.example .env                              # add the model API key
 .venv/bin/python -m wellcrew.web                  # http://127.0.0.1:8600
 .venv/bin/python -m pytest -q                     # automated tests
 .venv/bin/python scripts/make_sample.py sample.json   # sample data file: upload it in Settings > Account
+.venv/bin/python -m wellcrew.journal data/users/1     # log: every step of the last chat, morning check and weekly plan
+.venv/bin/python scripts/draw_graphs.py               # draws the agent graphs again
 ```
 
 ## Measure

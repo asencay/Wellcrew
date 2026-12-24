@@ -315,7 +315,7 @@ def test_phone_setup_steps(site):
 def test_google_calendar_permission(site, monkeypatch):
     pushed = []
     from wellcrew.services import calendar
-    monkeypatch.setattr(calendar, "push_local_events", lambda days=14: pushed.append(config.user_dir()) or 0)
+    monkeypatch.setattr(calendar, "push", lambda: pushed.append(config.user_dir()))
     nxt = sign_up(site, takvim=True)
     assert nxt == "/auth/google?amac=takvim&yeni=1"
     r = site.get(nxt, follow_redirects=False)
@@ -332,8 +332,7 @@ def test_google_calendar_permission(site, monkeypatch):
     if os.name == "posix":
         assert stat.S_IMODE(token.stat().st_mode) == 0o600
     assert pushed == [accounts.folder(user)]
-    with config.as_user(accounts.folder(user)):
-        assert db.get_setting("calendar_backend") == "google"
+    assert page_data(site)["account"]["calendar"] == {"ready": True, "on": True, "reconnect": False}
     # bağlantıyı kesmek: dosya silinir, takvim yerel
     monkeypatch.setattr(google_api, "forget_user_token",
                         lambda folder=None, revoke=True: google_api.user_token_file(folder).unlink())
@@ -348,7 +347,7 @@ def test_calendar_without_tasks_permission_is_refused(site):
     site.google.update(scope="openid email " + google_api.SCOPES[0], refresh="r", nonce=q["nonce"][0])
     r = site.get(f"/auth/google/callback?state={q['state'][0]}&code=kod-123", follow_redirects=False)
     assert r.headers["location"] == "/ayarlar?takvim=izin#hesap"
-    assert not google_api.user_connected(accounts.folder(accounts.users()[0]))
+    assert not (accounts.folder(accounts.users()[0]) / google_api.USER_TOKEN).exists()
 
 
 def test_delete_account(site):
@@ -386,11 +385,11 @@ def test_sample_file_fills_the_site_and_can_be_closed(site, monkeypatch):
         time.sleep(0.2)
 
     home = page_data(site, "/")
-    assert home["demo"] and home["ready"]["score"] < 40
+    assert home["ready"]["score"] < 40
     assert "Pazar" in home["coach"]["text"] and "Cumartesi istemediğini hatırladım." in home["coach"]["text"]
-    settings = page_data(site)
-    assert [r["label"] for r in settings["rules"]] == ["Cumartesi antrenman yok", "Çarşamba akşamları halı saha maçı var"]
-    assert [u["why"] for u in settings["undone"]] == ["Gün uymuyor", "Gün uymuyor"]
+    assert [r["label"] for r in home["cards"]["knows"]] == ["Cumartesi antrenman yok",
+                                                            "Çarşamba akşamları halı saha maçı var"]
+    assert [r["note"] for r in home["cards"]["done"]].count("geri aldın") == 2
 
     monkeypatch.setenv("WELLCREW_TODAY", "2026-12-28")                 # aradaki günler sonraki sabah kendiliğinden gelir
     with config.as_user(accounts.folder(1)):

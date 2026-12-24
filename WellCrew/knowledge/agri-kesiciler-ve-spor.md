@@ -1,4 +1,5 @@
 # Ağrı kesiciler ve spor: parasetamol (Parol) ve ibuprofen
+Kısa ad: İngiltere Ulusal Sağlık Servisi (NHS) ilaç bilgileri
 
 Bu dosya, proje için hazırlanmış kısa bir Türkçe özettir. WellCrew ilaç önermez ve doz vermez; ilaç kullanırken prospektüse uyulmalı, emin olunmayan durumda eczacıya sorulmalıdır.
 

@@ -14,7 +14,7 @@ from .knowledge import MEDICINE
 
 PROMPT = """You are the head coach (router) of WellCrew, a fitness coaching app. Classify the user's Turkish message.
 intent:
-- action: the user asks you to DO something (move, cancel, lighten or add a session, change the plan) or tells you a
+- action: the user asks you to DO something (move, cancel, lighten or add a session, change the plan or a meal) or tells you a
   lasting fact or preference to remember ("yarınki antrenmanı 8'e al", "pazartesi akşamları futbol oynuyorum")
 - log: the user reports a workout they did or something they ate or drank ("bench 60 kg 3x8 yaptım", "öğlen mercimek çorbası içtim")
 - checkin: the user describes how they feel without asking anything ("çok yorgunum", "bacaklarım ağrıyor", "bugün harikayım")
@@ -43,6 +43,11 @@ ACTION = re.compile(
     r"\biptal e(t\b|d)|(\w|\d)['’]?y?[ae] al(\b|ir mi|abil)|(program|plan|menu|liste)\w*d[ae]n cikar\b|"
     r"\bunutma\b|\bhatirla(?!d)|\bakl\w+ (tut|bulun)|\bnot (al|et)\b|\bunut\b|"
     r"\bsev(iyorum|erim|miyorum|mem)\b|\bhoslanm\w+|\btercih ed")                             # kalıcı tercihler
+# Menüdeki bir yemeği beğenmeyen ya da başka bir şey isteyen mesajlar: "bugünün menüsünü sevmedim, değişir misin"
+FOOD_WORD = r"\b(menu|yemek|yemeg|kahvalti|ogun|ogle|atistirma)\w*|\baksama\b"
+CHANGE_WORD = (r"\b(degis(?!t[iu])|degistir(?!d|m)|begenm|sevmed|istem(iyor|em)|baska|farkli|yerine|olsun|koy(ar|abil|alim|\b)|"
+               r"cikar(ir|abil|\b))\w*")
+MENU_CHANGE = re.compile(rf"^(?!.*\b(yedim|ictim)\b).*(({FOOD_WORD}).*{CHANGE_WORD}|{CHANGE_WORD}.*({FOOD_WORD}))")
 # Takvimini, hedefini ya da koçun aklındakileri soran mesajlar: ajan araçlarına ve hafızasına bakıp cevaplar
 LOOK_UP = re.compile(r"\btakvim\w*\b.*\bne(ler)? var|\b(hakkimda|benimle ilgili|beni|benden)\b.*\b(bil|hatirl|tani|ogren)|"
                      r"\bne(ler)? (hatirl|ogren)|\b(bil|hatirl)iyor musun|"
@@ -76,7 +81,7 @@ def route(text: str, llm) -> dict:
     if injury:
         return found("injury", "zorlanan bir bölge söylendi; işi Antrenman ajanı devraldı.", "training",
                      {"op": injury[0], "area": injury[1]})
-    if ACTION.search(plain) and not ASKS_WHAT.search(plain):
+    if (ACTION.search(plain) or MENU_CHANGE.search(plain)) and not ASKS_WHAT.search(plain):
         return found("action", "kullanıcı bir iş istiyor; araçlarını kullanacak.")
     if LOOK_UP.search(plain) and not llm.is_fake:
         return found("ask", "takvimini, hedefini ya da koçun aklındakileri soruyor; araçlarına ve hafızasına bakacak.")

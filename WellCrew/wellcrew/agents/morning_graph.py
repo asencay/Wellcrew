@@ -27,29 +27,19 @@ class MorningState(TypedDict, total=False):
     ops: list
     action_ids: Annotated[list, operator.add]
     done: Annotated[list, operator.add]
-    tips: Annotated[list, operator.add]       # Takvim ajanı kapalıyken yapılmayıp önerilen değişiklikler
+    tips: Annotated[list, operator.add]       # yapılmayıp önerilen değişiklikler (acts_alone kapalıyken)
     warnings: Annotated[list, operator.add]
     trace: Annotated[list, operator.add]
     notification: str
 
 
-# Kullanıcının Ayarlar > Ajanlar'da kapatabildiği ajanlar. Diğerleri hep açık (onlarsız uygulama çalışmaz).
-# Toparlanma ajanı kapalıyken plan hazırlık skoruna göre değişmez; Takvim ajanı kapalıyken sabah kontrolü
-# takvime dokunmaz, yapacağı değişikliği öneri olarak yazar (kullanıcı kendisi karar verir).
-TOPARLANMA, TAKVIM = "Toparlanma ajanı", "Takvim ajanı"
-SWITCHABLE = (TOPARLANMA, TAKVIM)
-TIPS_NOTE = "Takvim ajanı kapalı olduğu için takvimine dokunmadım."
+TIPS_NOTE = "Kendiliğimden değiştirmemi kapattığın için takvimine dokunmadım."
 
 
-def agent_on(name: str) -> bool:
-    return name not in (db.get_setting("agents_off") or [])
-
-
-def set_agent(name: str, on: bool):
-    if name not in SWITCHABLE:
-        raise ValueError(f"{name} kapatılamaz.")
-    off = [n for n in (db.get_setting("agents_off") or []) if n != name]
-    db.set_setting("agents_off", off if on else off + [name])
+def acts_alone() -> bool:
+    """Koç takvimi kendiliğinden değiştirebilir mi? Kullanıcı Ayarlar > Profil'den kapatırsa sabah kontrolü takvime
+    dokunmaz, yapacağı değişikliği öneri olarak yazar."""
+    return db.get_setting("acts_alone", True)
 
 
 def _heavy(ev) -> bool:
@@ -58,7 +48,7 @@ def _heavy(ev) -> bool:
 
 class CalendarWork:
     """Takvim ajanının sabah yapabildiği üç iş: haftayı hafifletmek, ağır antrenmanı taşımak, kaçırılan antrenmanı
-    yeniden koymak. Ajan kapalıysa (Ayarlar > Ajanlar) takvime dokunmaz; yapacağı değişikliği öneri olarak yazar."""
+    yeniden koymak. acts_alone kapalıysa takvime dokunmaz; yapacağı değişikliği öneri olarak yazar."""
 
     def __init__(self, tb, state):
         self.day = date.fromisoformat(state["day"])
@@ -68,7 +58,7 @@ class CalendarWork:
         self.rules = {k: set(v) if isinstance(v, list) else v for k, v in state["cons"].items()}   # öğrenilen kurallar
         self.hour = int(tb.call("health", "get_profile").get("preferred_hour", 18))
         self.calendar = CalendarAgent(tb, "sabah", state["day"])
-        self.on = agent_on(TAKVIM)
+        self.on = acts_alone()
         self.ids, self.done, self.tips, self.warnings = [], [], [], []
 
     def workouts(self, first: date, last: date) -> list[dict]:
@@ -182,17 +172,16 @@ def build(tb, llm):
         rules = learning.constraints()                   # hafızadaki kurallar
         r = recovery.readiness(day, tb, rules["readiness_offset"])
         streak = recovery.low_streak(day, tb, rules["readiness_offset"]) if r["low"] else 0
-        off = "" if agent_on(TOPARLANMA) else " Ajan kapalı: skor plana etki etmez."
         return {"cons": {k: sorted(v) if isinstance(v, set) else v for k, v in rules.items()},
                 "readiness": r, "streak": streak,
                 "trace": [f"Toparlanma ajanı: hazırlık skoru {r['score']} (eşik {r['threshold']}), "
-                          f"üst üste düşük gün: {streak}.{off}"]}
+                          f"üst üste düşük gün: {streak}."]}
 
     def decide(s):
         day, ops = date.fromisoformat(s["day"]), []
         week_start, yesterday = clock.monday_of(day), day - timedelta(days=1)
         calendar = CalendarAgent(tb, "sabah", s["day"])
-        low = s["readiness"]["low"] and agent_on(TOPARLANMA)     # ajan kapalıysa düşük skor planı değiştirmez
+        low = s["readiness"]["low"]
         if low and s["streak"] >= config.LOW_STREAK_FOR_DELOAD and db.get_setting("deload_week") != str(week_start):
             ops.append({"op": "deload", "event": None})
         elif low:
@@ -212,7 +201,7 @@ def build(tb, llm):
         for op in s["ops"]:
             jobs[op["op"]](op["event"])
         line = (f"Takvim ajanı: {len(work.ids)} değişiklik yaptı (MCP takvim araçlarıyla)." if work.on else
-                f"Takvim ajanı kapalı: takvime dokunmadı, {len(work.tips)} öneri yazdı.")
+                f"Takvim ajanı: takvime dokunmadı (kullanıcı kapatmış), {len(work.tips)} öneri yazdı.")
         return {"action_ids": work.ids, "done": work.done, "tips": work.tips, "warnings": work.warnings, "trace": [line]}
 
     def check(s):
@@ -239,19 +228,17 @@ def build(tb, llm):
                 text += "\n\nYaptıklarım:\n" + "\n".join(f"- {capitalize(d)}" for d in s["done"])
                 text += "\n\nBeğenmezsen 'Koçun yaptıkları' listesinden geri alabilirsin."
                 chat += " " + " ".join(f"{capitalize(d)}." for d in s["done"])
-            if s["tips"]:                     # Takvim ajanı kapalı: değişiklik yapılmadı, öneri olarak yazıldı
+            if s["tips"]:                     # değişiklik yapılmadı, öneri olarak yazıldı
                 text += "\n\nÖnerilerim:\n" + "\n".join(f"- {capitalize(t)}" for t in s["tips"]) + "\n\n" + TIPS_NOTE
                 chat += " " + " ".join(f"{capitalize(t)}." for t in s["tips"]) + " " + TIPS_NOTE
             elif not s["done"]:
-                same = (" Toparlanma ajanı kapalı olduğu için planını değiştirmedim."
-                        if r["low"] and not agent_on(TOPARLANMA) else " Planın aynı kalıyor.")
-                text, chat = text + same, chat + same
+                text, chat = text + " Planın aynı kalıyor.", chat + " Planın aynı kalıyor."
             db.add_chat("assistant", " ".join([chat] + s["warnings"]))
         if s["warnings"]:
             text += "\n\n" + " ".join(s["warnings"])
         db.add_notification(text, s["action_ids"])
         db.set_setting("last_morning", s["day"])
-        db.set_setting("morning_tips", s["tips"])          # Takvim ajanı kapalıysa ana sayfa önerileri gösterir
+        db.set_setting("morning_tips", s["tips"])          # ana sayfa önerileri gösterir
         return {"notification": text, "trace": ["Baş Koç: bildirimi yazdı."]}
 
     g = StateGraph(MorningState)

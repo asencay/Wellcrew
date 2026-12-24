@@ -1,4 +1,5 @@
 # Antrenman ilkeleri: ilerleme, sıklık ve dinlenme
+Kısa ad: Amerikan Spor Hekimliği Koleji (ACSM) antrenman rehberleri
 
 Bu dosya, proje için hazırlanmış kısa bir Türkçe özettir. Ayrıntı ve kesin ifadeler için sondaki kaynaklara bakın.
 

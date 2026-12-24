@@ -18,10 +18,11 @@ from langchain_core.tools import tool
 from langgraph.store.base import BaseStore
 
 from .. import clock, db, memory
+from ..catalog import MEAL_SLOTS
 from ..clock import nice_time
 from ..llm import text_of
 from ..rag import get_kb
-from ..services import learning
+from ..services import learning, plan_edits
 from . import log_agent, recovery, training
 from .calendar_agent import CalendarAgent, minutes_of
 from .checks import SENTENCE, grounded
@@ -41,16 +42,19 @@ Rules:
    whose type is "workout"; a walk is a "walk". Only events with "editable": true can be changed.
 3. If the user gives no time, call find_free_time and take the first slot.
 4. If the user tells you a lasting fact, preference or limit, call remember.
-5. If the request is unclear, ask ONE short question instead of guessing.
-6. When you are done, answer in 1-3 short sentences in Turkish. Call the user "sen". Say the day and time of the
+5. If the user does not like a meal, wants another one or names a dish, call change_menu right away; do not only
+   suggest it. Afterwards name only the dishes the tool put in the menu.
+6. If the request is unclear, ask ONE short question instead of guessing.
+7. When you are done, answer in 1-3 short sentences in Turkish. Call the user "sen". Say the day and time of the
    event; never say what day or time it is now.
-7. If the user asks what you know or remember about them, answer from the profile and the memories below.
+8. If the user asks what you know or remember about them, answer from the profile and the memories below.
 
 The user's profile: {profile}
+The menu: {menu}
 What you remember about this user (long-term memory):
 {memories}"""
 
-DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|not et|unut|sil)(d|t)[ıiuü]m\b")
+DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|not et|unut|sil|çıkar|yap)(d|t)[ıiuü]m\b")
 FAILED = "Bunu şu an yapamadım. Takvim sayfasından kendin de değiştirebilirsin."
 
 
@@ -73,6 +77,11 @@ class Tools:
     def did(self, action_id: int, summary: str) -> str:
         self.actions.append((action_id, summary))
         return "Done: " + summary
+
+    def note(self, kind: str, summary: str, memories: list[dict]):
+        """Hafızada yapılan işi eylem kaydına yazar: ana sayfada görünür ve geri alınabilir."""
+        self.did(db.log_action("sohbet", "Baş Koç", kind, summary, "Sohbette sen söyledin.",
+                               {"memories": memories, "week_of": self.today.isoformat()}), summary)
 
     def build(self) -> list:
         cal, today = self.calendar, self.today
@@ -138,22 +147,41 @@ class Tools:
             return self.did(action, summary)
 
         @tool
+        def change_menu(day: str, meal: str = "all", dish: str = "") -> str:
+            """Put other meals in the user's menu. day: YYYY-MM-DD. meal: breakfast, lunch, snack, dinner or all.
+            dish: the dish the user asked for, in Turkish; empty if the user did not name one (you choose)."""
+            slots = list(MEAL_SLOTS) if meal == "all" else [meal]
+            return self.did(*plan_edits.change_menu(day, slots, dish, self.tb))
+
+        @tool
         def remember(fact: str) -> str:
             """Save a lasting fact, preference or limit about the user in long-term memory. fact: one short
             Turkish sentence."""
+            old = {m["id"] for m in memory.recall()}
             memory.add("bilgi", fact)
             rule = learning.rule_from_text(fact, self.llm)      # "sabahları olmasın" gibi ise plana da uygulanır
-            return "Saved." + (f" New planning rule: {rule}." if rule else "")
+            self.note("remember", f"Aklıma yazdım: {fact.strip().rstrip('.')}",
+                      [m for m in memory.recall() if m["id"] not in old])
+            menu = plan_edits.drop_foods(self.tb)               # "köfte sevmiyorum": bu haftanın menüsünden de çıkar
+            return "Saved." + (f" New planning rule: {rule}." if rule else "") + (" " + self.did(*menu) if menu else "")
 
         @tool
         def forget(memory_id: str) -> str:
             """Delete one memory by its id."""
-            return "Forgotten." if memory.forget(memory_id) else "No memory with this id."
+            item = next((m for m in memory.recall() if m["id"] == memory_id), None)
+            if not item:
+                return "No memory with this id."
+            memory.forget(memory_id)
+            self.note("forget", f"Unuttum: {item['text'].rstrip('.')}", [item])
+            return "Forgotten."
 
         @tool
         def save_record(sentence: str) -> str:
             """Log a workout the user did or something they ate. sentence: the user's own Turkish words."""
-            return log_agent.handle(sentence, self.tb, self.llm, today)["reply"]
+            r = log_agent.handle(sentence, self.tb, self.llm, today)
+            for action_id in r.get("action_ids", []):
+                self.did(action_id, db.get_action(action_id)["summary"])
+            return r["reply"]
 
         @tool
         def read_health() -> dict:
@@ -167,8 +195,8 @@ class Tools:
             """Search the knowledge base (WHO, ACSM and other guidelines). question: in Turkish."""
             return [h["text"] for h in get_kb().search(question, k=3)]
 
-        return [read_calendar, find_free_time, move_workout, lighten_workout, cancel_workout, add_session, remember,
-                forget, save_record, read_health, search_knowledge]
+        return [read_calendar, find_free_time, move_workout, lighten_workout, cancel_workout, add_session, change_menu,
+                remember, forget, save_record, read_health, search_knowledge]
 
     def check_time(self, start: str, minutes: int, moving: str | None = None) -> str:
         """Modelin verdiği saat geçerli mi: geçmişte değil, iki haftadan uzak değil, o saatler boş (taşınan
@@ -197,14 +225,15 @@ def build_nodes(tb, llm, today: date):
         profile = (f"goal {p['goal']}, {p['training_days']} workouts a week, {p['session_minutes']} minutes each, "
                    f"usually at {p['preferred_hour']}:00"
                    + (f", target weight {p['target_weight_kg']:g} kg" if p["target_weight_kg"] else ""))
+        remembered = "\n".join(f"- [{m.key}] {m.value['text']}" for m in memories) or "- nothing yet"
         prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=f"{clock.now():%H:%M}", days=days, profile=profile,
-                               memories="\n".join(f"- [{m.key}] {m.value['text']}" for m in memories) or "- nothing yet")
+                               menu=menu_text(today), memories=remembered)
         model = llm.bind_tools(list(tools.by_name.values()))          # model artık bu araçları çağırabilir
         answer = model.invoke([SystemMessage(prompt), *state["messages"]])
         if answer.tool_calls and sum(isinstance(m, ToolMessage) for m in state["messages"]) < MAX_STEPS:
             names = ", ".join(c["name"] for c in answer.tool_calls)
             return {"messages": [answer], "trace": [f"Baş Koç: düşündü ve araç seçti: {names}."]}
-        known = [profile, *(m.value["text"] for m in memories)]
+        known = [profile, menu_text(today), *(m.value["text"] for m in memories)]
         reply = check_answer(text_of(answer), state["messages"], tools.actions, known, state["intent"] == "ask")
         return {"messages": [AIMessage(reply)], "reply": reply, "action_ids": [a for a, _ in tools.actions],
                 "trace": [f"Baş Koç: {len(memories)} hatırayı ve araçların sonucunu okuyup cevabı yazdı."]}
@@ -222,6 +251,17 @@ def build_nodes(tb, llm, today: date):
         return {"messages": messages, "trace": trace}
 
     return agent_node, tools_node
+
+
+def menu_text(today: date) -> str:
+    """Bugünün ve yarının menüsü, modelin okuyacağı kısa hâliyle."""
+    out = []
+    for day in (today, today + timedelta(days=1)):
+        _, plan, i = plan_edits.menu_of(day.isoformat())
+        if plan:
+            meals = plan["nutrition"]["menu"][i]["meals"]
+            out.append(f"{day}: " + "; ".join(f"{slot} {m['dish']}" for slot, m in meals.items()))
+    return ". ".join(out) or "no menu yet"
 
 
 def next_step(state) -> str:
@@ -250,6 +290,9 @@ def check_answer(text: str, messages: list, actions: list, known: list, asked: b
              for line in text.split("\n")]
     text = "\n".join(line for line in lines if line)
     tool_worked = any(isinstance(m, ToolMessage) and not str(m.content).startswith("Error") for m in messages)
-    if text and (tool_worked or asked or not DONE.search(text)):
+    # Menü değiştiyse cevap yeni yemekleri aynen saymalı: ekrandaki menüyle sohbet birbirini tutsun
+    dishes = [ch["new"]["dish"] for i, _ in actions for ch in db.get_action(i)["payload"].get("changes", []) if "slot" in ch]
+    if text and all(d.lower() in text.lower() for d in dishes) and (tool_worked or asked or not DONE.search(text)):
         return text
-    return "Tamam: " + "; ".join(summary for _, summary in actions) + "." if actions else FAILED
+    done = clock.relative("; ".join(summary for _, summary in actions), clock.today())
+    return f"Tamam, {done}." if actions else FAILED

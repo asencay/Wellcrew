@@ -1,4 +1,5 @@
 # Takviyeler ve bazı gıdalar: protein tozu, kreatin, kafein, kefir
+Kısa ad: Uluslararası Spor Beslenmesi Derneği (ISSN) görüşleri
 
 Bu dosya, proje için hazırlanmış kısa bir Türkçe özettir. Ayrıntı ve kesin ifadeler için sondaki kaynaklara bakın.
 

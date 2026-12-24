@@ -35,9 +35,14 @@ def open_store():
 def add(kind: str, text: str, **data) -> str:
     """Yeni bir hatıra yazar ve numarasını (key) döndürür."""
     key = uuid4().hex[:8]
-    with open_store() as store:
-        store.put(namespace(), key, {"kind": kind, "text": text, **data})
+    put({"id": key, "kind": kind, "text": text, **data})
     return key
+
+
+def put(item: dict):
+    """Hatırayı numarasıyla yazar (unutulan bir hatırayı geri getirirken de kullanılır)."""
+    with open_store() as store:
+        store.put(namespace(), item["id"], {k: v for k, v in item.items() if k != "id"})
 
 
 def recall(kind: str | None = None) -> list[dict]:

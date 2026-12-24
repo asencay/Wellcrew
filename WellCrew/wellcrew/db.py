@@ -160,6 +160,13 @@ def workouts_between(start, end):
                                (start, end)))
 
 
+def delete_records(workout_ids, meal_ids):
+    """Sohbette yazılan antrenman ve öğün kayıtlarını siler (geri alma)."""
+    with connect() as c:
+        c.executemany("DELETE FROM workouts WHERE id=?", [(i,) for i in workout_ids])
+        c.executemany("DELETE FROM meals WHERE id=?", [(i,) for i in meal_ids])
+
+
 def last_performance(name):
     with connect() as c:
         r = c.execute("SELECT * FROM workouts WHERE lower(name)=lower(?) AND weight_kg IS NOT NULL "
@@ -231,6 +238,14 @@ def save_checkin(date, soreness=None, stress=None, mood=None, note=""):
         c.execute("INSERT OR REPLACE INTO checkins VALUES (?,?,?,?,?)", (date, soreness, stress, mood, note))
 
 
+def restore_checkin(date, old: dict | None):
+    """Durum bildirimini önceki hâline döndürür (old yoksa siler)."""
+    with connect() as c:
+        c.execute("DELETE FROM checkins WHERE date=?", (date,))
+    if old:
+        save_checkin(**old)
+
+
 def get_checkin(date):
     with connect() as c:
         r = c.execute("SELECT * FROM checkins WHERE date=?", (date,)).fetchone()
@@ -295,15 +310,14 @@ def task_items(list_title=None):
         return _rows(c.execute("SELECT * FROM task_items ORDER BY id"))
 
 
-def set_task_done(item_id: int, done: bool) -> bool:
-    """Alışveriş listesindeki bir maddeyi işaretler ya da işareti kaldırır. Madde yoksa False döner."""
+def set_task_external(task_id, external_id):
     with connect() as c:
-        return c.execute("UPDATE task_items SET done=? WHERE id=?", (int(done), item_id)).rowcount > 0
+        c.execute("UPDATE task_items SET external_id=? WHERE id=?", (external_id, task_id))
 
 
-def delete_task_batch(batch_id):
+def delete_task_items(ids):
     with connect() as c:
-        c.execute("DELETE FROM task_items WHERE batch_id=?", (batch_id,))
+        c.executemany("DELETE FROM task_items WHERE id=?", [(i,) for i in ids])
 
 
 # --- eylem kaydı, geri bildirim, bellek --------------------------------------

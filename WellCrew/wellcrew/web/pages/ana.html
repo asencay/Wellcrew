@@ -23,7 +23,7 @@
     <a class="brand" href="/" aria-label="WellCrew ana sayfa"><!--MARK--><b>WellCrew</b></a>
     <nav class="navs" aria-label="Sayfalar"><a class="nv cur" aria-current="page" href="/">Ana sayfa</a><a class="nv" href="/takvim">Takvim</a><a class="nv" href="/ayarlar">Ayarlar</a></nav>
   </div>
-  <div class="top-r"><span class="smp" x-show="d.demo">Örnek veri</span><button class="lang" id="wc-lang" type="button">EN</button><!--ME--></div>
+  <div class="top-r"><button class="lang" id="wc-lang" type="button">EN</button><!--ME--></div>
 </header>
 
 <main class="lyt">
@@ -66,10 +66,11 @@
   <section class="cd">
     <div class="ch"><h2 class="disp">Bu hafta</h2></div>
     <ul class="wds">
-      <template x-for="w in d.cards.week.days" :key="w.wd"><li :class="w.state + (w.today ? ' td' : '')"><span x-text="w.wd"></span><b class="num"><span x-show="w.state !== 'done'" x-text="w.n"></span><span x-show="w.state === 'done'" aria-label="yapıldı"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></b></li></template>
+      <template x-for="w in d.cards.week.days" :key="w.wd"><li :class="[w.state, w.k && 'd-' + w.k, w.today && 'td'].filter(Boolean).join(' ')" :title="w.tip"><span x-text="w.wd"></span><b class="num"><span class="sr" x-text="w.tip"></span><span x-show="w.state !== 'done'" x-text="w.n"></span><svg x-show="w.state === 'done'" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg></b></li></template>
     </ul>
+    <p class="lgd"><span class="d-w">Kuvvet</span><span class="d-k">Kardiyo</span><span class="ww">Dolu: yapıldı, halka: planlandı</span></p>
     <template x-for="b in d.cards.week.bars" :key="b.label">
-      <div class="br"><p><span x-text="b.label"></span><b class="num" x-text="b.now + '/' + b.goal + (b.unit ? ' ' + b.unit : '')"></b></p><span class="bt" aria-hidden="true"><i :style="'--p: ' + Math.min(1, b.now / b.goal)"></i></span></div>
+      <div class="br"><p><span x-text="b.label"></span><b class="num" x-text="b.now + ' / ' + b.goal + (b.unit ? ' ' + b.unit : '')"></b></p><span class="bt" aria-hidden="true"><i :style="'--p: ' + Math.min(1, b.now / b.goal)"></i></span><p class="bs" x-text="b.sub"></p></div>
     </template>
   </section>
 </aside>
@@ -91,7 +92,7 @@
   <p class="sync" style="margin: 0" x-show="d.sync"><span class="sd" aria-hidden="true"></span><span>Saatten son veri</span><b class="num" x-text="d.sync"></b></p>
 
   <!-- Çekirdek: hazır olma skoru, ağır antrenman eşiği ve sekiz ajan -->
-  <div class="core" :class="coreCls">
+  <div class="core" :class="thinking ? 'think' : ''">
     <svg class="cs" width="320" height="320" viewBox="0 0 320 320" aria-hidden="true" style="position: absolute; inset: 0; overflow: visible">
       <defs><linearGradient id="arcg" x1="160" y1="26" x2="160" y2="294" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FA8A6A"></stop><stop offset="1" stop-color="#F0557D"></stop></linearGradient></defs>
       <circle class="halo" cx="160" cy="160" r="156" fill="none" stroke="#E5446D" stroke-width="2"></circle>
@@ -102,25 +103,20 @@
       <circle class="arcp" x-show="d.ready.score" cx="160" cy="160" r="134" fill="none" stroke="url(#arcg)" stroke-width="10" stroke-linecap="round" pathLength="100" :stroke-dasharray="(d.ready.score || 0) + ' 100'" transform="rotate(-90 160 160)"></circle>
       <g class="thr" :style="'transform: rotate(' + (d.ready.threshold * 3.6) + 'deg)'"><line x1="160" y1="15" x2="160" y2="41" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"></line></g>
       <g class="orb">
-        <circle class="agr" :class="agCls(0)" cx="160" cy="54" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(0)" cx="160" cy="54" r="4.5" style="animation-delay: 720ms; --c: var(--a0)"></circle>
-        <circle class="agr" :class="agCls(1)" cx="234.95" cy="85.05" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(1)" cx="234.95" cy="85.05" r="4.5" style="animation-delay: 790ms; --c: var(--a1)"></circle>
-        <circle class="agr" :class="agCls(2)" cx="266" cy="160" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(2)" cx="266" cy="160" r="4.5" style="animation-delay: 860ms; --c: var(--a2)"></circle>
-        <circle class="agr" :class="agCls(3)" cx="234.95" cy="234.95" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(3)" cx="234.95" cy="234.95" r="4.5" style="animation-delay: 930ms; --c: var(--a3)"></circle>
-        <circle class="agr" :class="agCls(4)" cx="160" cy="266" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(4)" cx="160" cy="266" r="4.5" style="animation-delay: 1000ms; --c: var(--a4)"></circle>
-        <circle class="agr" :class="agCls(5)" cx="85.05" cy="234.95" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(5)" cx="85.05" cy="234.95" r="4.5" style="animation-delay: 1070ms; --c: var(--a5)"></circle>
-        <circle class="agr" :class="agCls(6)" cx="54" cy="160" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(6)" cx="54" cy="160" r="4.5" style="animation-delay: 1140ms; --c: var(--a6)"></circle>
-        <circle class="agr" :class="agCls(7)" cx="85.05" cy="85.05" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.5"></circle><circle class="ag" :class="agCls(7)" cx="85.05" cy="85.05" r="4.5" style="animation-delay: 1210ms; --c: var(--a7)"></circle>
+        <circle class="ag" cx="160" cy="54" r="4.5" style="animation-delay: 720ms; --c: var(--a0)"></circle>
+        <circle class="ag" cx="234.95" cy="85.05" r="4.5" style="animation-delay: 790ms; --c: var(--a1)"></circle>
+        <circle class="ag" cx="266" cy="160" r="4.5" style="animation-delay: 860ms; --c: var(--a2)"></circle>
+        <circle class="ag" cx="234.95" cy="234.95" r="4.5" style="animation-delay: 930ms; --c: var(--a3)"></circle>
+        <circle class="ag" cx="160" cy="266" r="4.5" style="animation-delay: 1000ms; --c: var(--a4)"></circle>
+        <circle class="ag" cx="85.05" cy="234.95" r="4.5" style="animation-delay: 1070ms; --c: var(--a5)"></circle>
+        <circle class="ag" cx="54" cy="160" r="4.5" style="animation-delay: 1140ms; --c: var(--a6)"></circle>
+        <circle class="ag" cx="85.05" cy="85.05" r="4.5" style="animation-delay: 1210ms; --c: var(--a7)"></circle>
       </g>
     </svg>
     <div class="ctx">
-      <span class="ctl" x-text="coreTop"></span>
+      <span class="ctl">Hazır olma</span>
       <span class="ctn disp num" x-text="coreNumber"></span>
-      <span class="ctv" x-text="coreWord"></span>
-      <button class="rp" x-show="d.inside && d.replay.steps.length" :aria-pressed="step >= 0 ? 'true' : 'false'" @click="replay()">
-        <svg x-show="step >= 0" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2.5" width="9" height="9" rx="2" fill="currentColor"></rect></svg>
-        <svg x-show="step < 0" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7.5-4.5z" fill="currentColor"></path></svg>
-        <span x-text="step >= 0 ? 'Durdur' : 'Nasıl karar verdim?'"></span>
-      </button>
+      <span class="ctv" x-text="d.ready.word"></span>
     </div>
   </div>
 
@@ -130,9 +126,9 @@
     <template x-if="q && mode === 'ans'"><div class="you"><span><b>Sen:</b> <span x-text="q"></span></span><button class="yx" aria-label="Günün özetine dön" @click="toDay()"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></div></template>
     <div class="msg" :class="(msgLong ? 'long' : '') + (text.includes('\n') ? ' list' : '')" aria-live="polite">
       <template x-if="thinking"><span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="sr">Koç düşünüyor</span></span></template>
-      <template x-for="ln in lines" :key="ln.k"><p class="ln" :class="ln.li ? 'li' : ''"><template x-for="w in ln.words" :key="w.k"><span class="wd" :style="w.st" x-text="w.t"></span></template></p></template>
+      <template x-for="ln in lines" :key="ln.k"><p class="ln" :class="ln.cls"><template x-for="w in ln.words" :key="w.k"><span class="wd" :style="w.st" x-text="w.t"></span></template></p></template>
     </div>
-    <div class="act" :class="actHl ? 'hl' : ''" x-show="pill !== 'none'">
+    <div class="act" x-show="pill !== 'none'">
       <div class="lay" :class="pill === 'data' ? '' : 'off'" :aria-hidden="pill === 'data' ? 'false' : 'true'">
         <div class="pill"><span class="pi" style="background: var(--tint)"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4.5M7.5 9L12 4.5 16.5 9M5 14v4.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V14" fill="none" stroke="#B42752" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt">Apple Sağlık</span><a class="pb hl" href="/ayarlar#hesap">Verini ekle</a></div>
       </div>
@@ -140,7 +136,7 @@
         <div class="pill"><span class="pi" style="background: #ECE8F3"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M5.6 7.6l1.4 1.4M18.4 7.6L17 9M3 15h2.5M18.5 15H21M7.5 15a4.5 4.5 0 019 0M3 19h18" fill="none" stroke="#2A1F3D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt">Sabah kontrolü</span><button class="pb" @click="runMorning()" :disabled="busy"><span x-show="!busy">Şimdi yap</span><span class="dots" x-show="busy" aria-label="Koç çalışıyor"><i></i><i></i><i></i></span></button></div>
       </div>
       <div class="lay" :class="pill === 'moved' ? '' : 'off'" :aria-hidden="pill === 'moved' ? 'false' : 'true'">
-        <div class="pill"><span class="pi" style="background: #FBE9DE"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c0-5 3.6-8.5 8.5-8.5H19M15.5 3L19 6.5 15.5 10" fill="none" stroke="#C2500B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="act.pill"></span><button class="pb" @click="stopReplay(); pill = 'ask'">Geri al</button></div>
+        <div class="pill"><span class="pi" style="background: #FBE9DE"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c0-5 3.6-8.5 8.5-8.5H19M15.5 3L19 6.5 15.5 10" fill="none" stroke="#C2500B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="pt" x-text="act.pill"></span><button class="pb" x-show="act.canUndo" :disabled="busy" @click="askUndo()">Geri al</button></div>
       </div>
       <div class="lay" :class="pill === 'ask' ? '' : 'off'" :aria-hidden="pill === 'ask' ? 'false' : 'true'">
         <div class="pill" style="padding-left: 18px; gap: 8px"><span class="pt" style="margin-right: 4px">Neden?</span>
@@ -268,27 +264,25 @@
   </section>
 
   <section class="cd">
-    <div class="ch"><h2 class="disp">Koçun yaptıkları</h2></div>
+    <div class="ch"><h2 class="disp">Koçun yaptıkları</h2><button type="button" class="lnk" x-show="d.cards.done.length > ROWS" x-text="allDone ? 'Daha az' : 'Tümünü göster'" @click="allDone = !allDone"></button></div>
     <ul class="dn">
-      <template x-for="a in d.cards.done" :key="a.id">
-        <li :class="a.undone ? 'un' : ''"><span class="di" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path :d="a.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="dt"><b x-text="a.text"></b><span class="num" x-text="a.when + (a.undone ? ', geri aldın' : '')"></span></span></li>
+      <template x-for="a in allDone ? d.cards.done : d.cards.done.slice(0, ROWS)" :key="a.id">
+        <li :class="a.undone ? 'un' : ''"><span class="di" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path :d="a.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span class="dt"><b x-text="a.text.split(': ')[0]"></b><span class="dx" x-show="a.text.includes(': ')" x-text="a.text.split(': ').slice(1).join(': ')"></span><span class="num" x-text="a.when + (a.note ? ', ' + a.note : '')"></span></span><button type="button" class="lnk ub" x-show="a.canUndo" :disabled="busy" :aria-label="'Geri al: ' + a.text" @click="undo('diger', a.id)">Geri al</button></li>
       </template>
     </ul>
-    <p class="ce" x-show="!d.cards.done.length">Koç takviminde henüz bir değişiklik yapmadı.</p>
+    <p class="ce" x-show="!d.cards.done.length">Koçun yaptığı her iş burada yazar: takvim ve menü değişiklikleri, kaydettiği antrenman ve yemekler.</p>
   </section>
 
   <section class="cd">
-    <div class="ch"><h2 class="disp">Koçun bildikleri</h2><a class="lnk" href="/ayarlar#ogrenme">Düzenle</a></div>
-    <ul class="kn"><template x-for="k in d.cards.knows" :key="k.label"><li><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path :d="k.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span x-text="k.label"></span></li></template></ul>
+    <div class="ch"><h2 class="disp">Koçun bildikleri</h2><button type="button" class="lnk" x-show="d.cards.knows.length > ROWS" x-text="allKnows ? 'Daha az' : 'Tümünü göster'" @click="allKnows = !allKnows"></button></div>
+    <ul class="kn"><template x-for="k in allKnows ? d.cards.knows : d.cards.knows.slice(-ROWS)" :key="k.id"><li><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path :d="k.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span x-text="k.label"></span><button type="button" class="kx" :aria-label="'Unut: ' + k.label" title="Unut" :disabled="busy" @click="forget(k)"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button></li></template></ul>
     <p class="ce" x-show="!d.cards.knows.length">Kendinden söz et, aklında tutar: "Pazartesi akşamları futbol oynuyorum."</p>
   </section>
 </aside>
 
 </main>
 
-<footer class="wrap foot">
-  <div><span x-show="d.inside" x-text="d.model"></span><span x-show="d.demo">Örnek veri: sayılar gerçek değil.</span></div>
-</footer>
+<footer class="wrap foot"><a href="/yasal">Yasal metinler</a></footer>
 
 <template x-if="toast"><div class="toast" role="status" x-text="toast"></div></template>
 </div>

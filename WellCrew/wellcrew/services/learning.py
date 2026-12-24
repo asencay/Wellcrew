@@ -22,6 +22,8 @@ REASONS = {
     "diger": "Diğer (kendim yazacağım)",
 }
 NOT_COUNTED = {"replan"}          # yeniden planlamada sistemin kendi geri aldıkları oranı etkilemez
+# Planı değiştiren işler; sohbette yazılan kayıtlar ve hatıralar geri alma oranına girmez
+PLAN_ACTIONS = {"create_event", "move_event", "change_events", "create_tasks", "change_menu"}
 
 SLOTS = {"morning": "sabah", "afternoon": "öğleden sonra", "evening": "akşam"}
 OFFSET_STEP = -5                  # "iyi hissediyorum" her seferinde eşiği 5 puan düşürür
@@ -189,7 +191,7 @@ def undo_rate_by_week(actions=None) -> list[dict]:
     weeks = Counter()
     undone = Counter()
     for a in actions:
-        if a["undo_reason_code"] in NOT_COUNTED:
+        if a["undo_reason_code"] in NOT_COUNTED or a["action_type"] not in PLAN_ACTIONS:
             continue
         week = monday_of(date.fromisoformat(a["payload"].get("week_of") or a["ts"][:10])).isoformat()
         weeks[week] += 1

@@ -1,4 +1,5 @@
 # Uyku ve toparlanma: HRV, dinlenik nabız ve hafif hafta
+Kısa ad: Amerikan Uyku Tıbbı Akademisi ve spor bilimi araştırmaları
 
 Bu dosya, proje için hazırlanmış kısa bir Türkçe özettir. Ayrıntı ve kesin ifadeler için sondaki kaynaklara bakın.
 

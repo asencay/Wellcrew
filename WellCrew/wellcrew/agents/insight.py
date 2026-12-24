@@ -551,7 +551,7 @@ def direct_answer(text: str, tb, today: date, want: dict) -> str:
 
 def answer(text: str, tb, llm, today: date | None = None, want: dict | None = None) -> dict:
     """{reply, used_model, focus, sources}"""
-    from .checks import FOREIGN, PERSONA, SENTENCE, clean_citations, cited_sources, first_sentences, grounded
+    from .checks import FOREIGN, PERSONA, SENTENCE, clean_citations, first_sentences, grounded, with_sources
     from ..rag import format_context, get_kb, references
     today = today or clock.today()
     want = want or wants(text) or {"metrics": [], "exercise": None, "workouts": False, "overall": True}
@@ -561,7 +561,7 @@ def answer(text: str, tb, llm, today: date | None = None, want: dict | None = No
     hits = get_kb().search(text, k=2)
     if llm.is_fake:
         if hits and ADVICE.search(fold(text)):          # "uykumu nasıl iyileştirebilirim?": genel bilgi de ekle
-            code += " Genel bilgi: " + first_sentences(hits[0]["text"], 2) + " [1]\n\n" + cited_sources("[1]", hits)
+            code, _ = with_sources(code + " Genel bilgi: " + first_sentences(hits[0]["text"], 2) + " [1]", hits)
             return {"reply": code, "used_model": False, "focus": _focus_text(want), "sources": references(hits[:1])}
         return {"reply": code, "used_model": False, "focus": _focus_text(want), "sources": []}
     facts = {"veri": pack, "parçalar": format_context(hits) if hits else "", "soru": text, "hazır": code}
@@ -579,10 +579,5 @@ def answer(text: str, tb, llm, today: date | None = None, want: dict | None = No
     if len(kept) < 2:                     # cevabın çoğu sayı kontrolünden geçemedi: kodun cevabı
         return {"reply": code, "used_model": False, "focus": _focus_text(want), "sources": [], "raw": raw}
     reply = with_lead(" ".join(kept), *lead(want, pack, direct, text))
-    sources = []
-    if hits and re.search(r"\[\d\]", reply):
-        reply += "\n\n" + cited_sources(reply, hits)
-        sources = references(hits)
-    else:
-        reply = re.sub(r"\s?\[\d\]", "", reply)
-    return {"reply": reply, "used_model": True, "focus": _focus_text(want), "sources": sources}
+    reply, cited = with_sources(reply, hits)
+    return {"reply": reply, "used_model": True, "focus": _focus_text(want), "sources": references(hits) if cited else []}

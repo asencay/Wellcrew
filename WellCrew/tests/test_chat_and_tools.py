@@ -128,7 +128,8 @@ def test_health_questions_are_not_refused(tb, llm):
         assert s["intent"] == "question", msg
         assert "yardımcı olamıyorum" not in s["reply"] and "ilgili değil" not in s["reply"], msg
     s = head_coach.chat("Protein tozu gelişimimi etkiler mi?", tb, llm)
-    assert "Takviyeler" in s["reply"]             # yeni bilgi tabanı dosyası kaynak olarak gelir
+    assert s["reply"].endswith("Kaynak: Uluslararası Spor Beslenmesi Derneği (ISSN) görüşleri")
+    assert "[" not in s["reply"]                  # modelin [1] işaretleri kullanıcıya gitmez
 
 
 def test_general_sleep_question_is_not_a_data_question(tb, llm):

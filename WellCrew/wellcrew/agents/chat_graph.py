@@ -22,7 +22,8 @@ from .calendar_agent import CalendarAgent
 
 HELP = ("Kendi verilerini sorabilirsin ('dün kaç adım attım?', 'bu hafta nasıl uyudum?'), yaptığın antrenmanı ya da "
         "yediğini yazabilirsin ('squat 80 kg 5x5 yaptım', 'öğlen mercimek çorbası içtim'), nasıl hissettiğini "
-        "söyleyebilirsin ('bacaklarım çok ağrıyor'), benden bir iş isteyebilirsin ('yarınki antrenmanı akşam 8'e al') "
+        "söyleyebilirsin ('bacaklarım çok ağrıyor'), benden bir iş isteyebilirsin ('yarınki antrenmanı akşam 8'e al', "
+        "'bugünün menüsünü değiştir') "
         "ya da soru sorabilirsin ('günde ne kadar protein almalıyım?'). 'Haftamı planla' dersen haftalık planı "
         "hazırlarım.")
 THANKS = re.compile(r"teşekkür|sağ ?ol|eyvallah")
@@ -111,32 +112,35 @@ def build(tb, llm, today: date, store=None):
 
     def log(s):
         r = log_agent.handle(s["text"], tb, llm, today)
-        return {"reply": r["reply"], "trace": [f"Kayıt ajanı: {'kaydetti' if r['saved'] else 'kaydetmedi'}."]}
+        return {"reply": r["reply"], "action_ids": r.get("action_ids", []),
+                "trace": [f"Kayıt ajanı: {'kaydetti' if r['saved'] else 'kaydetmedi'}."]}
 
     def checkin(s):
         scores = {k: v for k, v in recovery.parse_checkin(s["text"], llm).items() if v is not None}
         if not scores:
             return {"reply": "Nasıl hissettiğini tam anlayamadım, o yüzden bir şey kaydetmedim. " + HELP,
                     "trace": ["Toparlanma ajanı: mesajda kas ağrısı, stres ya da enerji bilgisi bulamadı."]}
-        old = tb.call("health", "get_checkin", day=day)["checkin"] or {}
-        merged = {k: scores.get(k, old.get(k)) for k in ("soreness", "stress", "mood")}
+        old = tb.call("health", "get_checkin", day=day)["checkin"]
+        merged = {k: scores.get(k, (old or {}).get(k)) for k in ("soreness", "stress", "mood")}
         offset = learning.constraints()["readiness_offset"]
         before = recovery.readiness(today, tb, offset)["score"]
         tb.call("health", "save_checkin", day=day, note=s["text"], **merged)
         r = recovery.readiness(today, tb, offset)
         given = [f"{label} {merged[key]}/5" for key, label in (("soreness", "kas ağrısı"), ("stress", "stres"),
                                                                ("mood", "enerji ve ruh hâli")) if merged.get(key)]
+        saved = db.log_action("sohbet", "Toparlanma ajanı", "checkin", f"Nasıl hissettiğini not ettim: {', '.join(given)}",
+                              "Sohbette sen yazdın.", {"day": day, "old": old, "week_of": day})
         reply = f"Durum bildirimini kaydettim: {', '.join(given)}. Bugünkü hazırlık skorun {r['score']}/100"
         reply += (f" (bildiriminden önce {before}/100 idi; ana sayfada)." if before not in (None, r["score"])
                   else " (ana sayfada).")
         trace = [f"Toparlanma ajanı: durum bildirimini kaydetti, hazırlık skoru {r['score']}."]
         if not r["low"]:
-            return {"reply": reply, "trace": trace}
+            return {"reply": reply, "action_ids": [saved], "trace": trace}
         from .head_coach import morning                           # skor düştü: sabah kontrolü yeniden yapılır
         result = morning(today, tb, llm, force=True)
         reply += (" Bu yüzden " + "; ".join(result["done"]) + ". Beğenmezsen geri alabilirsin." if result["done"]
                   else " Bugün ağır bir antrenmanın yok; planın aynı kalıyor, kendini zorlama.")
-        return {"reply": reply, "action_ids": result["action_ids"],
+        return {"reply": reply, "action_ids": result["action_ids"] or [saved],
                 "trace": trace + ["Baş Koç: skor düşük olduğu için sabah kontrolünü yeniden çalıştırdı."]}
 
     def question(s):

@@ -28,13 +28,13 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import accounts, clock, config, db, memory, scheduler
-from ..agents import goal_advice, head_coach, morning_graph, recovery
+from .. import accounts, clock, config, db, scheduler
+from ..agents import goal_advice, head_coach
 from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
 from .. import dashboard as dash
-from . import antrenman, auth, cards, gecmis, graphs, hedef, i18n
+from . import antrenman, auth, cards, gecmis, hedef, i18n
 from . import ayarlar as ayarlar_view
 from . import takvim as takvim_view
 from . import views
@@ -160,7 +160,7 @@ def _watch_model(stop: threading.Event):
 def llm():
     """Model hazırsa gerçek modeli (EVREN ya da Ollama), değilse kural tabanlı yedeği verir. Durumu arka plandaki
     kontrol bilir (_watch_model); sunucu yeni açıldıysa ilk kontrol en fazla 3 saniye beklenir."""
-    if config.FAKE_LLM or db.get_setting("force_fake_llm", False):
+    if config.FAKE_LLM:
         return FakeLLM()
     if not _status_ready.is_set():
         _status_ready.wait(timeout=3)
@@ -202,14 +202,12 @@ def api_goal_advice(body: hedef.AdviceIn):
 
 @app.get("/takvim", response_class=HTMLResponse)
 def takvim_page(request: Request):
-    return page(request, "takvim", takvim_view.takvim(toolbox(), llm(), 0))
+    return page(request, "takvim", takvim_view.takvim(toolbox()))
 
 
 @app.get("/ayarlar", response_class=HTMLResponse)
 def ayarlar_page(request: Request):
-    data = ayarlar_view.ayarlar(_status.get("ok"))
-    if data["inside"]:
-        data["flow"] = graphs.view(clock.today())
+    data = ayarlar_view.ayarlar()
     if config.AUTH:
         data["account"] = auth.account_view(request, auth.current_user(request))
     return page(request, "ayarlar", data)
@@ -236,7 +234,7 @@ def health():
 @app.get("/api/ana")
 def ana_data() -> dict:
     tb = toolbox()
-    return {**views.ana(tb, llm()), "cards": cards.view(tb)}
+    return {**views.ana(tb), "cards": cards.view(tb)}
 
 
 class ChatIn(BaseModel):
@@ -258,6 +256,7 @@ def api_chat(body: ChatIn, request: Request):
 
 class UndoIn(BaseModel):
     reason: str
+    also: list[int] = []            # aynı cevapla yapılan ve birlikte geri alınacak diğer işler
 
 
 @app.post("/api/actions/{action_id}/undo")
@@ -265,15 +264,13 @@ def api_undo(action_id: int, body: UndoIn):
     if body.reason not in learning.REASONS:
         raise HTTPException(400, "Bilinmeyen neden.")
     tb, model = toolbox(), llm()
-    res = actions.undo(action_id, body.reason, "", tb, model)
+    res = actions.undo(action_id, body.reason, "", tb, model, body.also)
     if not res["ok"]:
         raise HTTPException(409, res["message"])
-    today = clock.today()
-    ready = recovery.readiness(today, tb, learning.constraints()["readiness_offset"])
-    state = views.coach(today, ready)
-    state["text"] = dash.relative(res["message"], today)       # "16 Aralık Çarşamba" -> "yarın"
-    return {"message": state["text"], "coach": state, "ready": views.ready_view(ready),
-            "chips": views.chips(state["state"], state.get("kind")), "cards": cards.view(tb)}
+    data, message = ana_data(), dash.relative(res["message"], clock.today())      # "16 Aralık Çarşamba" -> "yarın"
+    if data["coach"].get("actionId") == action_id:         # günün kararı geri alındı: mesajın yerine bu yazar
+        data["coach"]["text"] = message
+    return {"message": message, "page": data}
 
 
 class WaterIn(BaseModel):
@@ -284,7 +281,7 @@ class WaterIn(BaseModel):
 def api_water(body: WaterIn):
     today = clock.today().isoformat()
     db.add_water(today, body.ml, source="demo" if db.demo_mode() else "app")
-    data = views.ana(toolbox(), llm())
+    data = views.ana(toolbox())
     tile = next(t for t in data["right"] + data["more"] if t["key"] == "water")
     return {"tile": tile, "history": data["history"]["water"]}
 
@@ -303,7 +300,7 @@ def api_morning():
 
 @app.get("/api/takvim")
 def api_takvim(week: int = Query(default=0, ge=0, le=1)):
-    return takvim_view.takvim(toolbox(), llm(), week)
+    return takvim_view.takvim(toolbox(), week)
 
 
 # Takvim > Antrenmanlarım: yapılan antrenmanların kaydı (hareket, set, tekrar, kg; kardiyoda süre, mesafe)
@@ -322,29 +319,27 @@ def api_delete_workout(workout_id: int):
     return antrenman.delete_workout(workout_id)
 
 
-# Takvime elle ekleme: kullanıcının kendi etkinliği ya da antrenmanı; cevap o haftanın takvimi
+# Takvime elle ekleme ve düzenleme; cevap o haftanın takvimi
 @app.post("/api/etkinlik")
 def api_add_event(body: antrenman.EventIn):
-    day = antrenman.add_event(body)
+    return _calendar_of(antrenman.add_event(body))
+
+
+@app.post("/api/etkinlik/{event_id}")
+def api_edit_event(event_id: str, body: antrenman.EventIn):
+    return _calendar_of(antrenman.edit_event(event_id, body))
+
+
+def _calendar_of(day: str) -> dict:
+    """Etkinliğin gününün olduğu haftanın takvimi."""
     week = antrenman.week_of(day)
-    return {"week": week, "date": day, "page": takvim_view.takvim(toolbox(), llm(), week)}
+    return {"week": week, "date": day, "page": takvim_view.takvim(toolbox(), week)}
 
 
 @app.post("/api/etkinlik/{event_id}/sil")
 def api_delete_event(event_id: str, week: int = Query(default=0, ge=0, le=1)):
     antrenman.delete_event(event_id)
-    return {"page": takvim_view.takvim(toolbox(), llm(), week)}
-
-
-class ShopIn(BaseModel):
-    done: bool
-
-
-@app.post("/api/shopping/{item_id}")
-def api_shopping(item_id: int, body: ShopIn):
-    if not db.set_task_done(item_id, body.done):
-        raise HTTPException(404, "Bu madde listede yok.")
-    return {"ok": True}
+    return {"page": takvim_view.takvim(toolbox(), week)}
 
 
 class WeeklyIn(BaseModel):
@@ -360,53 +355,28 @@ def api_weekly(body: WeeklyIn):
         r = head_coach.weekly(today, tb, model, clock.monday_of(today) + timedelta(days=7 * week))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(503, "Haftalık plan şu an yapılamadı. Biraz sonra tekrar dene.") from e
-    return {"summary": r.get("summary", ""), "page": takvim_view.takvim(tb, model, week)}
+    return {"summary": r.get("summary", ""), "page": takvim_view.takvim(tb, week)}
 
 
 # --- ayarlar sayfasının istekleri ------------------------------------------------------------------
-
-class AgentIn(BaseModel):
-    name: str
-    on: bool
-
-
-@app.post("/api/agents")
-def api_agents(body: AgentIn):
-    try:
-        morning_graph.set_agent(body.name, body.on)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    return {"agents": ayarlar_view.agents()}
-
 
 class SwitchIn(BaseModel):
     on: bool
 
 
-@app.post("/api/memory")
-def api_memory(body: SwitchIn):
-    db.set_setting("memory_enabled", body.on)
-    return {"memory": learning.memory_enabled()}
+@app.post("/api/kendiliginden")
+def api_acts_alone(body: SwitchIn):
+    """Koç takvimi kendiliğinden değiştirebilsin mi? Kapalıyken yalnız önerir (morning_graph.acts_alone)."""
+    db.set_setting("acts_alone", body.on)
+    return {"on": body.on}
 
 
-@app.post("/api/rules/{rule_id}/forget")
-def api_forget_rule(rule_id: str):
-    if not memory.forget(rule_id):
+@app.post("/api/bildikleri/{memory_id}/unut")
+def api_forget(memory_id: str):
+    """Koçun bildiklerinden birini siler (ana sayfadaki kart)."""
+    if not cards.forget(memory_id):
         raise HTTPException(404, "Bu kayıt yok.")
-    return {"rules": ayarlar_view.learned()}
-
-
-class ModelIn(BaseModel):
-    mode: str
-
-
-@app.post("/api/model")
-def api_model(body: ModelIn):
-    try:
-        ayarlar_view.set_model(body.mode)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    return ayarlar_view.model_view(_status.get("ok"))
+    return {"page": ana_data()}
 
 
 @app.post("/api/profile")

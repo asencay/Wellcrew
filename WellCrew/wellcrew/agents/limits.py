@@ -7,7 +7,7 @@ planı da buna göre yapılır. Kullanıcı "dizim iyileşti" yazınca ya da Aya
 import re
 from datetime import date, timedelta
 
-from .. import catalog, db
+from .. import catalog, clock, db
 from ..rule_parser import fold
 from ..services import learning
 from . import training
@@ -47,8 +47,9 @@ def report(area: str, tb, today: date) -> dict:
             swaps.update(changes)
     name = catalog.AREAS[area]
     if not edits:
+        action = _log(area, f"{name} bölgeni not ettim; planlarında bu bölgeyi zorlamam")
         return {"reply": f"{name} bölgeni not ettim. Takvimindeki antrenmanlarda bu bölgeyi zorlayan bir hareket yok; "
-                         f"sonraki planları da buna göre yaparım. {STOP_NOTE}", "action_ids": []}
+                         f"sonraki planları da buna göre yaparım. {STOP_NOTE}", "action_ids": [action]}
     summary = f"{len(edits)} antrenmandan {name.lower()} bölgeni zorlayan hareketleri çıkardım"
     action = calendar.change_many(edits, summary, f"{name} bölgenin zorlandığını söyledin.", limitation=area)
     lines = "\n".join(f"- {old}: yerine {new}" if new else f"- {old}: çıkarıldı" for old, new in swaps.items())
@@ -59,5 +60,11 @@ def report(area: str, tb, today: date) -> dict:
 def healed(area: str) -> dict:
     left = [a for a in db.get_profile()["limitations"] or [] if a != area]
     db.save_profile({"limitations": left})
+    action = _log(area, f"{catalog.AREAS[area]} bölgesi için kısıtlamayı kaldırdım", healed=True)
     return {"reply": f"Sevindim! {catalog.AREAS[area]} bölgesi için kısıtlamayı kaldırdım. Gelecek haftanın planında bu "
-                     "bölgeyi çalıştıran hareketler yeniden olur; hafif bir ağırlıkla başla.", "action_ids": []}
+                     "bölgeyi çalıştıran hareketler yeniden olur; hafif bir ağırlıkla başla.", "action_ids": [action]}
+
+
+def _log(area: str, summary: str, healed=False) -> int:
+    return db.log_action("sohbet", "Antrenman ajanı", "limitation", summary, "Sen söyledin.",
+                         {"limitation": area, "healed": healed, "week_of": clock.today().isoformat()})

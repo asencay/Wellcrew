@@ -5,7 +5,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from wellcrew import clock, config, dashboard, db
+from wellcrew import clock
 from wellcrew.agents import head_coach, safety
 from wellcrew.services import demo_data
 from wellcrew.web import i18n
@@ -73,18 +73,15 @@ def test_codes_and_addresses_are_not_translated():
 
 
 @pytest.mark.parametrize("scenario", ["dusuk_gun", "kacirilan"])
-def test_no_turkish_left_on_the_site(scenario, client, tb, llm, monkeypatch):
+def test_no_turkish_left_on_the_site(scenario, client, tb, llm):
     demo_data.load(scenario, toolbox=tb, llm=llm)
     head_coach.morning(clock.today(), tb, llm, force=True)
     for path in ("/", "/takvim", "/ayarlar", "/hedef"):
         assert turkish_left(page(client, path)) == [], path
-    for provider in ("ollama", "api"):                         # Ayarlar > Yapay zekâ ikisinde farklı yazar
-        monkeypatch.setattr(config, "LLM_PROVIDER", provider)
-        assert turkish_left(page(client, "/ayarlar")) == [], provider
     for question in QUESTIONS:
         r = client.post("/api/chat", json={"text": question}, headers=H).json()
-        steps = i18n.translate(dashboard.steps(db.last_run("chat")), llm)                  # Ayarlar > Ajan grafiği
-        assert turkish_left({"reply": r["reply"], "action": r["action"], "steps": steps}) == [], question
+        assert turkish_left({"reply": r["reply"], "action": r["action"]}) == [], question
+        assert turkish_left(r["page"]["cards"]) == [], question
 
 
 def test_model_translates_the_rest_once_and_must_keep_the_numbers():

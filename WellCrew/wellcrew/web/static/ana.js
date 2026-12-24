@@ -26,10 +26,11 @@ document.addEventListener("alpine:init", () => {
     reply: "",
     chatAct: null,      // sohbette yapılan değişiklik (cevabın altında "Geri al" ile görünür)
     msgK: 0,            // mesaj her değişince artar; kelimeler yeniden belirir
-    step: -1,           // "Nasıl karar verdim?" oynarken adımın sırası
     adds: 0,            // bu ziyarette eklenen su bardağı sayısı
     waterShown: 0,
     missOpen: false,
+    ROWS: 5,            // "Koçun yaptıkları" ve "Koçun bildikleri" kartlarında ilk görünen satır sayısı
+    allDone: false, allKnows: false,
     missK: 0,
     _timers: [],
 
@@ -82,22 +83,12 @@ document.addEventListener("alpine:init", () => {
       window.addEventListener("resize", fit);
     },
 
-    // --- çekirdek ve ajanlar ------------------------------------------------------------------
-    get curStep() { return this.step >= 0 ? this.d.replay.steps[this.step] : null; },
-    get coreTop() { return this.curStep ? this.d.replay.time : "Hazır olma"; },
+    // --- çekirdek -----------------------------------------------------------------------------
     get coreNumber() { return this.d.ready.score == null ? "–" : String(this.shown); },
-    get coreWord() { return this.curStep ? this.curStep.name : this.d.ready.word; },
-    get coreCls() { return (this.thinking ? "think" : "") + (this.curStep && this.curStep.arc ? " s1" : ""); },
-    agCls(i) {
-      if (this.curStep && this.curStep.agent === i) return "lit";
-      return (this.d.agentsOff || []).includes(i) ? "off" : "";   // Ayarlar'da kapatılan ajan sönük durur
-    },
-    get actHl() { return !!(this.curStep && this.curStep.pill); },
 
-    // --- mesaj: günün özeti, koçun cevabı ya da oynatılan adım ---------------------------------
+    // --- mesaj: günün özeti ya da koçun cevabı -------------------------------------------------
     get text() {
       if (this.thinking) return "";
-      if (this.curStep) return this.curStep.text;
       if (this.mode === "ans") return this.reply;
       return this.d.coach.text;
     },
@@ -110,7 +101,7 @@ document.addEventListener("alpine:init", () => {
       return raw.map((l, li) => {
         const isLi = /^[-•]\s+/.test(l);
         const words = l.replace(/^[-•]\s+/, "").split(/\s+/).map((t, wi) => ({ t, k: wi, st: "animation-delay: " + Math.round(base + (n++) * gap) + "ms" }));
-        return { k: this.msgK + "-" + li, li: isLi, words };
+        return { k: this.msgK + "-" + li, cls: isLi ? "li" : /^(Kaynak|Source):/.test(l) ? "src" : "", words };
       });
     },
 
@@ -118,10 +109,7 @@ document.addEventListener("alpine:init", () => {
     slot(side, i) { return (side === "L" ? this.d.left : this.d.right)[i] || null; },
     flowCls(side, i) { const t = this.slot(side, i); return t ? this.tileCls(t.key) + (t.waiting ? " wt" : "") : ""; },
     flowSt(side, i) { const t = this.slot(side, i); return t ? "color: " + t.color : ""; },
-    tileCls(key) {
-      if (this.sel === key) return "on";
-      return this.curStep && this.curStep.hl.includes(key) ? "hl" : "";
-    },
+    tileCls(key) { return this.sel === key ? "on" : ""; },
     tileSt(side, i, t) {
       return "--c: " + t.color + "; " + (side === "L" ? "left" : "right") + ": 0px; top: " + SLOT_TOP[i] + "px; animation-delay: " + SLOT_DELAY[side][i] + "ms";
     },
@@ -245,21 +233,39 @@ document.addEventListener("alpine:init", () => {
     },
 
     // --- koçun kararını geri alma ve sabah kontrolü -------------------------------------------
-    async undo(code) {
+    // Mesajın altındaki düğme: nedeni sorulacak bir iş değilse hemen geri alınır
+    askUndo() { if ((this.act.reasons || []).length) this.pill = "ask"; else this.undo("diger"); },
+    // id verilmezse mesajın altındaki iş; verilirse "Koçun yaptıkları" kartındaki satır
+    async undo(code, id) {
       if (this.busy) return;
       this.busy = true;
-      this.stopReplay();
+      const shown = this.act.actionId;
       try {
-        const r = await this.post("/api/actions/" + this.act.actionId + "/undo", { reason: code });
-        if (this.mode === "ans") this.reply = r.message;
-        else this.d.coach = r.coach;
-        this.d.ready.threshold = r.ready.threshold;
-        this.d.chips = r.chips;
-        this.d.cards = r.cards;
-        this.pill = "undone";
-        this.msgK++;
+        const r = await this.post("/api/actions/" + (id || shown) + "/undo", { reason: code, also: id ? [] : this.act.also || [] });
+        this.merge(r.page);
+        if (!id || id === shown) {
+          if (this.mode === "ans") this.reply = r.message;
+          this.pill = "undone";
+          this.msgK++;
+        } else {
+          if (this.mode === "day") { this.setPill(); this.msgK++; }
+          this.say(r.message);
+        }
       } catch (e) {
-        this.pill = "moved";
+        if (!id) this.pill = "moved";
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    async forget(k) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const r = await this.post("/api/bildikleri/" + encodeURIComponent(k.id) + "/unut");
+        this.merge(r.page);
+        this.say("Unuttum: " + k.label);
+      } catch (e) {
         this.say(e.message);
       } finally {
         this.busy = false;
@@ -299,30 +305,10 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    // --- "Nasıl karar verdim?" ------------------------------------------------------------------
-    replay() {
-      if (this.step >= 0) { this.stopReplay(); return; }
-      const steps = this.d.replay.steps;
-      if (!steps.length) return;
-      this.toDay();
-      const go = (i) => {
-        if (i >= steps.length) { this._rp = null; this.step = -1; this.msgK++; return; }
-        this.step = i; this.msgK++;
-        this._rp = this.later(Math.max(1800, 700 + steps[i].text.split(" ").length * 140), () => go(i + 1));
-      };
-      go(0);
-    },
-    stopReplay() {
-      clearTimeout(this._rp);
-      this._rp = null;
-      if (this.step >= 0) { this.step = -1; this.msgK++; }
-    },
-
     // --- koça soru ---------------------------------------------------------------------------
     async ask(text) {
       text = (text || "").trim();
       if (!text || this.thinking) return;
-      this.stopReplay();
       this.q = text; this.input = ""; this.mode = "ans"; this.reply = ""; this.chatAct = null; this.thinking = true; this.msgK++;
       this.setPill();
       this.showMessage();
@@ -363,7 +349,7 @@ document.addEventListener("alpine:init", () => {
         });
       }
       for (const k of Object.keys(fresh.history)) if (!same(this.d.history[k], fresh.history[k])) this.d.history[k] = fresh.history[k];
-      for (const k of ["ready", "missing", "chips", "replay", "sync", "cards"]) if (!same(this.d[k], fresh[k])) this.d[k] = fresh[k];
+      for (const k of ["ready", "missing", "chips", "sync", "cards"]) if (!same(this.d[k], fresh[k])) this.d[k] = fresh[k];
       if (!same(this.d.coach, fresh.coach)) this.d.coach = fresh.coach;
       if (this.d.ready.score != null) this.shown = this.d.ready.score;
     },

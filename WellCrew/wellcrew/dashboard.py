@@ -9,31 +9,6 @@ from .metrics import BY_KEY
 
 DAY_NAMES = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 
-# Ajanların adı (izdeki satırlar bu adla başlar), Ayarlar > Ajanlar'daki kısa adı ve ikonu.
-AGENTS = [("Baş Koç", "Baş Koç", "sparkles"), ("Kayıt ajanı", "Kayıt", "notebook-pen"),
-          ("Toparlanma ajanı", "Toparlanma", "heart-pulse"), ("Takvim ajanı", "Takvim", "calendar"),
-          ("Antrenman ajanı", "Antrenman", "dumbbell"), ("Beslenme ajanı", "Beslenme", "salad"),
-          ("Veri ajanı", "Veri", "chart-line"), ("Güvenlik denetçisi", "Güvenlik", "shield-check")]
-
-
-def agent_of(line: str) -> tuple[int | None, str]:
-    """İzdeki satırın hangi ajana ait olduğunu bulur: (AGENTS içindeki sırası, satırın geri kalanı)."""
-    for i, (name, _, _) in enumerate(AGENTS):
-        if line.startswith(name):
-            return i, line[len(name):].lstrip(" :")
-    return None, line
-
-
-def steps(rows: list[dict]) -> list[dict]:
-    """Ajan günlüğünün satırları ekranda gösterilecek hâliyle: saat, hangi ajan, ne yaptı, kaç milisaniye sürdü."""
-    out = []
-    for r in rows:
-        i, text = agent_of(r["text"])
-        out.append({"time": r["ts"][11:16], "agent": i or 0, "name": AGENTS[i or 0][0], "text": cap(text),
-                    "node": r["node"], "ms": r["ms"]})
-    return out
-
-
 relative = clock.relative     # "25 Kasım Çarşamba 16:30" -> "yarın 16:30" (web arayüzü dash.relative diye kullanır)
 
 

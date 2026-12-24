@@ -2,21 +2,34 @@
 
 start  "Başlarken": yeni kullanıcıya sırayla ne yapacağını gösterir (hedef, veri, ilk hafta, ilk antrenman)
 next   sıradaki antrenman: günü, saati ve hareketleri
-week   bu hafta: yapılan ve planlanan günler, antrenman ve hareket hedefi
+week   bu hafta: yapılan ve kalan kuvvet ve kardiyo günleri, antrenman ve hareket hedefi
 menu   bugünün menüsü
 done   koçun son yaptıkları (kendi kararıyla, sohbette ya da pazar planında)
 knows  koçun kullanıcı hakkında bildikleri (uzun süreli hafıza)
 """
 from datetime import date, timedelta
 
-from .. import catalog, clock, db
-from ..agents import training
+from .. import catalog, clock, db, memory
+from ..agents import limits, training
 from ..dashboard import DAY_NAMES, cap, relative
-from . import ayarlar, takvim
+from ..services import actions, learning
+from . import takvim
+
+# ikonlar: 24x24, çizgi
+ICON = {
+    "pen": "M5 19l1.2-4.3 9.4-9.4a1.9 1.9 0 0 1 2.7 0l.4.4a1.9 1.9 0 0 1 0 2.7l-9.4 9.4zM13.6 7.2l3.2 3.2",
+    "gauge": "M4.5 16.5a7.5 7.5 0 1 1 15 0M12 16.5l3.2-4.2",
+    "cal": "M6.5 5.5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM4.5 10h15M9 3.5v4M15 3.5v4",
+    "dumb": "M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10",
+    "shield": "M12 3.5l7 2.8v5c0 4.3-2.9 7.6-7 9.2-4.1-1.6-7-4.9-7-9.2v-5zM9.2 12l2 2 3.8-4",
+    "clock": "M12 7.5V12l3 2M12 20.5a8.5 8.5 0 1 1 0-17 8.5 8.5 0 0 1 0 17z",
+    "bowl": "M4 11.5h16a8 8 0 0 1-16 0zM9.5 8c0-1.4 1-1.9 1-3.3M13.5 8c0-1.4 1-1.9 1-3.3",
+}
 
 START_DAYS = 5        # koç "normalini" bilmek için en az bu kadar günlük veri ister
-DONE_ROWS = 4
-KIND_ICON = {"move_event": "cal", "change_events": "dumb", "create_event": "cal", "create_tasks": "bowl"}
+DONE_ROWS = 30         # kartta ilk 5'i görünür, "Tümünü göster" hepsini açar
+KIND_ICON = {"change_events": "dumb", "create_tasks": "bowl", "change_menu": "bowl", "log": "pen", "remember": "pen",
+             "forget": "pen", "checkin": "gauge", "limitation": "shield"}         # diğerleri takvim
 
 
 def view(tb) -> dict:
@@ -76,26 +89,45 @@ def next_workout(events: list[dict], plan: dict | None, today: date, now: str) -
 
 
 def week(events: list[dict], today: date) -> dict:
-    """Haftanın yedi günü ve iki hedef: antrenman günü sayısı ile hareket dakikası."""
+    """Haftanın yedi günü ve iki hedef. Günün halkası doluysa antrenman yapıldı, boşsa planlandı; rengi türünü
+    gösterir (w kuvvet, k kardiyo). Yapılanlar antrenman kayıtlarından, planlananlar takvimden gelir."""
     monday = clock.monday_of(today)
-    sunday = (monday + timedelta(days=6)).isoformat()
-    workouts = db.workouts_between(monday.isoformat(), today.isoformat())
-    trained = {w["date"] for w in workouts}
-    planned = {e["start"][:10] for e in events if takvim.kind_of(e) in ("w", "k") and e.get("intensity") != "iptal"}
-    days = []
+    did, plan = {"w": set(), "k": set()}, {"w": {}, "k": {}}
+    for w in db.workouts_between(monday.isoformat(), today.isoformat()):
+        did["w" if w.get("sets") else "k"].add(w["date"])
+    for e in events:
+        if e["start"][:10] < (monday + timedelta(days=7)).isoformat() and e.get("intensity") != "iptal":
+            kind = takvim.kind_of(e)
+            if kind in plan:
+                kind = kind if e["created_by_agent"] else "k"
+                plan[kind].setdefault(e["start"][:10], takvim.label(e["title"]))
+
+    days, left, missed = [], [], []
     for i in range(7):
         d = monday + timedelta(days=i)
-        iso = d.isoformat()
-        state = "done" if iso in trained else "plan" if iso in planned and d >= today else ""
-        days.append({"wd": DAY_NAMES[i], "n": d.day, "today": d == today, "state": state})
-    strength = {e["start"][:10] for e in events if takvim.kind_of(e) == "w" and e["start"][:10] <= sunday}
-    lifted = {w["date"] for w in workouts if w.get("sets")}
+        iso, kind, state, tip = d.isoformat(), "", "", "Dinlenme günü"
+        for k, word in (("w", "Kuvvet"), ("k", "Kardiyo")):
+            if state:
+                break
+            if iso in did[k]:
+                kind, state, tip = k, "done", f"{word} yapıldı"
+            elif iso in plan[k] and d >= today:
+                kind, state, tip = k, "plan", f"Planlanan: {plan[k][iso]}"
+        if iso in plan["w"] and iso not in did["w"]:
+            name = f"{plan['w'][iso]} ({'bugün' if d == today else clock.WEEKDAYS[i].lower()})"
+            (left if d >= today else missed).append(name)
+        days.append({"wd": DAY_NAMES[i], "n": d.day, "today": d == today, "k": kind, "state": state, "tip": tip})
 
-    before = active_minutes(monday - timedelta(days=7), monday - timedelta(days=1))
-    bars = [{"label": "Hareket", "now": active_minutes(monday, today), "unit": "dk",
-             "goal": training.aerobic_goal(db.get_profile(), before)}]
-    if strength:
-        bars.insert(0, {"label": "Kuvvet antrenmanı", "now": len(lifted), "goal": len(strength | lifted), "unit": ""})
+    missed = missed[len(did["w"] - set(plan["w"])):]            # başka bir günde yapılan antrenman eksiği kapatır
+    bars, before = [], active_minutes(monday - timedelta(days=7), monday - timedelta(days=1))
+    if plan["w"]:
+        sub = [f"Kalan: {', '.join(left)}"] if left else ["Bu haftanın kuvvet antrenmanları bitti"]
+        sub += [f"Yapılmadı: {', '.join(missed)}"] if missed else []
+        bars.append({"label": "Kuvvet antrenmanı", "now": len(did["w"]), "unit": "", "sub": ". ".join(sub),
+                     "goal": len(did["w"]) + len(left) + len(missed)})
+    now, goal = active_minutes(monday, today), training.aerobic_goal(db.get_profile(), before)
+    bars.append({"label": "Haftalık hareket", "now": now, "goal": goal, "unit": "dk",
+                 "sub": f"Hedefe {goal - now} dk kaldı" if now < goal else "Hedefe ulaştın"})
     return {"days": days, "bars": bars}
 
 
@@ -109,27 +141,71 @@ def active_minutes(first: date, last: date) -> int:
 # --- koçun yaptıkları ve bildikleri ---------------------------------------------------------------------
 
 def coach_did(today: date) -> list[dict]:
-    """Koçun son değişiklikleri, yeniden eskiye. Pazar planının onlarca adımı tek satırda özetlenir."""
+    """Koçun yaptığı her iş, yeniden eskiye: takvim ve menü değişiklikleri, yazdığı kayıtlar, aklında tuttukları.
+    Pazar planının onlarca adımı tek satırdır; ondan yalnız kullanıcının geri aldıkları ayrıca görünür."""
     rows, planned = [], set()
-    for a in db.list_actions(120):
-        if a["routine"] == "pazar":
-            if a["payload"].get("week_of") in planned:
-                continue
-            planned.add(a["payload"].get("week_of"))
-            text, icon = "Haftanı planladım: antrenman, menü ve alışveriş listesi", "cal"
-        elif a["status"] == "undone" and a.get("undo_reason_code") == "linked":
+    for a in db.list_actions(300):
+        undone, week = a["status"] == "undone", a["payload"].get("week_of")
+        if a["undo_reason_code"] == "replan" or (a["undo_reason_code"] == "linked" and a["routine"] == "pazar"):
             continue
-        else:
-            text, icon = cap(relative(a["summary"], today)), KIND_ICON.get(a["action_type"], "cal")
-        rows.append({"id": a["id"], "text": text, "icon": ayarlar.ICON[icon], "undone": a["status"] == "undone",
-                     "when": cap(takvim.day_phrase(a["ts"], today))})
+        row = {"id": a["id"], "text": cap(relative(a["summary"], today)), "undone": undone, "note": actions.note(a),
+               "canUndo": actions.can_undo(a), "icon": ICON[KIND_ICON.get(a["action_type"], "cal")],
+               "when": cap(takvim.day_phrase(a["ts"], today))}
+        if a["routine"] == "pazar" and not undone:
+            if week in planned:
+                continue
+            planned.add(week)
+            row.update(text="Haftanı planladım: antrenman, menü ve alışveriş listesi", icon=ICON["cal"], note="",
+                       canUndo=False)
+        rows.append(row)
         if len(rows) == DONE_ROWS:
             break
     return rows
 
 
+SLOT_WORD = {"morning": "Sabah", "afternoon": "Öğleden sonra", "evening": "Akşam"}
+RULE_ICON = {"earliest_hour": "clock", "latest_start_hour": "clock", "avoid_slot": "clock", "avoid_weekday": "cal",
+             "exclude_food": "bowl", "exclude_exercise": "dumb", "readiness_offset": "gauge"}
+
+
+def rule_label(r: dict) -> str:
+    """Kuralın kısa adı ("Brokoli yok", "Akşam antrenman yok"); uzun açıklaması r['text']."""
+    p, kind = r["params"], r["rule_type"]
+    if kind == "avoid_slot":
+        slot = SLOT_WORD[p["slot"]]
+        return f"{slot if p.get('weekday') is None else clock.WEEKDAYS[p['weekday']] + ' ' + slot.lower()} antrenman yok"
+    if kind == "avoid_weekday":
+        return f"{clock.WEEKDAYS[p['weekday']]} antrenman yok"
+    if kind == "earliest_hour":
+        return f"En erken saat {p['hour']:02d}:00"
+    if kind == "latest_start_hour":
+        return f"En geç başlama {p['hour']:02d}:00"
+    if kind == "exclude_food":
+        return f"{cap(p['food'])} yok"
+    if kind == "exclude_exercise":
+        return f"{cap(p['exercise'])} yok"
+    if kind == "readiness_offset":
+        return f"Hazırlık eşiği {abs(p['delta'])} puan düşük"
+    return r["text"]
+
+
 def knows() -> list[dict]:
-    """Zorlanan bölgeler ve uzun süreli hafızadakiler."""
-    out = [{"label": f"{catalog.AREAS[a]} bölgeni zorlamaz", "icon": ayarlar.ICON["shield"]}
-           for a in db.get_profile()["limitations"] or []]
-    return (out + [{"label": r["label"], "icon": r["icon"]} for r in ayarlar.learned()])[-6:]
+    """Koçun kullanıcı hakkında bildikleri: zorlanan bölgeler, geri almalardan öğrendiği kurallar ve kullanıcının
+    sohbette söyledikleri. Kartta her birinin yanında "unut" düğmesi vardır (forget)."""
+    areas = [{"id": f"bolge:{a}", "label": f"{catalog.AREAS[a]} bölgeni zorlamaz", "icon": ICON["shield"]}
+             for a in db.get_profile()["limitations"] or []]
+    rules = [{"id": r["id"], "label": rule_label(r), "icon": ICON[RULE_ICON.get(r["rule_type"], "clock")]}
+             for r in learning.rules()]
+    facts = [{"id": m["id"], "label": m["text"].rstrip("."), "icon": ICON["pen"]} for m in memory.recall("bilgi")]
+    return areas + rules + facts
+
+
+def forget(key: str) -> bool:
+    """Karttaki "unut" düğmesi: zorlanan bölgeyi profilden, diğerlerini uzun süreli hafızadan siler."""
+    if not key.startswith("bolge:"):
+        return memory.forget(key)
+    area, areas = key.removeprefix("bolge:"), db.get_profile()["limitations"] or []
+    if area not in areas:
+        return False
+    limits.healed(area)
+    return True

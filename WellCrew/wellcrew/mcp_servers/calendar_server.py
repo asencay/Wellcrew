@@ -85,9 +85,10 @@ def delete_event(event_id: str) -> dict:
 
 
 @tool
-def create_task_list(list_title: str, items: list[dict]) -> dict:
-    """Yapılacaklar listesine maddeler ekler (ör. alışveriş listesi). items: [{title, notes}]."""
-    batch_id = calendar.new_id()
+def create_task_list(list_title: str, items: list[dict], batch_id: str | None = None) -> dict:
+    """Yapılacaklar listesine maddeler ekler (ör. alışveriş listesi). items: [{title, notes}]. batch_id: daha önce
+    yazılan listeyi yeni maddelere göre günceller."""
+    batch_id = batch_id or calendar.new_id()
     calendar.get_calendar().create_tasks(list_title, items, batch_id)
     return {"batch_id": batch_id, "count": len(items)}
 

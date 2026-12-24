@@ -23,7 +23,7 @@
     <a class="brand" href="/" aria-label="WellCrew ana sayfa"><!--MARK--><b>WellCrew</b></a>
     <nav class="navs" aria-label="Sayfalar"><a class="nv" href="/">Ana sayfa</a><a class="nv cur" aria-current="page" href="/takvim">Takvim</a><a class="nv" href="/ayarlar">Ayarlar</a></nav>
   </div>
-  <div class="top-r"><span class="smp" x-show="d.demo">Örnek veri</span><button class="lang" id="wc-lang" type="button">EN</button><!--ME--></div>
+  <div class="top-r"><button class="lang" id="wc-lang" type="button">EN</button><!--ME--></div>
 </header>
 
 <main class="wrap tk">
@@ -65,9 +65,10 @@
           <div class="wb" aria-hidden="true" :style="'height: ' + d.height + 'px'">
             <div class="tg"><template x-for="l in d.labels" :key="wk + l.t"><span :style="'top: ' + l.top + 'px'" x-text="l.t"></span></template></div>
             <template x-for="(day, i) in d.days" :key="wk + day.date">
-              <div class="dc" :class="{ sel: sel === i, past: day.past }" @click="pick(i)" :style="'height: ' + d.height + 'px; animation-delay: ' + (60 + i * 45) + 'ms'">
+              <div class="dc" :class="{ sel: sel === i, past: day.past }" @click="slot(i, $event)" :style="'height: ' + d.height + 'px; animation-delay: ' + (60 + i * 45) + 'ms'">
                 <template x-for="g in day.ghosts" :key="g.id"><span class="ev k-g" :class="{ low: g.low, gone: gone.includes(g.id) }" :style="'top: ' + g.top + 'px; height: ' + g.h + 'px; animation-delay: ' + (300 + i * 60) + 'ms'"><b x-text="g.title"></b></span></template>
                 <template x-for="(e, j) in day.ev" :key="e.id"><span :class="evCls(e)" :style="evSt(e, i, j)" :data-ev="e.id" :title="e.full + ', ' + e.time" @click.stop="pickEvent(i, e)"><b x-text="e.title"></b><i class="num" x-text="e.time"></i><template x-if="e.badge"><span class="bdg">Koç</span></template></span></template>
+                <template x-if="evOpen && ef.date === day.date"><span class="ev k-n" :style="draftSt()"><b x-text="ef.title || 'Yeni etkinlik'"></b><i class="num" x-text="ef.time"></i></span></template>
                 <template x-if="d.now && d.now.col === i"><span class="now" :style="'top: ' + d.now.top + 'px'"><i></i></span></template>
               </div>
             </template>
@@ -81,17 +82,20 @@
       <div class="card">
         <div class="pane">
             <div class="pv" :class="pk % 2 ? 'k2' : ''">
-              <div class="ph"><h2 class="disp" x-text="day.full"></h2><span class="phr"><span x-show="day.today">Bugün</span><button class="gh ad" :aria-expanded="evOpen ? 'true' : 'false'" @click="toggleEv()"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg><span>Ekle</span></button></span></div>
+              <div class="ph"><h2 class="disp" x-text="day.full"></h2><span class="phr"><span x-show="day.today">Bugün</span><button class="gh ad" :aria-expanded="evOpen ? 'true' : 'false'" @click="evOpen && !ef.id ? closeForm() : newEvent()"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg><span>Ekle</span></button></span></div>
 
-              <form class="ef" x-show="evOpen" @submit.prevent="addEvent()">
-                <label class="fl"><span>Ne var?</span><input class="fi" x-ref="evt" x-model="ef.title" placeholder="Ders, randevu, koşu…" maxlength="80" required></label>
+              <form class="ef" x-ref="form" x-show="evOpen" @submit.prevent="saveEvent()">
+                <label class="fl" x-show="ef.own"><span>Ne var?</span><input class="fi" x-ref="evt" x-model="ef.title" placeholder="Ders, randevu, koşu…" maxlength="200" required></label>
+                <b class="efn" x-show="!ef.own" x-text="ef.title"></b>
+                <label class="fl"><span>Gün</span><input class="fi" type="date" x-model="ef.date" required></label>
                 <div class="frow">
                   <label class="fl"><span>Saat</span><input class="fi" type="time" x-model="ef.time" required></label>
-                  <label class="fl"><span>Süre</span><select class="fi" x-model.number="ef.min"><option value="30">30 dk</option><option value="45">45 dk</option><option value="60">1 saat</option><option value="90">1,5 saat</option><option value="120">2 saat</option><option value="180">3 saat</option></select></label>
+                  <label class="fl"><span>Süre</span><select class="fi" x-model.number="ef.min"><template x-for="m in lengths" :key="m"><option :value="m" :selected="m === ef.min" x-text="lengthText(m)"></option></template></select></label>
                 </div>
-                <label class="fck"><input type="checkbox" x-model="ef.train"><span>Bu bir antrenman</span></label>
-                <div class="fbt"><button class="pr" type="submit" :disabled="busy">Takvime ekle</button><button class="gh" type="button" @click="evOpen = false">Vazgeç</button></div>
-                <p class="fnote">Eklediğin etkinliğe koç dokunmaz; planı ona göre yapar.</p>
+                <label class="fl"><span>Not</span><textarea class="fi ta" x-model="ef.note" rows="3" maxlength="5000" placeholder="Açıklama, yer, yanına alacakların…"></textarea></label>
+                <label class="fck" x-show="!ef.id"><input type="checkbox" x-model="ef.train"><span>Bu bir antrenman</span></label>
+                <div class="fbt"><button class="pr" type="submit" :disabled="busy" x-text="ef.id ? 'Kaydet' : 'Takvime ekle'"></button><button class="gh" type="button" @click="closeForm()">Vazgeç</button></div>
+                <p class="fnote" x-text="ef.own ? 'Koç bu etkinliğe dokunmaz; planını ona göre yapar.' : 'Saatini değiştirirsen koç geri kalan planını buna göre yapar.'"></p>
               </form>
 
               <template x-for="ci in day.cards" :key="'c' + ci + d.cards[ci].state">
@@ -114,14 +118,13 @@
               <div class="rws">
                 <template x-for="(r, j) in day.rows" :key="r.id">
                   <div class="rwi" :style="'animation-delay: ' + (j * 40) + 'ms'">
-                    <template x-if="r.ex.length">
-                      <button class="rw rb" :class="{ x: r.x }" :aria-expanded="open === r.id ? 'true' : 'false'" @click="toggle(r.id)"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template><svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></button>
-                    </template>
-                    <template x-if="!r.ex.length">
-                      <div class="rw" :class="{ x: r.x }"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template><template x-if="r.del"><button class="xb sx" :disabled="busy" :aria-label="'Etkinliği sil: ' + r.title" @click="delEvent(r.id)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button></template></span></div>
-                    </template>
-                    <div class="dr" :class="open === r.id ? '' : 'shut'" x-show="r.ex.length">
-                      <div><div class="xl"><template x-for="(x, k) in r.ex" :key="k"><div class="xr" :title="x.note"><span class="xd num" x-text="x.dose"></span><b x-text="x.name"></b><span class="xk num" x-text="x.kg"></span><span class="xh" x-show="x.how" x-text="x.how"></span></div></template></div></div>
+                    <button class="rw rb" :data-row="r.id" :class="{ x: r.x }" :aria-expanded="open === r.id ? 'true' : 'false'" @click="toggle(r.id)"><span class="tm num" x-text="r.time"></span><span class="dt" :class="'lk-' + r.k"></span><span class="rt" x-text="r.title"></span><span class="re"><template x-if="r.tag"><span class="tag" x-text="r.tag"></span></template><svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></button>
+                    <div class="dr" :class="open === r.id ? '' : 'shut'">
+                      <div><div class="xl">
+                        <template x-for="(x, k) in r.ex" :key="k"><div class="xr" :title="x.note"><span class="xd num" x-text="x.dose"></span><b x-text="x.name"></b><span class="xk num" x-text="x.kg"></span><span class="xh" x-show="x.how" x-text="x.how"></span></div></template>
+                        <p class="nt" x-show="r.edit.note" x-text="r.edit.note"></p>
+                        <div class="rbt"><button class="gh" :disabled="busy" @click="editEvent(r)">Düzenle</button><template x-if="r.edit.del"><button class="gh" :disabled="busy" @click="delEvent(r.id)" x-text="sure === r.id ? 'Silinsin mi? Evet' : 'Sil'"></button></template></div>
+                      </div></div>
                     </div>
                   </div>
                 </template>
@@ -214,9 +217,7 @@
   </div>
 </main>
 
-<footer class="wrap foot">
-  <div><span x-show="d.inside" x-text="d.model"></span><span x-show="d.demo">Örnek veri: takvim ve menü gerçek değil.</span></div>
-</footer>
+<footer class="wrap foot"><a href="/yasal">Yasal metinler</a></footer>
 
 <template x-if="toast"><div class="toast" role="status" x-text="toast"></div></template>
 </div>

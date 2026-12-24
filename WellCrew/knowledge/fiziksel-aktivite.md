@@ -1,4 +1,5 @@
 # Fiziksel aktivite önerileri (yetişkinler)
+Kısa ad: Dünya Sağlık Örgütü fiziksel aktivite rehberi (2020)
 
 Bu dosya, proje için hazırlanmış kısa bir Türkçe özettir. Ayrıntı ve kesin ifadeler için sondaki kaynaklara bakın.
 

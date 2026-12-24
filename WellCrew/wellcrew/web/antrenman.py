@@ -4,9 +4,9 @@ Antrenmanlarım: yapılan antrenmanların kaydı (workouts tablosu): hareket, se
 gibi kardiyoda süre ve mesafe. Kayıtlar üç yoldan gelir: kullanıcı buradan ekler, koça yazar ("bench 60 kg 3x8
 yaptım") ya da Apple Sağlık'tan antrenman olarak gelir. Koç bu kayıtların hepsini okur (agents/insight.py).
 
-Takvime elle ekleme: kullanıcı seçtiği güne kendi etkinliğini (ders, randevu) ya da kendi antrenmanını ekler.
-Bu etkinlikler kullanıcınındır: koçun ajanları onları taşıyamaz ve silemez (takvim MCP sunucusunun kuralı);
-yalnız kullanıcı buradan siler. Google Takvim bağlıysa etkinlik oraya da yazılır.
+Takvime elle ekleme ve düzenleme: kullanıcı kendi etkinliğini (ders, randevu, antrenman) ekler; takvimdeki her
+etkinliğin gününü, saatini ve notunu değiştirebilir. Kendi etkinliklerini koçun ajanları taşıyamaz ve silemez (takvim
+MCP sunucusunun kuralı). Google Takvim bağlıysa her değişiklik oraya da yazılır.
 """
 import re
 from datetime import date, datetime, timedelta
@@ -156,46 +156,77 @@ def delete_workout(workout_id: int) -> dict:
     return view()
 
 
-# --- takvime elle ekleme --------------------------------------------------------------------------------
+# --- takvime elle ekleme ve düzenleme --------------------------------------------------------------------
 
 class EventIn(BaseModel):
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     time: str = Field(pattern=r"^\d{2}:\d{2}$")
-    minutes: int = Field(ge=10, le=720)
-    title: str = Field(min_length=1, max_length=80)
+    minutes: int = Field(ge=5, le=1440)
+    title: str = Field(min_length=1, max_length=200)
+    note: str = Field(default="", max_length=5000)
     training: bool = False
+
+    def times(self) -> dict:
+        try:
+            start = datetime.fromisoformat(f"{self.date}T{self.time}")
+        except ValueError:
+            raise HTTPException(422, "Gün ya da saat anlaşılmadı.")
+        if not clock.today() - timedelta(days=60) <= start.date() <= clock.today() + timedelta(days=365):
+            raise HTTPException(422, "Bu tarih çok uzak.")
+        return {"start": f"{start:%Y-%m-%dT%H:%M}", "end": f"{start + timedelta(minutes=self.minutes):%Y-%m-%dT%H:%M}"}
+
+    def clean_title(self) -> str:
+        return re.sub(r"\s+", " ", self.title).strip()
+
+
+def _change(job, *args, **fields):
+    """Takvimde bir iş yapar. Google Takvim bağlıysa ve ulaşılamazsa hiçbir şey değişmez, kullanıcıya söylenir."""
+    try:
+        return job(*args, **fields)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, "Google Takvim'e şu an ulaşılamadı. Biraz sonra tekrar dene.") from e
 
 
 def add_event(body: EventIn) -> str:
     """Kullanıcının kendi etkinliği; dönen değer etkinliğin günü."""
-    try:
-        start = datetime.fromisoformat(f"{body.date}T{body.time}")
-    except ValueError:
-        raise HTTPException(422, "Gün ya da saat anlaşılmadı.")
-    today = clock.today()
-    if not today - timedelta(days=60) <= start.date() <= today + timedelta(days=365):
-        raise HTTPException(422, "Bu tarih çok uzak.")
-    end = start + timedelta(minutes=body.minutes)
-    title = re.sub(r"\s+", " ", body.title).strip()
-    ev = {"id": calendar.new_id(), "title": title, "start": start.isoformat(timespec="minutes"),
-          "end": end.isoformat(timespec="minutes"), "kind": "training" if body.training else "user",
-          "intensity": "normal", "created_by_agent": False, "details": {"manual": True}}
-    try:
-        calendar.get_calendar().create_event(ev)
-    except Exception:
-        raise HTTPException(502, "Etkinlik Google Takvim'e yazılamadı. Biraz sonra tekrar dene.")
+    _change(calendar.get_calendar().create_event, {
+        "id": calendar.new_id(), "title": body.clean_title(), **body.times(), "intensity": "normal",
+        "kind": "training" if body.training else "user", "created_by_agent": False,
+        "details": {"manual": True, "note": body.note.strip()}})
     return body.date
 
 
-def delete_event(event_id: str) -> str:
-    ev = db.get_event(event_id)
-    if not ev or not (ev.get("details") or {}).get("manual"):
-        raise HTTPException(404, "Yalnız kendi eklediğin etkinliği buradan silebilirsin.")
-    try:
-        calendar.get_calendar().delete_event(event_id)
-    except Exception:
-        db.delete_event(event_id)
-    return ev["start"][:10]
+def _find(event_id: str) -> tuple:
+    cal = calendar.get_calendar()
+    ev = _change(cal.get_event, event_id)
+    if not ev:
+        raise HTTPException(404, "Bu etkinlik artık takvimde yok.")
+    return cal, ev
+
+
+def edit_event(event_id: str, body: EventIn) -> str:
+    """Kullanıcı etkinliğin gününü, saatini, süresini, notunu ve (koçun etkinliği değilse) adını değiştirir."""
+    cal, ev = _find(event_id)
+    fields = {k: v for k, v in body.times().items() if v != ev[k]}
+    if not ev["created_by_agent"] and body.clean_title() != ev["title"]:
+        fields["title"] = body.clean_title()
+    if body.note.strip() != ev["details"].get("note", ""):
+        fields["details"] = {**ev["details"], "note": body.note.strip()}
+    if fields:
+        _change(cal.update_event, event_id, **fields)
+    return body.date
+
+
+def deletable(ev: dict) -> bool:
+    """Yalnız Google Takvim'de duran etkinlikler buradan silinmez."""
+    return ev["created_by_agent"] or calendar.manual(ev) or not ev["external_id"]
+
+
+def delete_event(event_id: str):
+    cal, ev = _find(event_id)
+    if not deletable(ev):
+        raise HTTPException(403, "Bu etkinlik Google Takvim'inden geliyor. Onu Google Takvim'den silebilirsin.")
+    _change(cal.delete_event, event_id)
 
 
 def week_of(day: str) -> int:

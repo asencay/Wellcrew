@@ -10,7 +10,6 @@ from wellcrew.agents import assistant, head_coach, router
 from wellcrew.evaluation import agent_tasks
 from wellcrew.llm import FakeLLM
 from wellcrew.services import actions, demo_data
-from wellcrew.web import i18n
 
 
 class Scripted(FakeLLM):
@@ -49,7 +48,7 @@ def test_agent_moves_a_workout_with_its_tools(tb, workout):
     assert s["intent"] == "action" and s["reply"] == "Tamam, antrenmanını saat 20:30'a aldım."
     assert db.get_event(workout["id"])["start"] == new
     tools = [line for line in s["trace"] if line.startswith("Araç")]
-    assert "etkinlik" in tools[0] and "Done: I moved" in i18n.lookup(tools[1])       # günlük İngilizce de okunur
+    assert "etkinlik" in tools[0] and "move_workout" in tools[1]
     assert [r["node"] for r in db.last_run("chat")] == ["safety_scan", "router", "agent", "tools", "agent", "tools",
                                                         "agent", "safety_review"]
     assert actions.undo(s["action_ids"][0], "gerek_yok", toolbox=tb)["ok"]           # her değişiklik geri alınabilir
@@ -85,14 +84,13 @@ def test_free_time_follows_the_users_rules_and_says_when_a_rule_blocks_the_day(t
     memory.add("kural", "O gün antrenman koyma", rule_type="avoid_weekday", params={"weekday": day.weekday()})
     blocked = find.invoke({"day": f"{day}", "minutes": 30, "near_hour": 9})
     assert blocked.startswith("Blocked by a rule") and f"{day}T09:00" in blocked
-    assert i18n.lookup(f"Araç find_free_time(day={day}): {assistant.short('find_free_time', blocked)}")
 
 
 def test_agent_answer_is_written_by_code_when_numbers_are_wrong(tb, workout):
     day = workout["start"][:10]
     model = Scripted(("move_workout", {"event_id": workout["id"], "new_start": f"{day}T20:30"}), "Saat 21:45'e aldım.")
     s = head_coach.chat("antrenmanı akşama al", tb, model)
-    assert s["reply"].startswith("Tamam: ") and "20:30" in s["reply"]
+    assert s["reply"].startswith("Tamam, ") and "20:30" in s["reply"]
 
 
 def test_long_term_memory_is_kept_per_user_and_read_by_the_agent(tb, tmp_path):

@@ -51,7 +51,6 @@ def load(scenario: str = "dusuk_gun", seed: int = 7, toolbox=None, llm=None) -> 
     db.reset_all()
     with db.connect() as c:
         c.execute("DELETE FROM settings")
-    db.set_setting("calendar_backend", "local")
     db.save_profile(dict(db.DEFAULT_PROFILE))
     today = demo_day()
     week_start = today - timedelta(days=1)                 # pazartesi

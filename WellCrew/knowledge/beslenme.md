@@ -1,4 +1,5 @@
 # Beslenme temelleri: enerji, protein ve sağlıklı tabak
+Kısa ad: Türkiye Beslenme Rehberi (TÜBER) ve Dünya Sağlık Örgütü
 
 Bu dosya, proje için hazırlanmış kısa bir Türkçe özettir. Ayrıntı ve kesin ifadeler için sondaki kaynaklara bakın.
 

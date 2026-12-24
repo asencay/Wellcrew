@@ -55,7 +55,7 @@ def test_planned_menu_comes_first_and_disliked_dishes_are_skipped(tb):
         "dinner": {"dish": "Fırında somon ve sebze", "scale": 1.2, "kcal": 638, "protein_g": 40.4}}}
     plan = {"nutrition": {"menu": [menu_day]}}
     r = nutrition.meal_suggestions("Bugün ne yesem?", tb, DAY, plan=plan, hour=8)
-    assert r["from_plan"] and "Bugünkü menünden önerim:" in r["reply"] and "Takvim" in r["reply"]
+    assert r["from_plan"] and "Bugünkü menünden önerim:" in r["reply"] and "menünü hemen değiştireyim" in r["reply"]
     assert "- Öğle: Tavuklu bulgur pilavı ve salata (690 kcal, 54 g protein)" in r["reply"]
     r = nutrition.meal_suggestions("Bugün ne yesem?", tb, DAY, excluded={"somon"}, plan=plan, hour=8)
     dinner = next(x for x in r["picks"] if x["slot"] == "dinner")

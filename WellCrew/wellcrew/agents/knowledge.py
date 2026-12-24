@@ -3,6 +3,7 @@
 1. rag.py soruya en yakın 3 parçayı bulur (DSÖ, ACSM, ISSN ... rehberleri)
 2. Dil modeli yalnız bu parçalara bakarak cevap yazar ve cümle sonuna [1] gibi kaynak numarası koyar
 3. Kontrol: parçalarda, kullanıcı verisinde ya da soruda olmayan bir sayı geçen cümle atılır
+4. Numaralar silinir, cevabın altına kullanılan kaynakların adı yazılır
 """
 import json
 import re
@@ -10,7 +11,7 @@ import re
 from .. import memory, rule_parser
 from ..rag import format_context, get_kb, keyword_overlap, references
 from . import nutrition
-from .checks import FOREIGN, PERSONA, SENTENCE, cited_sources, clean_citations, first_sentences, grounded
+from .checks import FOREIGN, PERSONA, SENTENCE, clean_citations, first_sentences, grounded, with_sources
 
 MEDICINE = re.compile(r"ilaç|ilac|\bhap|antibiyotik|ağrı kesici|parol|aspirin|ibuprofen|majezik|arveles|nurofen|"
                       r"vermidon|parasetamol")
@@ -18,7 +19,7 @@ MEDICINE = re.compile(r"ilaç|ilac|\bhap|antibiyotik|ağrı kesici|parol|aspirin
 DOSE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:mg|gr|g|gram|tablet|hap|kapsül)\b", re.I)
 DODGE = re.compile(r"yardımcı olama|bilgim yok|eczacı|doktor|hekim", re.I)
 PHARMACIST = "Emin değilsen eczacına sor."
-QUOTE = "Bilgi tabanında bulduğum en ilgili bilgi: "
+QUOTE = "Rehberlerde bu konuda şu yazıyor: "
 # Model cevap vermezse kullanıcıya teknik ayrıntı (model, sunucu adı) söylenmez
 OFFLINE_REPLY = "Bu soruya şu an cevap veremiyorum. Bir iki dakika sonra yeniden sorar mısın?"
 
@@ -71,7 +72,7 @@ def answer(question: str, agent: str, today: str, tb, llm) -> dict:
     """agent: konunun uzmanı ("Beslenme ajanı" gibi). Dönen: {'reply', 'sources', 'trace'}."""
     hits = get_kb().search(question, k=3)                                                       # 1. bul
     if not hits and llm.is_fake:
-        return {"reply": "Bilgi tabanımda bu konuda bir şey bulamadım.", "sources": [],
+        return {"reply": "Bu konuda elimdeki rehberlerde bir şey bulamadım.", "sources": [],
                 "trace": [f"{agent}: bilgi tabanında ilgili parça bulamadı."]}
     quote = QUOTE + first_sentences(hits[0]["text"], 3) + " [1]" if hits else ""
     medicine = bool(MEDICINE.search(rule_parser.lower(question)))
@@ -93,11 +94,9 @@ def answer(question: str, agent: str, today: str, tb, llm) -> dict:
             note = f"modelin cevabı sayı kontrolünden geçemedi: {raw[:300]}" if quote and raw else note
     if medicine and reply != OFFLINE_REPLY:
         reply += " " + PHARMACIST
-    cited = bool(hits) and bool(re.search(r"\[\d\]", reply))
-    if cited:
-        reply += "\n\n" + cited_sources(reply, hits)
-    elif hits:
-        reply += "\n\n(Bu genel bilgidir; bilgi tabanındaki kaynaklardan gelmiyor.)"
+    reply, cited = with_sources(reply, hits)
+    if hits and not cited:
+        reply += "\n\n(Bu genel bilgidir, belirli bir rehbere dayanmıyor.)"
     how = (" ve cevabı onlara dayandırdı" if cited
            else " ama cevapta kullanmadı; cevap genel bilgiye dayanıyor" if hits else "")
     return {"reply": reply, "sources": references(hits) if cited else [],

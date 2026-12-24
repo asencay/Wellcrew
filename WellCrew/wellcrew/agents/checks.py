@@ -62,10 +62,13 @@ def first_sentences(text: str, n: int) -> str:
     return " ".join(x.strip() for x in SENTENCE.findall(text.replace("\n", " "))[:n])
 
 
-def cited_sources(text: str, hits: list[dict]) -> str:
-    """Cevabın altına sadece cevapta [n] ile kullanılan kaynakları yazar."""
-    used = sorted({int(n) for n in re.findall(r"\[(\d)\]", text) if 1 <= int(n) <= len(hits)}) or [1]
-    return "Kaynak: " + "; ".join(f"{hits[i - 1]['title']} ({hits[i - 1]['section']})" for i in used)
+def with_sources(text: str, hits: list[dict]) -> tuple[str, bool]:
+    """Modelin cümle sonuna yazdığı [1] gibi işaretler hangi kaynağı kullandığını gösterir. İşaretler silinir, cevabın
+    altına o kaynakların adı yazılır. Dönen: (metin, kaynak kullanıldı mı)."""
+    used = sorted({int(n) for n in re.findall(r"\[(\d)\]", text) if 1 <= int(n) <= len(hits)})
+    text = re.sub(r"\s*\[\d\]", "", text)
+    names = dict.fromkeys(hits[i - 1]["name"] for i in used)
+    return (f"{text}\n\nKaynak: {'; '.join(names)}", True) if names else (text, False)
 
 
 def clean_citations(text: str) -> str:

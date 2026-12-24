@@ -1,8 +1,8 @@
 /* WellCrew takvim sayfası (C. Canlı tasarımı, 15 Aralık 2026): haftanın saatli takvimi ve yan kart (seçilen gün).
-   Renkler: antrenman #F9E0D0, yürüyüş #CFEBE0, kullanıcının etkinliği açık mavi #E4ECFA, koçun işi ahududu (--ac),
-   taşınan antrenmanın eski yeri turuncu kesikli. Koçun taşıdığı antrenmanın kayışı static/takvim.js'de (WAAPI). */
+   Renkler: antrenman turuncu (--cw), yürüyüş yeşil (--ck), kullanıcının etkinliği mavi (--cc), koçun işi ahududu (--ac),
+   taşınan antrenmanın eski yeri turuncu kesikli. Üzerlerindeki yazı en az 4,5:1 karşıtlıkla okunur. Koçun taşıdığı antrenmanın kayışı static/takvim.js'de (WAAPI). */
 
-.cn .tk { padding-top: 36px }
+.cn .tk { padding-top: 36px; --cw: #C8500F; --ck: #0B7F55; --cc: #BCD2F8 }
 .cn .tkt { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; margin-bottom: 28px }
 .cn .tkt h1 { margin: 0; font-size: 46px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.08 }
 .cn .tks { margin: 6px 0 0; font-size: 17px; color: #574F68 }
@@ -27,31 +27,32 @@
 .cn .dh.sel span { color: #C9C1CF }
 .cn .dh.today.sel b::after { background: #FFFFFF }
 
-/* Saat ızgarası: 1 saat 36 piksel, her saatte ince bir çizgi */
+/* Saat ızgarası: 1 saat 48 piksel, her saatte ince bir çizgi */
 .cn .wb { display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 8px }
 .cn .tg { position: relative }
 .cn .tg span { position: absolute; right: 6px; font-size: 12.5px; color: #6E6782; transform: translateY(-50%) }
 .cn .tg span:first-child { transform: none }
 .cn .dc { position: relative; border-radius: 16px; background-color: #FFFFFF; cursor: pointer;
-  background-image: repeating-linear-gradient(to bottom, transparent 0 35px, #F0EDF5 35px 36px);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 47px, #F0EDF5 47px 48px);
   transition: box-shadow 220ms ease; animation: colIn 600ms var(--eo) backwards }
 .cn .dc.past { background-color: #FCFBFD }
 @keyframes colIn { from { opacity: 0; transform: translateY(8px) } }
 .cn .dc.sel { box-shadow: inset 0 0 0 2px var(--ink) }
 
 /* Etkinlikler */
-.cn .ev { position: absolute; left: 4px; right: 4px; z-index: 1; display: block; border-radius: 11px; padding: 4px 8px; overflow: hidden; box-sizing: border-box;
+.cn .ev { position: absolute; left: 4px; right: 4px; z-index: 1; display: block; border-radius: 11px; padding: 3px 8px; overflow: hidden; box-sizing: border-box;
   animation: evIn 560ms var(--eo) backwards; transition: opacity 400ms ease, transform 500ms var(--eo) }
 @keyframes evIn { from { opacity: 0; transform: translateY(8px) scale(.97); filter: blur(4px) } }
 .cn .ev b { display: block; font-size: 13px; font-weight: 600; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.cn .ev i { display: block; font-style: normal; font-size: 12.5px; line-height: 16px; color: #574F68; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.cn .ev i { display: block; font-style: normal; font-size: 12.5px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .cn .ev.sm { padding: 1px 8px }
 .cn .ev.sm i { display: none }
-.cn .ev.k-w { background: #F9E0D0 }
-.cn .ev.k-k { background: #CFEBE0 }
-.cn .ev.k-c { background: #E4ECFA }
+.cn .ev.k-w { background: var(--cw); color: #FFFFFF }
+.cn .ev.k-k { background: var(--ck); color: #FFFFFF }
+.cn .ev.k-c { background: var(--cc); color: #17336B }
 .cn .ev.k-a { background: var(--ac); color: #FFFFFF }
-.cn .ev.k-a i { color: #FFFFFF }
+.cn .ev.k-n { z-index: 2; background: #FFFFFF; box-shadow: inset 0 0 0 2px var(--ink); pointer-events: none }
+.cn .dc.past .ev:not(.k-g) { opacity: .72 }
 .cn .ev.x { opacity: .6 }
 .cn .ev.x b { text-decoration: line-through }
 /* Taşınan antrenmanın eski yeri: kesikli çerçeve, adı üstü çizili. Başında başka bir etkinlik varsa (ör. koçun
@@ -78,27 +79,16 @@
 .cn .lg { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; font-size: 14px; color: #574F68 }
 .cn .lg > span { display: inline-flex; align-items: center; gap: 8px }
 .cn .lg i { width: 16px; height: 12px; border-radius: 4px; display: inline-block }
-.cn .lk-w { background: #F9E0D0 }
-.cn .lk-k { background: #CFEBE0 }
-.cn .lk-c { background: #E4ECFA }
+.cn .lk-w { background: var(--cw) }
+.cn .lk-k { background: var(--ck) }
+.cn .lk-c { background: var(--cc) }
 .cn .lk-a { background: var(--ac) }
 .cn .lk-g { box-shadow: inset 0 0 0 1.5px #E36414; background-image: repeating-linear-gradient(135deg, transparent 0 4px, #FBEDE4 4px 6px) }
-.cn .rw .dt.lk-w { background: #E36414 }
-.cn .rw .dt.lk-k { background: #0F9A63 }
 .cn .rw .dt.lk-c { background: #2F6FDB }
-.cn .rw .dt.lk-a { background: var(--ac) }
 .cn .rw .dt.lk-m { background: #C27C0E }
 
 /* Yan kart */
 .cn .card { background: #FFFFFF; border-radius: 28px; padding: 20px 22px 22px; animation: rise 640ms var(--eo) 300ms backwards }
-.cn .tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: #ECE8F3 }
-.cn .tabs .th { position: absolute; top: 4px; left: 4px; bottom: 4px; width: calc(50% - 4px); border-radius: 999px; background: #FFFFFF;
-  box-shadow: 0 1px 3px rgba(33, 26, 44, .14); transition: transform 300ms var(--eo) }
-.cn .tabs.r .th { transform: translateX(100%) }
-.cn .tabs button { position: relative; border: 0; background: transparent; min-height: 44px; padding: 0 18px; border-radius: 999px; font-weight: 600; font-size: 15px; color: #574F68 }
-.cn .tabs button[aria-selected="true"] { color: #211A2C }
-.cn .tabs button:active { transform: none }
-.cn .tabs.seg { display: inline-grid; min-width: 270px }
 .cn .pane { display: grid }
 .cn .pv { animation: pvA 380ms var(--eo) backwards }
 .cn .pv.k2 { animation-name: pvB }
@@ -144,6 +134,9 @@
 .cn .xr b { font-weight: 500 }
 .cn .xr .xk { color: #574F68 }
 .cn .xr .xh { grid-column: 2 / -1; font-size: 13.5px; line-height: 1.45; color: #6E6782 }      /* yeni başlayana tarif */
+.cn .xl .nt { margin: 6px 0 0; font-size: 14.5px; line-height: 1.5; color: #211A2C; white-space: pre-line; overflow-wrap: anywhere }
+.cn .rbt { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px }
+.cn .rbt .gh { min-height: 36px; padding: 0 14px; font-size: 14px }
 .cn .mn { margin-top: 18px }
 .cn .mnh { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: #574F68; padding-bottom: 4px }
 .cn .mnh span:first-child { font-weight: 600; color: #211A2C }
@@ -171,6 +164,8 @@
 .cn .frow.f3 { grid-template-columns: 1fr 1fr 1.2fr }
 .cn .fck { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px }
 .cn .fck input { width: 20px; height: 20px; accent-color: var(--ac) }
+.cn .fi.ta { padding: 10px 14px; line-height: 1.45; resize: vertical; min-height: 84px }
+.cn .efn { font-size: 17px; font-weight: 600 }
 .cn .fbt { display: flex; flex-wrap: wrap; gap: 8px }
 .cn .wf > .pr { justify-self: start }
 .cn .fnote { margin: 0; font-size: 13.5px; line-height: 1.45; color: #6E6782 }
@@ -189,8 +184,6 @@
 .cn .srow { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 32px; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid #F0EDF5 }
 .cn .sday template + .srow { border-top: 0 }
 .cn .srow .dt { width: 10px; height: 10px; border-radius: 50% }
-.cn .srow .dt.lk-w { background: #E36414 }
-.cn .srow .dt.lk-k { background: #0F9A63 }
 .cn .snm { display: flex; flex-direction: column; min-width: 0; padding: 8px 0 }
 .cn .snm b { font-weight: 600; font-size: 15.5px }
 .cn .snm span { font-size: 13px; color: #6E6782 }

@@ -69,8 +69,8 @@ def test_layout_puts_missing_types_under_missing():
 
 
 def test_page_data_low_day(low_day, tb, llm):
-    d = views.ana(tb, llm)
-    assert d["demo"] is True and d["today"] == low_day.isoformat()
+    d = views.ana(tb)
+    assert d["today"] == low_day.isoformat()
     assert d["ready"]["state"] == "low" and d["ready"]["word"] == "Dinlen"
     assert d["coach"]["state"] == "moved"
     assert re.search(r"yarın \d\d:\d\d'(da|de|ta|te)$", d["coach"]["pill"])
@@ -85,10 +85,6 @@ def test_page_data_low_day(low_day, tb, llm):
     for key in [t["key"] for t in d["left"] + d["right"] + d["more"]]:
         h = d["history"][key]
         assert len(h["cols"]) == 14 and h["cols"][-1]["label"] == "Bugün" and h["ai"]
-    # sabah kontrolünün adımları "Nasıl karar verdim?" için saklandı
-    names = [s["name"] for s in d["replay"]["steps"]]
-    assert "Toparlanma ajanı" in names and "Takvim ajanı" in names
-    assert d["replay"]["time"] == "07:00"
 
 
 def test_extra_types_get_their_own_small_tiles(low_day, tb, llm):
@@ -96,7 +92,7 @@ def test_extra_types_get_their_own_small_tiles(low_day, tb, llm):
     for i in range(5):
         d = (low_day - timedelta(days=i)).isoformat()
         db.upsert_metrics(d, source="iphone", walking_hr=95 + i, body_fat=21.5 + i / 10, flights=10 + i)
-    d = views.ana(tb, llm)
+    d = views.ana(tb)
     more = {t["key"]: t for t in d["more"]}
     assert {"walking_hr", "body_fat", "flights"} <= set(more)
     assert more["body_fat"]["value"] == [["%21,5", ""]] and more["walking_hr"]["value"] == [["95", "atım/dk"]]
@@ -138,9 +134,12 @@ def test_undo_from_main_page_learns(low_day, client):
     r = client.post(f"/api/actions/{action_id}/undo", json={"reason": "iyi_hissediyorum"}, headers=H)
     assert r.status_code == 200
     body = r.json()
-    assert body["coach"]["state"] == "undone"
-    assert body["ready"]["threshold"] == d["ready"]["threshold"] - 5        # eşik 5 puan düştü
-    assert "Geri aldım" in body["message"] and "16 Aralık" not in body["message"]
+    page, message = body["page"], body["message"]                           # sayfanın bütün kartları birlikte yenilenir
+    assert page["coach"]["state"] == "undone" and page["coach"]["text"] == message
+    assert page["ready"]["threshold"] == d["ready"]["threshold"] - 5        # eşik 5 puan düştü
+    assert "Geri aldım" in message and "16 Aralık" not in message
+    notes = [r["note"] for r in page["cards"]["done"] if r["undone"]]       # eklenen hafif seans da geri alındı
+    assert notes.count("geri aldın") == 1 and "birlikte geri alındı" in notes
     again = client.post(f"/api/actions/{action_id}/undo", json={"reason": "iyi_hissediyorum"}, headers=H)
     assert again.status_code == 409
     after = client.get("/api/ana").json()["coach"]
@@ -187,10 +186,10 @@ def test_chat_logs_meal_and_food_tile_updates(low_day, client):
 def test_morning_button_runs_check(tb, llm, client):
     demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
     d = client.get("/api/ana").json()
-    assert d["coach"]["state"] == "run" and d["replay"]["steps"] == []
+    assert d["coach"]["state"] == "run"
     assert client.post("/api/morning", json={}, headers=H).status_code == 200
     d = client.get("/api/ana").json()
-    assert d["coach"]["state"] == "moved" and d["replay"]["steps"]
+    assert d["coach"]["state"] == "moved"
 
 
 def test_no_data_page_still_works(client):
@@ -206,7 +205,7 @@ def test_no_data_page_still_works(client):
 def test_sync_chip_uses_phone_time(low_day, tb, llm):
     today = low_day.isoformat()
     db.set_setting("shortcuts_last", {"ts": today + "T10:30:12"})
-    d = views.ana(tb, llm)
+    d = views.ana(tb)
     assert d["sync"] == "10:30"
     assert next(t for t in d["left"] if t["key"] == "hrv_ms")["when"] == "10:30"
     assert views.chip("2026-12-14", date(2026, 12, 15), today + "T10:30") == "Dün"
@@ -223,7 +222,7 @@ def test_takvim_shows_the_move(low_day, client):
     assert tue["today"] and tue["ghosts"][0]["title"] == "Alt vücut A"
     assert tue["ghosts"][0]["low"]                 # eski yerin başında koçun eklediği hafif seans var
     moved = next(e for e in wed["ev"] if e["title"] == "Alt vücut A")
-    assert moved["move"] == {"col": 1, "top": 360.0} and moved["badge"] and moved["time"] == "16:30, 60 dk"
+    assert moved["move"] == {"col": 1, "top": 480.0} and moved["badge"] and moved["time"] == "16:30, 60 dk"
     card = d["cards"][0]
     assert card["title"] == "Alt vücut A yarın 16:30'da" and card["sub"].startswith("Eski saati bugün 18:00.")
     assert tue["cards"] == [0] and wed["cards"] == [0]
@@ -231,7 +230,7 @@ def test_takvim_shows_the_move(low_day, client):
     assert row["tag"] == "Koç" and row["ex"][0]["dose"] == "3×8"
     assert tue["menu"]["meals"][0]["slot"] == "Kahvaltı"
     assert {x["k"] for x in d["legend"]} >= {"w", "k", "c", "g"}
-    assert d["height"] == 504.0 and d["labels"][0] == {"t": "08", "top": 0.0}
+    assert d["height"] == 672.0 and d["labels"][0] == {"t": "08", "top": 0.0}
 
 
 def test_takvim_page_html(low_day, client):
@@ -246,18 +245,9 @@ def test_takvim_undo_puts_workout_back(low_day, client):
     assert r.status_code == 200
     d = client.get("/api/takvim").json()
     tue = d["days"][1]
-    assert not tue["ghosts"] and any(e["title"] == "Alt vücut A" and e["top"] == 360.0 for e in tue["ev"])
+    assert not tue["ghosts"] and any(e["title"] == "Alt vücut A" and e["top"] == 480.0 for e in tue["ev"])
     assert not any(e["title"] == "Hafif seans" for e in tue["ev"])       # bağlı hafif seans da geri alındı
     assert d["cards"][0]["state"] == "undone" and d["cards"][0]["undoneTitle"] == "Alt vücut A yine bugün 18:00'de"
-
-
-def test_shopping_list_toggle(low_day, client):
-    items = client.get("/api/takvim").json()["shop"]["items"]
-    assert len(items) > 10 and items[0]["group"]
-    assert client.post(f"/api/shopping/{items[0]['id']}", json={"done": True}).status_code == 403   # başlıksız
-    assert client.post(f"/api/shopping/{items[0]['id']}", json={"done": True}, headers=H).status_code == 200
-    assert client.get("/api/takvim").json()["shop"]["items"][0]["done"] is True
-    assert client.post("/api/shopping/99999", json={"done": True}, headers=H).status_code == 404
 
 
 def test_plan_next_week(low_day, client):
@@ -265,7 +255,7 @@ def test_plan_next_week(low_day, client):
     assert d["canPlan"] and not d["plan"]
     assert d["title"] == takvim.week_title(clock.monday_of(clock.today()) + timedelta(days=7))
     page = client.post("/api/weekly", json={}, headers=H).json()["page"]
-    assert page["plan"] and not page["canPlan"] and page["shop"]["items"]
+    assert page["plan"] and not page["canPlan"]
     assert any(e["k"] == "w" for day in page["days"] for e in day["ev"])
     assert page["sub"].endswith("planlı; değişiklik yok.")
 
@@ -276,9 +266,9 @@ def test_takvim_hours_grow_for_early_events(tb, llm, client):
     db.add_event({"id": "erken", "title": "Sabah koşusu", "start": f"{monday}T06:30", "end": f"{monday}T07:15",
                   "kind": "external", "created_by_agent": False})
     d = client.get("/api/takvim").json()
-    assert d["labels"][0] == {"t": "06", "top": 0.0} and d["height"] == 16 * 36
+    assert d["labels"][0] == {"t": "06", "top": 0.0} and d["height"] == 16 * 48
     ev = next(e for e in d["days"][0]["ev"] if e["id"] == "erken")
-    assert ev["top"] == 18.0 and ev["k"] == "c" and ev["sm"]
+    assert ev["top"] == 24.0 and ev["h"] == 36.0 and ev["k"] == "c"
 
 
 # --- Ayarlar ---------------------------------------------------------------------------------------
@@ -287,12 +277,13 @@ def _page_data(html: str) -> dict:
     return json.loads(re.search(r'<script id="wc-data" type="application/json">(.*?)</script>', html, re.S).group(1))
 
 
-def test_calendar_agent_off_only_suggests(tb, llm):
-    """Takvim ajanı kapalıyken sabah kontrolü takvime dokunmaz; taşımayı öneri olarak yazar."""
+def test_coach_only_suggests_when_the_switch_is_off(tb, llm, client):
+    """Ayarlar > Profil'deki anahtar kapalıyken sabah kontrolü takvime dokunmaz; taşımayı öneri olarak yazar."""
     demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
     today = clock.today().isoformat()
     heavy = [e for e in db.events_between(today, today) if e["kind"] == "training"]
-    morning_graph.set_agent(morning_graph.TAKVIM, False)
+    assert client.post("/api/kendiliginden", json={"on": False}, headers=H).json() == {"on": False}
+    assert _page_data(client.get("/ayarlar").text)["actsAlone"] is False
     r = head_coach.morning(clock.today(), tb, llm, force=True)
     assert r["action_ids"] == [] and r["tips"]
     assert [e["start"] for e in db.events_between(today, today) if e["kind"] == "training"] == [e["start"] for e in heavy]
@@ -300,51 +291,25 @@ def test_calendar_agent_off_only_suggests(tb, llm):
     assert "taşımanı öneririm" in note and morning_graph.TIPS_NOTE in note
     coach = views.coach(clock.today(), recovery.readiness(clock.today(), tb))
     assert coach["state"] == "tip" and "yarın" in coach["text"] and coach["text"].endswith(morning_graph.TIPS_NOTE)
-    assert "Takvim ajanı kapalı" in " ".join(r["text"] for r in db.last_run("morning"))
     # açınca yine kendisi taşır
-    morning_graph.set_agent(morning_graph.TAKVIM, True)
+    client.post("/api/kendiliginden", json={"on": True}, headers=H)
     assert head_coach.morning(clock.today(), tb, llm, force=True)["action_ids"]
-
-
-def test_recovery_agent_off_keeps_plan(tb, llm):
-    demo_data.load("dusuk_gun", toolbox=tb, llm=llm)
-    morning_graph.set_agent(morning_graph.TOPARLANMA, False)
-    r = head_coach.morning(clock.today(), tb, llm, force=True)
-    assert r["action_ids"] == [] and not r["tips"]
-    assert "Toparlanma ajanı kapalı" in db.list_notifications(1)[0]["text"]
-    coach = views.coach(clock.today(), recovery.readiness(clock.today(), tb))
-    assert coach["state"] == "none" and "Toparlanma ajanı kapalı" in coach["text"]
-
-
-def test_agent_switch_api(client):
-    r = client.post("/api/agents", json={"name": "Takvim ajanı", "on": False}, headers=H)
-    assert r.status_code == 200
-    takvim_row = next(a for a in r.json()["agents"] if a["name"] == "Takvim ajanı")
-    assert takvim_row["on"] is False and takvim_row["note"]
-    assert not morning_graph.agent_on("Takvim ajanı")
-    ana = _page_data(client.get("/").text)                   # ana sayfadaki nokta da sönük durur
-    assert ana["agentsOff"] == [ana["agents"].index("Takvim ajanı")]
-    assert client.post("/api/agents", json={"name": "Takvim ajanı", "on": True}, headers=H).status_code == 200
-    assert morning_graph.agent_on("Takvim ajanı") and db.get_setting("agents_off") == []
-    # Güvenlik denetçisi ve Baş Koç kapatılamaz
-    assert client.post("/api/agents", json={"name": "Güvenlik denetçisi", "on": False}, headers=H).status_code == 400
-    assert client.post("/api/agents", json={"name": "Takvim ajanı", "on": False}).status_code == 403    # başlıksız
 
 
 def test_ayarlar_page_html(low_day, client):
     r = client.get("/ayarlar")
     assert r.status_code == 200 and "Content-Security-Policy" in r.headers
     d = _page_data(r.text)
-    assert len(d["agents"]) == 8 and all(a["on"] for a in d["agents"])
-    assert [a["name"] for a in d["agents"] if not a["lock"]] == ["Toparlanma ajanı", "Takvim ajanı"]
-    # ajan grafiği: üç iş akışının çizimi ve bugünkü çalışmalar (sabah kontrolü, sabah saatiyle)
-    assert [g["k"] for g in d["flow"]["graphs"]] == ["chat", "morning", "weekly"]
-    run = d["flow"]["runs"][0]
-    assert run["graph"] == "morning" and run["time"] == "07:00" and run["steps"][0]["name"] == "Toparlanma ajanı"
-    assert run["path"] == ["measure", "decide", "act", "check", "notify"]
-    assert d["sim"] is None and d["memory"] is True and d["rules"] == []
-    assert d["profile"]["phone"] == {"state": "demo", "text": "Örnek veri"}
+    assert d["actsAlone"] is True and d["profile"]["phone"] == {"state": "demo", "text": "Yüklenen dosya"}
     assert client.get("/static/ayarlar.js").status_code == 200 and client.get("/static/ayarlar.css").status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/", "/takvim", "/ayarlar", "/hedef"])
+def test_customer_never_sees_technical_words(low_day, client, path):
+    """Ahmet, 24 Aralık: site bir ürün; dil modeli, ajan ve örnek veri yazıları müşteriye görünmez (yasal metin hariç)."""
+    text = re.sub(r"<!--.*?-->", "", client.get(path).text, flags=re.S)
+    found = re.findall(r"(?i)evren|gemma|ollama|langgraph|yapay zek|dil modeli|ajan|örnek veri|simülasyon|\bdemo\b(?!\")", text)
+    assert found == []
 
 
 def _png_size(body: bytes) -> str:
@@ -375,58 +340,6 @@ def test_icons_are_served(client):
     for icon in man["icons"]:
         r = client.get(icon["src"])
         assert r.headers["content-type"] == "image/png" and _png_size(r.content) == icon["sizes"]
-
-
-def test_graph_shows_the_path_of_a_chat_message(low_day, client):
-    """Her düğümün çizimde yeri var; günlükteki yol çizimdeki düğüm ve ok adlarıyla eşleşir."""
-    from wellcrew.web import graphs
-    client.post("/api/chat", json={"text": "Dün kaç adım attım?"}, headers=H)
-    run = graphs.runs(clock.today().isoformat())[0]
-    assert run["graph"] == "chat" and run["title"] == "Dün kaç adım attım?"
-    assert run["path"] == ["safety_scan", "router", "data", "safety_review"]
-    for name in graphs.TITLES:
-        nodes = [n for n in graphs.compiled(name).get_graph().nodes if not n.startswith("__")]
-        svg = graphs.svg(name)
-        assert all(f'data-n="{n}"' in svg for n in nodes)
-        assert set(nodes) <= set(graphs.OWNER)
-    svg = graphs.svg("chat")
-    assert all(f'data-e="{a}>{b}"' in svg for a, b in zip(run["path"], run["path"][1:]))
-
-
-def test_learning_chart_reads_simulation_results():
-    from wellcrew import config
-    from wellcrew.web import ayarlar
-    weekly = [{"week": i + 1, "undo_rate_acik": a, "undo_rate_kapali": b}
-              for i, (a, b) in enumerate([(0.431, 0.431), (0.175, 0.481), (0.0, 0.438)])]
-    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    (config.RESULTS_DIR / "learning_experiment.json").write_text(json.dumps({"users": 20, "weekly": weekly}))
-    sim = ayarlar.simulation()
-    assert "Hafıza açık" in sim["svg"] and "%43,1" in sim["svg"] and "%17,5" in sim["svg"]
-    assert 'class="lcv wid"' in sim["svg"] and 'class="lcv nar"' in sim["svg"]      # geniş ekran + telefon
-    assert sim["end"] == {"on": "%0", "off": "%43,8"}
-    assert sim["cap"].startswith("Simülasyon: 20 sanal kullanıcı, 3 hafta.") and "Gerçek kullanıcı verisi değil" in sim["cap"]
-    assert "<table" in sim["table"]
-
-
-def test_rules_and_memory(client):
-    rid = memory.add("kural", "'brokoli' yemeğini menüye koyma", rule_type="exclude_food", params={"food": "brokoli"})
-    memory.add("kural", "Sabah saatlerine antrenman koyma", rule_type="avoid_slot", params={"slot": "morning"})
-    d = _page_data(client.get("/ayarlar").text)
-    assert [r["label"] for r in d["rules"]] == ["Brokoli yok", "Sabah antrenman yok"]
-    r = client.post(f"/api/rules/{rid}/forget", headers=H)
-    assert r.status_code == 200 and [x["label"] for x in r.json()["rules"]] == ["Sabah antrenman yok"]
-    assert client.post(f"/api/rules/{rid}/forget", headers=H).status_code == 404
-    assert client.post("/api/memory", json={"on": False}, headers=H).json() == {"memory": False}
-    from wellcrew.services import learning
-    assert learning.constraints()["avoid_slots"] == set()          # hafıza kapalı: kurallar kullanılmaz
-
-
-def test_model_choice(client):
-    r = client.post("/api/model", json={"mode": "rules"}, headers=H)
-    assert r.status_code == 200 and r.json()["mode"] == "rules" and db.get_setting("force_fake_llm") is True
-    assert client.post("/api/model", json={"mode": "ai"}, headers=H).status_code == 200
-    assert db.get_setting("force_fake_llm") is False
-    assert client.post("/api/model", json={"mode": "x"}, headers=H).status_code == 400
 
 
 def test_profile_save(client):
@@ -482,8 +395,8 @@ def test_health_file_upload_without_sign_in(client):
 
 def test_workouts_view_add_and_delete(tb, llm, client):
     demo_data.load("normal", toolbox=tb, llm=llm)
-    page = takvim.takvim(tb, llm, 0)
-    assert page["sport"]["days"] and takvim.takvim(tb, llm, 1)["sport"] is None
+    page = takvim.takvim(tb)
+    assert page["sport"]["days"] and takvim.takvim(tb, 1)["sport"] is None
     assert page["sport"]["days"] and page["sport"]["weeks"][-1]["label"] == "Bu hafta"
     assert any(p["name"] == "Bench press" for p in page["sport"]["progress"])
     today = clock.today().isoformat()
@@ -515,36 +428,60 @@ def test_workout_input_is_checked(client):
     assert row["cardio"] and row["dose"] == "30 dk · 5 km"
 
 
+def rows_of(page: dict) -> dict:
+    return {x["id"]: x for d in page["days"] for x in d["rows"]}
+
+
 def test_manual_event_on_calendar(tb, llm, client):
     demo_data.load("normal", toolbox=tb, llm=llm)
     day = clock.today().isoformat()
-    r = client.post("/api/etkinlik", headers=H, json={"date": day, "time": "20:30", "minutes": 90,
-                                                      "title": "Halı saha", "training": True})
+    r = client.post("/api/etkinlik", headers=H, json={"date": day, "time": "20:30", "minutes": 90, "training": True,
+                                                      "title": "Halı saha", "note": "Krampon ve su al"})
     assert r.status_code == 200
     d = r.json()
     assert d["date"] == day and d["week"] == 0
-    evs = [e for e in db.events_between(day, day) if e["title"] == "Halı saha"]
-    assert len(evs) == 1 and not evs[0]["created_by_agent"] and evs[0]["kind"] == "training"
+    ev = next(e for e in db.events_between(day, day) if e["title"] == "Halı saha")
+    assert not ev["created_by_agent"] and ev["kind"] == "training"
     # koç dokunmaz: Takvim ajanı yalnız kendi eklediği antrenmanları taşır
     from wellcrew.agents.calendar_agent import CalendarAgent
-    assert evs[0]["id"] not in {e["id"] for e in CalendarAgent(tb, "normal", day).training_events(day, day)}
-    # sayfada: turuncu antrenman kutusu ve sil düğmesi; koçun etkinliklerinde sil yok
-    rows = [x for dd in d["page"]["days"] for x in dd["rows"]]
-    mine = [x for x in rows if x["id"] == evs[0]["id"]]
-    assert mine and mine[0]["del"] and mine[0]["k"] == "w"
-    assert all(not x["del"] for x in rows if x["id"] != evs[0]["id"])
-    r = client.post(f"/api/etkinlik/{evs[0]['id']}/sil?week=0", headers=H)
-    assert r.status_code == 200 and not [e for e in db.events_between(day, day) if e["title"] == "Halı saha"]
-    # koçun eklediği bir antrenman buradan silinemez
-    coach = next(e for e in db.events_between(day, (clock.today() + timedelta(days=6)).isoformat())
-                 if e["created_by_agent"])
-    assert client.post(f"/api/etkinlik/{coach['id']}/sil?week=0", headers=H).status_code == 404
+    assert ev["id"] not in {e["id"] for e in CalendarAgent(tb, "normal", day).training_events(day, day)}
+    mine = rows_of(d["page"])[ev["id"]]                         # sayfada turuncu antrenman kutusu, notu ve sil düğmesi
+    assert mine["k"] == "w" and mine["edit"] == {"date": day, "time": "20:30", "min": 90, "title": "Halı saha",
+                                                 "note": "Krampon ve su al", "own": True, "del": True}
+    # düzenleme: ad, saat, süre ve not değişir; boşaltılan not silinir
+    r = client.post(f"/api/etkinlik/{ev['id']}", headers=H, json={"date": day, "time": "21:00", "minutes": 60,
+                                                                  "title": "Halı saha: final", "note": ""})
+    new = rows_of(r.json()["page"])[ev["id"]]
+    assert (new["time"], new["edit"]["min"], new["edit"]["title"], new["edit"]["note"]) == ("21:00", 60,
+                                                                                         "Halı saha: final", "")
+    assert client.post(f"/api/etkinlik/{ev['id']}/sil?week=0", headers=H).status_code == 200
+    assert db.get_event(ev["id"]) is None
+    assert client.post(f"/api/etkinlik/{ev['id']}/sil?week=0", headers=H).status_code == 404
+
+
+def test_coach_event_can_be_edited_and_deleted(tb, llm, client):
+    """Koçun etkinliğinin günü, saati, süresi ve notu değişir; adı koçundur. Google'dan gelen etkinlik silinemez."""
+    demo_data.load("normal", toolbox=tb, llm=llm)
+    today = clock.today()
+    ev = next(e for e in db.events_between(today.isoformat(), (clock.monday_of(today) + timedelta(days=6)).isoformat())
+              if e["created_by_agent"] and e["kind"] == "training")
+    body = {"date": ev["start"][:10], "time": "10:15", "minutes": 40, "title": "Başka ad", "note": "Kemeri unutma"}
+    assert client.post(f"/api/etkinlik/{ev['id']}", headers=H, json=body).status_code == 200
+    now = db.get_event(ev["id"])
+    assert now["start"][11:] == "10:15" and now["end"][11:] == "10:55" and now["title"] == ev["title"]
+    assert now["details"] == {**ev["details"], "note": "Kemeri unutma"}
+    assert client.post(f"/api/etkinlik/{ev['id']}/sil?week=0", headers=H).status_code == 200
+    assert db.get_event(ev["id"]) is None
+
+    db.add_event({"id": "g1", "title": "Ders", "start": f"{today}T09:00", "end": f"{today}T10:00",
+                     "kind": "external", "created_by_agent": False, "external_id": "g1"})
+    assert client.post("/api/etkinlik/g1/sil?week=0", headers=H).status_code == 403
 
 
 def test_manual_event_input_is_checked(client):
     day = clock.today().isoformat()
     for body in [{"date": day, "time": "25:99", "minutes": 60, "title": "x"},
-                 {"date": day, "time": "18:00", "minutes": 5, "title": "x"},
+                 {"date": day, "time": "18:00", "minutes": 4, "title": "x"},
                  {"date": day, "time": "18:00", "minutes": 60, "title": ""},
                  {"date": "2030-01-01", "time": "18:00", "minutes": 60, "title": "uzak"}]:
         assert client.post("/api/etkinlik", headers=H, json=body).status_code == 422, body
@@ -557,9 +494,26 @@ def test_side_cards_with_data(low_day, client):
     assert c["start"] is None                                   # örnek veride "Başlarken" yok
     assert c["next"]["title"] == "Hafif seans" and c["next"]["when"] == "Bugün 18:00"
     assert [d["state"] for d in c["week"]["days"]].count("done") >= 1
-    assert [b["label"] for b in c["week"]["bars"]] == ["Kuvvet antrenmanı", "Hareket"]
+    assert [b["label"] for b in c["week"]["bars"]] == ["Kuvvet antrenmanı", "Haftalık hareket"]
     assert len(c["menu"]["meals"]) == 4
     assert any("taşıdım" in a["text"] for a in c["done"])
+
+
+def test_week_card_shows_done_and_left(low_day, client):
+    """Her günün halkası gerçek kaydı ya da planı gösterir: dolu yapıldı, boş planlandı."""
+    week = client.get("/api/ana").json()["cards"]["week"]
+    today = clock.today()
+    monday = clock.monday_of(today)
+    did = {w["date"]: bool(w["sets"]) for w in db.workouts_between(monday.isoformat(), today.isoformat())}
+    for i, d in enumerate(week["days"]):
+        iso = (monday + timedelta(days=i)).isoformat()
+        assert (d["state"] == "done") == (iso in did) and d["today"] == (iso == today.isoformat())
+        assert d["tip"].startswith({"done": ("Kuvvet yapıldı", "Kardiyo yapıldı"), "plan": "Planlanan: ",
+                                    "": "Dinlenme günü"}[d["state"]])
+    left = [d for d in week["days"] if d["state"] == "plan" and d["k"] == "w"]
+    bar = week["bars"][0]
+    assert bar["now"] == len([1 for strength in did.values() if strength]) and bar["goal"] >= bar["now"] + len(left)
+    assert all(d["tip"].split(": ")[1] in bar["sub"] for d in left)
 
 
 def test_new_user_steps_and_first_week(client):
@@ -599,7 +553,16 @@ def test_beginner_sees_how_to_do_each_exercise(low_day, client):
     assert any(x["how"] for x in rows())
 
 
-def test_facts_from_chat_can_be_forgotten(client):
-    key = memory.add("bilgi", "Pazartesi akşamları futbol oynuyor.")
-    assert [r["label"] for r in _page_data(client.get("/ayarlar").text)["rules"]] == ["Pazartesi akşamları futbol oynuyor"]
-    assert client.post(f"/api/rules/{key}/forget", headers=H).json() == {"rules": []}
+def test_what_the_coach_knows_can_be_forgotten(client):
+    """Ana sayfadaki "Hakkında bildikleri": zorlanan bölge, kural ve söylenen bilgi; hepsi tek düğmeyle unutulur."""
+    memory.add("kural", "'brokoli' yemeğini menüye koyma", rule_type="exclude_food", params={"food": "brokoli"})
+    memory.add("bilgi", "Pazartesi akşamları futbol oynuyor.")
+    db.save_profile({"limitations": ["diz"]})
+    rows = client.get("/api/ana").json()["cards"]["knows"]
+    assert [r["label"] for r in rows] == ["Diz bölgeni zorlamaz", "Brokoli yok", "Pazartesi akşamları futbol oynuyor"]
+    for left in (2, 1, 0):
+        key = client.get("/api/ana").json()["cards"]["knows"][0]["id"]
+        page = client.post(f"/api/bildikleri/{key}/unut", headers=H).json()["page"]
+        assert len(page["cards"]["knows"]) == left
+    assert db.get_profile()["limitations"] == []
+    assert client.post(f"/api/bildikleri/{key}/unut", headers=H).status_code == 404

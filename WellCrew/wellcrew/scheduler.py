@@ -35,23 +35,17 @@ def tick():
     if not db.get_setting("scheduler_enabled", True):
         return []
     from .agents import head_coach
+    from .llm import get_llm
     jobs = due(datetime.now())
     for job in jobs:
         if job == "morning":
             if db.get_setting("sample"):
                 from .services import sample
                 sample.new_day(clock.today())
-            head_coach.morning(llm=model())
+            head_coach.morning(llm=get_llm())
         elif job == "weekly":
-            head_coach.weekly(llm=model())
+            head_coach.weekly(llm=get_llm())
     return jobs
-
-
-def model():
-    """Kullanıcının Ayarlar > Yapay zekâ seçimi: "Yalnız kurallar" seçiliyse kendiliğinden yapılan işler de
-    kurallarla yapılır (sayfalardaki gibi)."""
-    from .llm import FakeLLM, get_llm
-    return FakeLLM() if db.get_setting("force_fake_llm", False) else get_llm()
 
 
 def tick_all() -> dict:

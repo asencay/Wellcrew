@@ -70,18 +70,34 @@ def targets(profile: dict, fixes: dict | None = None) -> dict:
             "protein_per_kg": per_kg, "weekly_change_kg": round((kcal - tdee) * 7 / KCAL_PER_KG, 2), "notes": notes}
 
 
+def _word(word: str) -> re.Pattern:
+    """Kelimeyi Türkçe ekleriyle bulur: "balık" -> balığı, balıklı; "süt" -> sütlü (ama "bal", balıkta bulunmaz)."""
+    w = fold(word)
+    return re.compile(rf"\b{w}(l?[iu]|[ys][iu])?\b" if len(w) < 5 else rf"\b{w[:-1]}")
+
+
+def _has(text: str, food: str) -> bool:
+    """Yiyeceğin bütün kelimeleri metinde geçiyor mu?"""
+    return all(_word(w).search(fold(text)) for w in re.findall(r"\w+", food) if w != "ve")
+
+
 def dish_allowed(name: str, excluded: set) -> bool:
-    if name in excluded or name.lower() in excluded:
-        return False
-    return not any(ing in excluded for ing, _ in catalog.DISHES[name]["items"])
+    """Yemek, kullanıcının istemediği yiyeceklerden birini içeriyor mu? Bir yemeğin tam adı yalnız o yemeği yasaklar."""
+    items = [ing for ing, _ in catalog.DISHES.get(name, {"items": []})["items"]]
+    text = " ".join([name, *items, *(catalog.GROUPS.get(ing, "") for ing in items)])
+    return not any(food.lower() == name.lower() if any(food.lower() == n.lower() for n in catalog.DISHES)
+                   else _has(text, food) for food in excluded)
+
+
+def dishes(slot: str, excluded: set) -> list[str]:
+    return [n for n, d in catalog.DISHES.items() if d["slot"] == slot and dish_allowed(n, excluded)]
 
 
 def weekly_menu(tg: dict, cons: dict, week_start: str, offset: int = 0) -> list[dict]:
     """7 günlük menü. Yemekler sırayla döner; porsiyonlar kalori hedefine göre ölçeklenir."""
     from datetime import date, timedelta
     start = date.fromisoformat(week_start)
-    by_slot = {slot: [n for n, d in catalog.DISHES.items() if d["slot"] == slot and dish_allowed(n, cons["exclude_foods"])]
-               for slot in catalog.MEAL_SLOTS}
+    by_slot = {slot: dishes(slot, cons["exclude_foods"]) for slot in catalog.MEAL_SLOTS}
     days = []
     for i in range(7):
         meals = {}
@@ -90,42 +106,63 @@ def weekly_menu(tg: dict, cons: dict, week_start: str, offset: int = 0) -> list[
                 meals[slot] = {"dish": options[(i + offset) % len(options)]}
         base = sum(catalog.dish_nutrition(m["dish"])[0] for m in meals.values()) or 1
         scale = min(1.6, max(0.7, tg["kcal"] / base))
-        total_k = total_p = 0
         for m in meals.values():
             k, p = catalog.dish_nutrition(m["dish"], scale)
             m.update(scale=round(scale, 2), kcal=k, protein_g=p)
-            total_k, total_p = total_k + k, total_p + p
-        days.append({"date": (start + timedelta(days=i)).isoformat(), "meals": meals,
-                     "kcal": round(total_k), "protein_g": round(total_p)})
+        days.append(_total({"date": (start + timedelta(days=i)).isoformat(), "meals": meals}))
     return days
 
 
-def swap_dish(menu: list[dict], day_index: int, slot: str, cons: dict) -> str | None:
-    """O öğün için izin verilen bir sonraki yemeği koyar; yeni yemeğin adını döndürür."""
-    day = menu[day_index]
-    current = day["meals"][slot]["dish"]
-    options = [n for n, d in catalog.DISHES.items()
-               if d["slot"] == slot and n != current and dish_allowed(n, cons["exclude_foods"])]
-    if not options:
-        return None
-    used = {m["dish"] for m in day["meals"].values()}
-    new = next((o for o in options if o not in used), options[0])
-    scale = day["meals"][slot]["scale"]
-    k, p = catalog.dish_nutrition(new, scale)
-    day["meals"][slot] = {"dish": new, "scale": scale, "kcal": k, "protein_g": p}
-    day["kcal"] = round(sum(m["kcal"] for m in day["meals"].values()))
-    day["protein_g"] = round(sum(m["protein_g"] for m in day["meals"].values()))
-    return new
+def _total(day: dict) -> dict:
+    return {**day, "kcal": round(sum(m["kcal"] for m in day["meals"].values())),
+            "protein_g": round(sum(m["protein_g"] for m in day["meals"].values()))}
+
+
+# --- menüden bir yemeği değiştirme (services/plan_edits.py) ---
+
+def other_dish(menu: list[dict], day_index: int, slot: str, excluded: set, rejected=()) -> str | None:
+    """O öğün için başka bir yemek: bugün reddedilmemiş, bu hafta en az çıkan."""
+    today = {m["dish"] for m in menu[day_index]["meals"].values()}
+    week = [m["dish"] for d in menu for m in d["meals"].values()]
+    options = [n for n in dishes(slot, excluded) if n not in today]
+    return min(options, key=lambda n: (n in rejected, week.count(n)), default=None)
+
+
+def find_dish(wish: str, slot: str) -> str | None:
+    """Kullanıcının istediği yemek: önce o öğünün yemekleri, sonra bütün yemekler, sonra hazır yiyecekler (lahmacun)."""
+    hits = [n for n in catalog.DISHES if _has(n, wish)]
+    hits.sort(key=lambda n: catalog.DISHES[n]["slot"] != slot)
+    ready = [k for k in COMMON_FOODS if fold(k) == fold(wish.strip())]
+    return next(iter([*hits, *(k[:1].upper() + k[1:] for k in ready)]), None)
+
+
+def meal(dish: str, kcal: float) -> dict:
+    """Yemeğin menüdeki kaydı. Porsiyon, yerine geçtiği yemeğin kalorisine göre ölçeklenir."""
+    if dish not in catalog.DISHES:                       # hazır yiyecek: bir porsiyon
+        info = lookup_food(dish, online=False)
+        return {"dish": dish, "scale": 1, "kcal": info["kcal"], "protein_g": info["protein_g"], "grams": info["grams"]}
+    scale = round(min(1.6, max(0.7, kcal / catalog.dish_nutrition(dish)[0])), 2)
+    k, p = catalog.dish_nutrition(dish, scale)
+    return {"dish": dish, "scale": scale, "kcal": k, "protein_g": p}
+
+
+def set_meal(day: dict, slot: str, new: dict):
+    """Günün bir öğününe yeni yemeği koyar ve günün toplamını yeniler."""
+    day["meals"][slot] = new
+    day.update(_total(day))
 
 
 def shopping_list(menu: list[dict]) -> list[dict]:
     """Menüdeki malzemeleri toplar; reyona göre sıralı alışveriş maddeleri döndürür."""
-    grams = {}
+    grams, ready = {}, []
     for day in menu:
         for m in day["meals"].values():
+            if m["dish"] not in catalog.DISHES:
+                ready.append({"title": f"{m['dish']} ({m['grams']} g)", "notes": "Hazır yemek"})
+                continue
             for ing, g in catalog.DISHES[m["dish"]]["items"]:
                 grams[ing] = grams.get(ing, 0) + g * m["scale"]
-    items = []
+    items = ready
     for ing, g in grams.items():
         info = catalog.INGREDIENTS[ing]
         if info.get("piece_g"):
@@ -349,7 +386,7 @@ def meal_suggestions(text: str, toolbox, today: str, excluded=(), plan: dict | N
                           "protein_g": round(planned["protein_g"])})
             continue
         from_plan = False               # plan yok ya da plandaki yemek artık istenmiyor: tablodan seçilir
-        options = [n for n, d in catalog.DISHES.items() if d["slot"] == slot and dish_allowed(n, excluded)]
+        options = dishes(slot, excluded)
         if options:
             picks.append({"slot": slot, "dish": options[date_number(today) % len(options)]})
     # Plan dışı seçilen yemeklerin porsiyonu kalan kaloriye göre ölçeklenir (plandaki gibi 0,7 ile 1,6 kat)
@@ -383,7 +420,7 @@ def meal_suggestions(text: str, toolbox, today: str, excluded=(), plan: dict | N
     else:
         outro = [f"Kayıtlarına göre bugün hedefini {-left_k} kcal aşmışsın; porsiyonu küçük tut."]
     if from_plan:
-        outro.append("Beğenmediğin yemeği Takvim'deki menüden değiştirebilirsin; koç bunu hatırlar.")
+        outro.append("Beğenmediğin yemeği yaz, menünü hemen değiştireyim.")
     outro.append("(Değerler yaklaşık.)")
     # Listeden sonra boş satır: yoksa Markdown son cümleyi listenin son maddesine ekler
     reply = intro + head + "\n" + "\n".join(items) + "\n\n" + " ".join(outro)
