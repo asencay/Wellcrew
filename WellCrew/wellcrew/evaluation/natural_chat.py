@@ -84,8 +84,8 @@ def try_chat(messages: list[str], llm) -> list[dict]:
     return rows
 
 
-def run(llm=None, chats=None, out_dir: Path | None = None, workers=8) -> list[dict]:
-    llm = llm or get_llm()
+def run(llm=None, chats=None, out_dir: Path | None = None, workers=3) -> list[dict]:
+    llm = llm or get_llm()                                    # EVREN aynı anda en çok 3 isteğe izin veriyor
     with ThreadPoolExecutor(workers) as pool:
         rows = [row for chat in pool.map(lambda c: try_chat(c, llm), chats or CHATS) for row in chat]
     same = {reply for reply, n in Counter(r["cevap"] for r in rows).items() if n > 1}
