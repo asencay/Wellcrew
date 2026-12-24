@@ -40,9 +40,10 @@ def list_events(start: str, end: str) -> dict:
 
 @tool
 def free_slots(day: str, minutes: int, earliest_hour: int | None = None, latest_start_hour: int | None = None,
-               avoid_slots: list[str] | None = None, preferred_hour: int | None = None) -> dict:
-    """O gün verilen süre kadar boş olan başlangıç saatleri, tercih edilen saate yakın olan önce."""
-    events = calendar.get_calendar().list_events(day, day)
+               avoid_slots: list[str] | None = None, preferred_hour: int | None = None, skip_event: str = "") -> dict:
+    """O gün verilen süre kadar boş olan başlangıç saatleri, tercih edilen saate yakın olan önce. skip_event: yeri boş
+    sayılacak etkinlik (saati değişecek olan)."""
+    events = [e for e in calendar.get_calendar().list_events(day, day) if e["id"] != skip_event]
     slots = calendar.free_slots(date.fromisoformat(day), minutes, events, earliest_hour, latest_start_hour,
                                 avoid_slots or (), preferred_hour)
     return {"slots": slots}

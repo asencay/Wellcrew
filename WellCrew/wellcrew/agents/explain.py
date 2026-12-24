@@ -55,6 +55,9 @@ def explain_last(text: str, today: date) -> str:
     notes = db.list_notifications(1)
     note = notes[0] if notes else None
     acts = [a for a in (db.get_action(i) for i in (note or {}).get("action_ids", [])) if a]
+    clash = next((a for a in db.list_actions(30) if a["routine"] == "takvim"), None)
+    if clash and (not note or clash["ts"] > note["ts"]):      # son iş: takvime eklenen etkinlikle çakışan antrenman
+        acts = [clash]
     morning_today = db.get_setting("last_morning") == today.isoformat()
     if not acts or acts[0]["routine"] == "pazar":
         if note and morning_today and not acts:

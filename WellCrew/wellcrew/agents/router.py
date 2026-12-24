@@ -54,6 +54,9 @@ LOOK_UP = re.compile(r"\btakvim\w*\b.*\bne(ler)? var|\b(hakkimda|benimle ilgili|
                      r"^(benim )?(hedef|amac)(im|lerim) ne(ler|dir|lerdir)?\b|\bprofilim")
 # "cumartesi ne sporum var", "yarın antrenmanım var mı": bir günün planı soruluyor
 DAY_PLAN = re.compile(r"\bne(ler)? ((spor|antrenman|idman)\w* )?var\b|\b(spor|antrenman|idman)\w* var mi\b")
+# "bu hafta antrenmanlarım ne zaman": geçmişi değil planı soruyor; "en son ne zaman yaptım" ise kaydını soruyor
+PLAN_WHEN = re.compile(r"^(?!.*\b(son|gecen|dun|yapt|yapm)\w*).*\b(spor|antrenman|idman)\w* (ne zaman|hangi gun|saat kac)")
+CLASH = re.compile(r"\bcakis")                       # "dersimle çakışan antrenman var mı"
 ASKS_WHAT = re.compile(r"\b(ne|neyi|hangi|nasil|neden|niye|kac)\b")
 # Sağlıkla ilgili genel sorular (ilaç, takviye, gıda...) "alan dışı" sayılmaz; koç somut cevap verir.
 HEALTHISH = re.compile(r"sağlı|saglı|yararl|faydal|zararl|vitamin|mineral|takviye|kefir|yoğurt|süt|ayran|çay|kahve|"
@@ -85,10 +88,12 @@ def route(text: str, llm) -> dict:
                      {"op": injury[0], "area": injury[1]})
     if (ACTION.search(plain) or MENU_CHANGE.search(plain)) and not ASKS_WHAT.search(plain):
         return found("action", "kullanıcı bir iş istiyor; araçlarını kullanacak.")
+    if CLASH.search(plain):
+        return found("plan", "çakışma soruluyor; takvime bakıyor.", "training")
     if LOOK_UP.search(plain) and not llm.is_fake:
         return found("ask", "takvimini, hedefini ya da koçun aklındakileri soruyor; araçlarına ve hafızasına bakacak.")
-    if DAY_PLAN.search(plain) and rule_parser.coming_day(text, clock.today()):
-        return found("plan", "bir günün planını soruyor; takvime bakıyor.", "training")
+    if PLAN_WHEN.search(plain) or DAY_PLAN.search(plain) and rule_parser.coming_day(text, clock.today()):
+        return found("plan", "planını soruyor; takvime bakıyor.", "training")
     pending = db.get_setting("pending_log")          # Kayıt ajanı bir şey sormuştu; bu mesaj onun cevabı olabilir
     general = GENERAL_Q.search(t)
     if not pending:

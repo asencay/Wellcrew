@@ -291,6 +291,13 @@ def test_coach_only_suggests_when_the_switch_is_off(tb, llm, client):
     assert "taşımanı öneririm" in note and morning_graph.TIPS_NOTE in note
     coach = views.coach(clock.today(), recovery.readiness(clock.today(), tb))
     assert coach["state"] == "tip" and "yarın" in coach["text"] and coach["text"].endswith(morning_graph.TIPS_NOTE)
+    # dersle çakışan antrenmanı da taşımaz: takvim işaretler, sohbet boş saati söyler
+    db.add_event({"id": "w9", "title": "WellCrew · Kol antrenmanı", "start": f"{today}T21:00", "end": f"{today}T21:45",
+                  "kind": "training", "created_by_agent": True})
+    d = client.post("/api/etkinlik", headers=H, json={"date": today, "time": "20:45", "minutes": 60, "title": "Kurs"}).json()
+    assert d["did"] == [] and [c["id"] for x in d["page"]["days"] for c in x["clash"]] == ["w9"]
+    said = client.post("/api/chat", headers=H, json={"text": "derslerimle çakışan antrenman var mı?"}).json()["reply"]
+    assert said.startswith("Evet, çakışma var") and "Kol" in said and "Kurs" in said
     # açınca yine kendisi taşır
     client.post("/api/kendiliginden", json={"on": True}, headers=H)
     assert head_coach.morning(clock.today(), tb, llm, force=True)["action_ids"]
@@ -457,6 +464,26 @@ def test_manual_event_on_calendar(tb, llm, client):
     assert client.post(f"/api/etkinlik/{ev['id']}/sil?week=0", headers=H).status_code == 200
     assert db.get_event(ev["id"]) is None
     assert client.post(f"/api/etkinlik/{ev['id']}/sil?week=0", headers=H).status_code == 404
+    # ders koçun antrenmanının üstüne gelirse antrenman aynı gün boş saate gider, sebebi yazar, geri alınabilir
+    monday = clock.monday_of(clock.today()) + timedelta(days=7)
+    db.add_event({"id": "w1", "title": "WellCrew · Bacak antrenmanı", "start": f"{monday}T10:00", "end": f"{monday}T11:00",
+                  "kind": "training", "created_by_agent": True})
+    lesson = {"date": str(monday), "time": "09:00", "minutes": 180, "title": "Ders"}
+    d = client.post("/api/etkinlik", headers=H, json=lesson).json()
+    moved, act = db.get_event("w1"), db.list_actions(1)[0]
+    assert d["did"] == [act["summary"]] and act["summary"].startswith("Bacak antrenmanını ")
+    assert moved["start"][:10] == str(monday) and (moved["start"][11:] >= "12:00" or moved["end"][11:] <= "09:00")
+    assert "Ders" in act["reason"] and not any(x["clash"] for x in d["page"]["days"])
+    # geri alınca çakışma görünür, koç aynı antrenmanı bir daha kendisi taşımaz; düğmeye basınca taşır
+    assert client.post(f"/api/actions/{act['id']}/undo", headers=H, json={"reason": "diger"}).status_code == 200
+    lesson_id = next(e["id"] for e in db.events_between(str(monday), str(monday)) if e["title"] == "Ders")
+    d = client.post(f"/api/etkinlik/{lesson_id}", headers=H, json={**lesson, "minutes": 170}).json()
+    card = d["page"]["days"][0]["clash"][0]
+    assert d["did"] == [] and card["id"] == "w1" and card["free"] and db.get_event("w1")["start"].endswith("10:00")
+    assert rows_of(d["page"])["w1"]["tag"] == "Çakışıyor"
+    d = client.post("/api/etkinlik/w1/tasi", headers=H).json()
+    assert d["did"] and not d["page"]["days"][0]["clash"]
+    assert client.post("/api/etkinlik/w1/tasi", headers=H).status_code == 409
 
 
 def test_coach_event_can_be_edited_and_deleted(tb, llm, client):

@@ -148,7 +148,7 @@ def test_agent_reads_the_calendar_and_answers_with_a_list(tb, workout):
 
 def test_router_sends_requests_to_the_agent_not_past_events(llm):
     for text in ["Yarınki bacak antrenmanımı akşam 8'e al", "cuma antrenmanını iptal et", "yarın 30 dk yürüyüş ekle",
-                 "antrenmanımı cumartesiye taşır mısın", "bunu unutma: sabahları spor yapamıyorum",
+                 "antrenmanımı cumartesiye taşır mısın", "çakışan antrenmanları boş saate taşı", "bunu unutma: sabahları spor yapamıyorum",
                  "bugünkü antrenmanı hafiflet", "sabah antrenmanlarını sevmiyorum"]:
         assert router.route(text, llm)["intent"] == "action", text
     for text in ["hakkımda ne biliyorsun?", "takvimimde bu hafta sonu ne var?", "ne zaman maçım var, biliyor musun?",
@@ -163,6 +163,7 @@ def test_router_sends_requests_to_the_agent_not_past_events(llm):
                        "antrenmana gideyim mi?": "plan", "cumartesi günü ne sporum var": "plan",
                        "yarın antrenmanım var mı?": "plan", "cuma antrenmanım var ama yorgunum": "checkin", "haftada kaç gün antrenman yapmalıyım?": "question",
                        "bugün antrenmandan önce kahve içmeli miyim?": "question",
+                       "bu hafta antrenmanlarım ne zaman?": "plan", "derslerimle çakışan antrenman var mı?": "plan",
                        "programıma ne eklemeliyim?": "question"}.items():
         assert router.route(text, llm)["intent"] == want, text
 

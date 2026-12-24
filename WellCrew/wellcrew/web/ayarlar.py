@@ -6,7 +6,8 @@ server.py ve auth.py'deki /api/... adreslerine gider.
 from datetime import date, timedelta
 
 from .. import catalog, clock, db
-from ..agents import limits, morning_graph, nutrition
+from ..agents import limits, nutrition
+from ..agents.calendar_agent import acts_alone
 from . import views
 
 # --- profil ----------------------------------------------------------------------------------------
@@ -110,4 +111,4 @@ def save_profile(raw: dict, tb) -> str:
 
 def ayarlar() -> dict:
     today = clock.today()
-    return {"today": today.isoformat(), "profile": profile_view(today), "actsAlone": morning_graph.acts_alone()}
+    return {"today": today.isoformat(), "profile": profile_view(today), "actsAlone": acts_alone()}

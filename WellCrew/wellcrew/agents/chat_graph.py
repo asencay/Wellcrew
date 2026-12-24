@@ -16,7 +16,7 @@ from langgraph.graph.message import add_messages
 from .. import clock, db, rule_parser
 from ..clock import nice_date, nice_time
 from ..services import learning
-from . import (assistant, data_agent, explain, insight, knowledge, limits, log_agent, meaning, nutrition, recovery,
+from . import (assistant, clashes, data_agent, explain, insight, knowledge, limits, log_agent, meaning, nutrition, recovery,
                router, safety)
 from .calendar_agent import CalendarAgent
 
@@ -150,6 +150,9 @@ def build(tb, llm, today: date, store=None):
         if explain.TRAIN_TODAY.search(rule_parser.fold(s["text"])):
             return {"reply": explain.train_today(today, tb),
                     "trace": ["Baş Koç: bugünün skoruna ve takvime bakıp cevabı yazdı (kodla)."]}
+        if router.CLASH.search(rule_parser.fold(s["text"])):
+            return {"reply": clashes.answer(tb, today),
+                    "trace": ["Takvim ajanı: kullanıcının etkinlikleriyle çakışan antrenman var mı diye takvime baktı."]}
         if re.search(r"planla|plan yap|hazırla|çıkar", rule_parser.lower(s["text"])):
             from .head_coach import weekly
             result = weekly(today, tb, llm)

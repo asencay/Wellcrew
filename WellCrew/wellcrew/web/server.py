@@ -29,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import accounts, clock, config, db, scheduler
-from ..agents import goal_advice, head_coach
+from ..agents import clashes, goal_advice, head_coach
 from ..llm import FakeLLM, get_llm
 from ..services import actions, learning
 from ..toolbox import get_toolbox
@@ -322,18 +322,27 @@ def api_delete_workout(workout_id: int):
 # Takvime elle ekleme ve düzenleme; cevap o haftanın takvimi
 @app.post("/api/etkinlik")
 def api_add_event(body: antrenman.EventIn):
-    return _calendar_of(antrenman.add_event(body))
+    day = antrenman.add_event(body)
+    return _calendar_of(day, clashes.solve(toolbox(), day))
 
 
 @app.post("/api/etkinlik/{event_id}")
 def api_edit_event(event_id: str, body: antrenman.EventIn):
-    return _calendar_of(antrenman.edit_event(event_id, body))
+    day, own = antrenman.edit_event(event_id, body)
+    return _calendar_of(day, clashes.solve(toolbox(), day) if own else [])
 
 
-def _calendar_of(day: str) -> dict:
-    """Etkinliğin gününün olduğu haftanın takvimi."""
+@app.post("/api/etkinlik/{event_id}/tasi")
+def api_move_clash(event_id: str):
+    """Kullanıcı, çakışan antrenman için önerilen saati kabul etti."""
+    start, done = antrenman.accept_move(toolbox(), event_id)
+    return _calendar_of(start[:10], [done])
+
+
+def _calendar_of(day: str, did: list[str]) -> dict:
+    """Etkinliğin gününün olduğu haftanın takvimi. did: koçun çakışma yüzünden yaptığı taşımalar."""
     week = antrenman.week_of(day)
-    return {"week": week, "date": day, "page": takvim_view.takvim(toolbox(), week)}
+    return {"week": week, "date": day, "did": did, "page": takvim_view.takvim(toolbox(), week)}
 
 
 @app.post("/api/etkinlik/{event_id}/sil")
@@ -366,7 +375,7 @@ class SwitchIn(BaseModel):
 
 @app.post("/api/kendiliginden")
 def api_acts_alone(body: SwitchIn):
-    """Koç takvimi kendiliğinden değiştirebilsin mi? Kapalıyken yalnız önerir (morning_graph.acts_alone)."""
+    """Koç takvimi kendiliğinden değiştirebilsin mi? Kapalıyken yalnız önerir (calendar_agent.acts_alone)."""
     db.set_setting("acts_alone", body.on)
     return {"on": body.on}
 

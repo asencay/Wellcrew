@@ -43,7 +43,7 @@ document.addEventListener("alpine:init", () => {
     say(text) {
       this.toast = text;
       clearTimeout(this._toast);
-      this._toast = setTimeout(() => { this.toast = ""; }, 4200);
+      this._toast = setTimeout(() => { this.toast = ""; }, Math.max(4200, text.length * 70));
     },
     async post(url, body) {
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-WellCrew": "1" }, body: JSON.stringify(body || {}) });
@@ -112,12 +112,29 @@ document.addEventListener("alpine:init", () => {
       try {
         const r = await this.post("/api/etkinlik" + (f.id ? "/" + encodeURIComponent(f.id) : ""),
           { date: f.date, time: f.time, minutes: f.min, title: f.title, note: f.note, training: f.train });
-        const at = r.page.days.findIndex((x) => x.date === r.date);
-        if (r.week !== this.week) this.show(r.page, r.week);
-        else { this.calm = true; this.d = r.page; }
-        if (at >= 0) { this.sel = at; this.pk++; }
-        this.evOpen = false; this.open = f.id;
-        this.say(f.id ? "Değişiklik kaydedildi." : "Takvime eklendi.");
+        this.saved(r, f.id ? "Değişiklik kaydedildi." : "Takvime eklendi.");
+        this.open = f.id;
+      } catch (e) {
+        this.say(e.message);
+      } finally {
+        this.busy = false;
+      }
+    },
+    // Kayıttan sonra: takvim yenilenir, o gün seçilir. Koç çakışan bir antrenmanı taşıdıysa antrenman yeni yerine kayar.
+    saved(r, text) {
+      const at = r.page.days.findIndex((x) => x.date === r.date);
+      if (r.week !== this.week || r.did.length) this.show(r.page, r.week);
+      else { this.calm = true; this.d = r.page; }
+      if (at >= 0) { this.sel = at; this.pk++; }
+      this.evOpen = false;
+      this.say([text, ...r.did.map((x) => x + ".")].join(" ").trim());
+    },
+    // Çakışan antrenman için önerilen saati kabul eder
+    async takeSlot(id) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        this.saved(await this.post("/api/etkinlik/" + encodeURIComponent(id) + "/tasi", {}), "");
       } catch (e) {
         this.say(e.message);
       } finally {
@@ -221,7 +238,7 @@ document.addEventListener("alpine:init", () => {
 
     // --- takvimdeki kutular -------------------------------------------------------------------
     evCls(e) {
-      return ["ev", "k-" + e.k, e.sm ? "sm" : "", e.x ? "x" : "", e.move ? "mvb" : "", this.gone.includes(e.id) ? "gone" : ""].join(" ");
+      return ["ev", "k-" + e.k, e.sm ? "sm" : "", e.x ? "x" : "", e.move ? "mvb" : "", e.clash ? "cf" : "", this.gone.includes(e.id) ? "gone" : ""].join(" ");
     },
     evSt(e, i, j) {
       const w = "(100% - 8px) / " + e.n;

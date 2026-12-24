@@ -69,6 +69,8 @@
 .cn .ev:not(.mvb) .bdg { position: static; display: none }
 .cn .ev.sm:not(.mvb) { padding-right: 8px }
 .cn .calm .ev, .cn .calm .bdg { animation: none }
+/* Kullanıcının etkinliğiyle çakışan antrenman */
+.cn .ev.cf { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #A3212B; z-index: 2 }
 
 .cn .now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--br); z-index: 3; pointer-events: none }
 .cn .now i { position: absolute; left: -4px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--br) }
@@ -101,6 +103,8 @@
 /* Taşıma kartı */
 .cn .mvc { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 14px; border-radius: 20px; background: #FBF3EE; margin-bottom: 14px }
 .cn .mvi { width: 40px; height: 40px; border-radius: 50%; background: #F9E0D0; display: grid; place-items: center }
+.cn .mvc.cf { background: #FCEEEF }
+.cn .mvc.cf .mvi { background: #F6D5D8 }
 .cn .mvt { display: flex; flex-direction: column; min-width: 0 }
 .cn .mvt b { font-weight: 600; font-size: 15px; line-height: 1.35 }
 .cn .mvt span { font-size: 14px; color: #574F68 }
@@ -128,6 +132,7 @@
 .cn .rw .chev { transition: transform 260ms var(--eo) }
 .cn .rw[aria-expanded="true"] .chev { transform: rotate(180deg) }
 .cn .tag { font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--ac); color: #FFFFFF }
+.cn .tag.cf { background: #A3212B }
 .cn .xl { padding: 0 0 12px 84px; display: grid; gap: 2px }
 .cn .xr { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.4; padding: 3px 0 }
 .cn .xr .xd { color: #6E6782; white-space: nowrap }

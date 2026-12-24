@@ -23,6 +23,21 @@ def minutes_of(ev) -> int:
     return int((datetime.fromisoformat(ev["end"]) - datetime.fromisoformat(ev["start"])).total_seconds() // 60)
 
 
+def name_of(ev) -> str:
+    """Antrenmanın cümlede geçen adı: "WellCrew · Kuvvet antrenmanı" -> "Kuvvet" ("... antrenmanını taşıdım")."""
+    return ev["title"].replace(PREFIX, "").removesuffix(" antrenmanı")
+
+
+def is_workout(ev) -> bool:
+    """Koçun takvime koyduğu, iptal edilmemiş antrenman ya da yürüyüş mü? Ajanlar yalnız bunları değiştirir."""
+    return ev["created_by_agent"] and ev["kind"] in ("training", "cardio", "light") and ev["intensity"] != "iptal"
+
+
+def acts_alone() -> bool:
+    """Koç takvimi kendiliğinden değiştirebilir mi? Kullanıcı Ayarlar > Profil'den kapatırsa koç yalnız önerir."""
+    return db.get_setting("acts_alone", True)
+
+
 class CalendarAgent:
     def __init__(self, toolbox, routine: str, week_of: str):
         self.tb = toolbox
@@ -34,20 +49,20 @@ class CalendarAgent:
         return self.tb.call("calendar", "list_events", start=start, end=end)["events"]
 
     def training_events(self, start: str, end: str) -> list[dict]:
-        return [e for e in self.events(start, end)
-                if e["created_by_agent"] and e["kind"] in ("training", "cardio", "light") and e["intensity"] != "iptal"]
+        return [e for e in self.events(start, end) if is_workout(e)]
 
-    def free_slots(self, day: date, minutes: int, cons: dict, preferred_hour: int | None) -> list[str]:
-        """O günün boş başlangıç saatleri, tercih edilen saate yakın olan önce. Öğrenilmiş kurallara uyar."""
+    def free_slots(self, day: date, minutes: int, cons: dict, preferred_hour: int | None, skip: str = "") -> list[str]:
+        """O günün boş başlangıç saatleri, tercih edilen saate yakın olan önce. Öğrenilmiş kurallara uyar.
+        skip: yeri boş sayılacak etkinlik (saati değişecek antrenmanın kendisi)."""
         if day.weekday() in cons["avoid_weekdays"]:
             return []
         avoid = cons["avoid_slots"] | {slot for weekday, slot in cons["avoid_day_slots"] if weekday == day.weekday()}
         return self.tb.call("calendar", "free_slots", day=day.isoformat(), minutes=minutes,
                             earliest_hour=cons["earliest_hour"], latest_start_hour=cons["latest_start_hour"],
-                            avoid_slots=sorted(avoid), preferred_hour=preferred_hour)["slots"]
+                            avoid_slots=sorted(avoid), preferred_hour=preferred_hour, skip_event=skip)["slots"]
 
-    def find_slot(self, day: date, minutes: int, cons: dict, preferred_hour: int | None) -> str | None:
-        return next(iter(self.free_slots(day, minutes, cons, preferred_hour)), None)
+    def find_slot(self, day: date, minutes: int, cons: dict, preferred_hour: int | None, skip: str = "") -> str | None:
+        return next(iter(self.free_slots(day, minutes, cons, preferred_hour, skip)), None)
 
     # --- değiştirme (her biri bir eylem kaydı) ---
     def create(self, title, start, minutes, kind, intensity, details, summary, reason, extra=None):

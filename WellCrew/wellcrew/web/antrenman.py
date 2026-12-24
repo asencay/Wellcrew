@@ -15,6 +15,8 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from .. import catalog, clock, db
+from ..agents import clashes
+from ..agents.calendar_agent import CalendarAgent
 from ..clock import MONTHS, WEEKDAYS
 from ..metrics import fmt
 from ..rule_parser import fold
@@ -204,8 +206,9 @@ def _find(event_id: str) -> tuple:
     return cal, ev
 
 
-def edit_event(event_id: str, body: EventIn) -> str:
-    """Kullanıcı etkinliğin gününü, saatini, süresini, notunu ve (koçun etkinliği değilse) adını değiştirir."""
+def edit_event(event_id: str, body: EventIn) -> tuple[str, bool]:
+    """Kullanıcı etkinliğin gününü, saatini, süresini, notunu ve (koçun etkinliği değilse) adını değiştirir. Dönen:
+    (etkinliğin günü, kullanıcının kendi etkinliği mi)."""
     cal, ev = _find(event_id)
     fields = {k: v for k, v in body.times().items() if v != ev[k]}
     if not ev["created_by_agent"] and body.clean_title() != ev["title"]:
@@ -214,7 +217,18 @@ def edit_event(event_id: str, body: EventIn) -> str:
         fields["details"] = {**ev["details"], "note": body.note.strip()}
     if fields:
         _change(cal.update_event, event_id, **fields)
-    return body.date
+    return body.date, not ev["created_by_agent"]
+
+
+def accept_move(tb, event_id: str) -> tuple[str, str]:
+    """Çakışan antrenmanı önerilen boş saate taşır. Dönen: (yeni başlangıç, yapılan iş)."""
+    agent = CalendarAgent(tb, "takvim", clock.today().isoformat())
+    day = _find(event_id)[1]["start"][:10]
+    workout = next((w for w in clashes.find(agent.events(day, day)) if w["id"] == event_id), None)
+    start = workout and clashes.better(agent, workout)
+    if not start:
+        raise HTTPException(409, "Bu antrenman için artık boş saat yok ya da çakışma kalmadı.")
+    return start, clashes.move(agent, workout, start)[1]
 
 
 def deletable(ev: dict) -> bool:

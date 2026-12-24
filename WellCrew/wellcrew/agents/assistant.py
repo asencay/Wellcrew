@@ -25,7 +25,7 @@ from ..rag import get_kb
 from ..rule_parser import fold
 from ..services import learning, plan_edits
 from . import log_agent, recovery, training
-from .calendar_agent import CalendarAgent, minutes_of
+from .calendar_agent import CalendarAgent, minutes_of, name_of
 from .checks import SENTENCE, capitalize, grounded
 
 HORIZON_DAYS = 14          # ajan bugünden en fazla iki hafta sonrasına bakar
@@ -113,16 +113,14 @@ class Tools:
             """Move one of the coach's workouts to a new start time (YYYY-MM-DDTHH:MM)."""
             event = self.workout(event_id)
             start = self.check_time(new_start, minutes_of(event), event_id)
-            title = event["title"].replace("WellCrew · ", "")
-            summary = f"{title} antrenmanını {nice_time(start)} saatine taşıdım"
+            summary = f"{name_of(event)} antrenmanını {nice_time(start)} saatine taşıdım"
             return self.did(cal.move(event, start, summary, "Sohbette sen istedin."), summary)
 
         @tool
         def lighten_workout(event_id: str) -> str:
             """Make a workout easier: fewer sets and 10% less weight."""
             event = self.workout(event_id)
-            title = event["title"].replace("WellCrew · ", "")
-            summary = f"{title} antrenmanını hafiflettim"
+            summary = f"{name_of(event)} antrenmanını hafiflettim"
             change = {"intensity": "hafif", "title": event["title"] + " (hafif)",
                       "details": training.deload_details(event["details"])}
             return self.did(cal.change_many([(event, change)], summary, "Sohbette sen istedin."), summary)
@@ -131,8 +129,7 @@ class Tools:
         def cancel_workout(event_id: str) -> str:
             """Cancel one of the coach's workouts."""
             event = self.workout(event_id)
-            title = event["title"].replace("WellCrew · ", "")
-            summary = f"{title} antrenmanını iptal ettim"
+            summary = f"{name_of(event)} antrenmanını iptal ettim"
             change = {"intensity": "iptal", "title": "İPTAL: " + event["title"]}
             return self.did(cal.change_many([(event, change)], summary, "Sohbette sen istedin."), summary)
 

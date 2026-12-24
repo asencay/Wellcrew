@@ -14,8 +14,8 @@ from langgraph.graph import END, START, StateGraph
 from .. import clock, config, db
 from ..clock import nice_date, nice_time
 from ..services import actions, learning
-from . import recovery, training
-from .calendar_agent import CalendarAgent, minutes_of
+from . import clashes, recovery, training
+from .calendar_agent import CalendarAgent, acts_alone, minutes_of, name_of
 from .checks import capitalize, direction_slip, say
 
 
@@ -36,19 +36,14 @@ class MorningState(TypedDict, total=False):
 TIPS_NOTE = "Kendiliğimden değiştirmemi kapattığın için takvimine dokunmadım."
 
 
-def acts_alone() -> bool:
-    """Koç takvimi kendiliğinden değiştirebilir mi? Kullanıcı Ayarlar > Profil'den kapatırsa sabah kontrolü takvime
-    dokunmaz, yapacağı değişikliği öneri olarak yazar."""
-    return db.get_setting("acts_alone", True)
-
-
 def _heavy(ev) -> bool:
     return ev["kind"] == "training" and ev["intensity"] == "normal" and ev["details"].get("heavy", False)
 
 
 class CalendarWork:
-    """Takvim ajanının sabah yapabildiği üç iş: haftayı hafifletmek, ağır antrenmanı taşımak, kaçırılan antrenmanı
-    yeniden koymak. acts_alone kapalıysa takvime dokunmaz; yapacağı değişikliği öneri olarak yazar."""
+    """Takvim ajanının sabah yapabildiği dört iş: haftayı hafifletmek, ağır antrenmanı taşımak, kaçırılan antrenmanı
+    yeniden koymak, dersle çakışan antrenmanı taşımak. acts_alone kapalıysa takvime dokunmaz; yapacağı değişikliği
+    öneri olarak yazar."""
 
     def __init__(self, tb, state):
         self.day = date.fromisoformat(state["day"])
@@ -97,7 +92,7 @@ class CalendarWork:
     def move_heavy(self, event):
         """Düşük hazırlık: bugünkü ağır antrenman haftanın boş bir gününe gider, bugüne hafif seans konur."""
         target = self.free_day(self.day + timedelta(days=1), minutes_of(event))
-        title = event["title"].replace("WellCrew · ", "")
+        title = name_of(event)
         if not self.on:
             self.tips.append(f"{title} antrenmanını {nice_time(target)} saatine taşımanı öneririm" if target
                              else f"{title} antrenmanını bugün hafif yapmanı öneririm")
@@ -134,7 +129,7 @@ class CalendarWork:
         """Dün yapılmayan antrenman haftanın boş bir gününe gider."""
         first = self.day + timedelta(days=1) if self.readiness["low"] else self.day
         target = self.free_day(first, minutes_of(event))
-        title = event["title"].replace("WellCrew · ", "")
+        title = name_of(event)
         if not target:
             self.warnings.append(f"Dün kaçırdığın {title} antrenmanı için bu hafta boş gün bulamadım.")
         elif not self.on:
@@ -144,6 +139,18 @@ class CalendarWork:
                 event, target, f"Dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine taşıdım",
                 "Dün antrenman kaydı yok; haftanın boş bir gününe koydum."))
             self.done.append(f"dün kaçırdığın {title} antrenmanını {nice_time(target)} saatine taşıdım")
+
+    def move_clash(self, event):
+        """Kullanıcının dersi ya da randevusuyla çakışan antrenman boş bir saate gider."""
+        target, title, other = clashes.better(self.calendar, event), name_of(event), event["clash"]
+        if not target:
+            self.warnings.append(f"{title} antrenmanın \"{other}\" ile çakışıyor ama bu hafta boş saat bulamadım.")
+        elif not self.on:
+            self.tips.append(f"\"{other}\" ile çakışan {title} antrenmanını {nice_time(target)} saatine taşımanı öneririm")
+        else:
+            action_id, summary = clashes.move(self.calendar, event, target)
+            self.ids.append(action_id)
+            self.done.append(f"{summary} (\"{other}\" ile çakışıyordu)")
 
 
 def lighter(event) -> dict:
@@ -190,14 +197,18 @@ def build(tb, llm):
                                                    end=str(yesterday))["items"]:
             ops += [{"op": "reschedule_missed", "event": e}
                     for e in calendar.training_events(str(yesterday), str(yesterday)) if e["kind"] == "training"]
+        taken = {o["event"]["id"] for o in ops if o["event"]}
+        ops += [{"op": "clash", "event": e} for e in clashes.find(calendar.events(s["day"], str(week_start + timedelta(days=6))))
+                if e["id"] not in taken and not clashes.refused(e["id"])]
         names = {"deload": "haftayı hafiflet", "move_heavy": "ağır antrenmanı taşı",
-                 "reschedule_missed": "kaçırılan antrenmanı yeniden koy"}
+                 "reschedule_missed": "kaçırılan antrenmanı yeniden koy", "clash": "çakışan antrenmanı taşı"}
         text = ", ".join(names[o["op"]] for o in ops) or "değişiklik gerekmiyor"
         return {"ops": ops, "trace": [f"Baş Koç: karar: {text}."]}
 
     def act(s):
         work = CalendarWork(tb, s)
-        jobs = {"deload": work.deload, "move_heavy": work.move_heavy, "reschedule_missed": work.reschedule_missed}
+        jobs = {"deload": work.deload, "move_heavy": work.move_heavy, "reschedule_missed": work.reschedule_missed,
+                "clash": work.move_clash}
         for op in s["ops"]:
             jobs[op["op"]](op["event"])
         line = (f"Takvim ajanı: {len(work.ids)} değişiklik yaptı (MCP takvim araçlarıyla)." if work.on else
@@ -219,11 +230,14 @@ def build(tb, llm):
 
     def notify(s):
         r = s["readiness"]
-        if r["score"] is None:
+        if r["score"] is None and not s["done"] and not s["tips"]:
             text = "Günaydın! Bugün için sağlık ölçümü bulamadım, planını değiştirmedim."
         else:
-            hello = f"Günaydın! Hazırlık skorun {r['score']}/100 ({'düşük' if r['low'] else 'iyi'})."
-            text, chat = f"{hello} {explain_score(llm, r)}", hello       # sohbete kısa hali gider
+            if r["score"] is None:
+                text = chat = "Günaydın! Bugün için sağlık ölçümü bulamadım."
+            else:
+                chat = f"Günaydın! Hazırlık skorun {r['score']}/100 ({'düşük' if r['low'] else 'iyi'})."
+                text = f"{chat} {explain_score(llm, r)}"                 # sohbete kısa hali (chat) gider
             if s["done"]:
                 text += "\n\nYaptıklarım:\n" + "\n".join(f"- {capitalize(d)}" for d in s["done"])
                 text += "\n\nBeğenmezsen 'Koçun yaptıkları' listesinden geri alabilirsin."

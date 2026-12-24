@@ -15,6 +15,8 @@ from ..clock import MONTHS, WEEKDAYS
 from ..metrics import fmt
 from .. import dashboard as dash
 from ..dashboard import cap
+from ..agents import clashes
+from ..agents.calendar_agent import CalendarAgent
 from ..services import actions
 from ..services.calendar import manual
 from . import antrenman, views
@@ -136,6 +138,13 @@ def move_card(a: dict, today: date, days: list[date]) -> dict:
             "undoneSub": "Sen geri aldın; koç bunu not etti."}
 
 
+def clash_card(w: dict, tb, today: date) -> dict:
+    """Yan karttaki çakışma kartı: hangi antrenman neyle çakışıyor ve koçun önerdiği boş saat."""
+    start = clashes.better(CalendarAgent(tb, "takvim", today.isoformat()), w)
+    return {"id": w["id"], "title": f"{label(w['title'])}, \"{w['clash']}\" ile çakışıyor", "free": bool(start),
+            "sub": f"{cap(day_phrase(start, today))} boş." if start else "Bu hafta başka boş saat yok."}
+
+
 # --- günün listesi ------------------------------------------------------------------------------------
 
 def exercises(ev: dict, sessions: dict) -> list[dict]:
@@ -180,6 +189,7 @@ def takvim(tb, week: int = 0) -> dict:
     in_week = {e["id"] for e in events}
     live = [a for a in moves if a["status"] == "done" and a["payload"]["event_id"] in in_week]
     ghosts = [a["payload"] for a in live if a["payload"]["old_start"][:10] in isos]
+    clash = {w["id"]: w for w in clashes.find(events)}
 
     # Görünen saat aralığı: en az 08-22; daha erken ya da geç bir etkinlik varsa genişler
     spans = [(minutes(e["start"]), minutes(e["end"]) if e["end"][:10] == e["start"][:10] else 1440) for e in events]
@@ -212,10 +222,11 @@ def takvim(tb, week: int = 0) -> dict:
                            "time": f"{e['start'][11:16]}–{e['end'][11:16]}" if k == "c"
                            else f"{e['start'][11:16]}, {dur} dk",
                            "top": top(s), "h": max(round(dur * PX, 1), 16), "lane": lane, "n": n, "sm": dur < 45,
-                           "badge": e["id"] in badge, "move": frm, "x": cancelled})
+                           "badge": e["id"] in badge, "move": frm, "x": cancelled, "clash": e["id"] in clash})
             rows.append({"id": e["id"], "time": e["start"][11:16], "k": k,
                          "title": full_title(e["title"]) + ("" if k == "c" else f", {dur} dk"),
-                         "tag": "Koç" if e["id"] in badge else "", "x": cancelled,
+                         "tag": "Çakışıyor" if e["id"] in clash else "Koç" if e["id"] in badge else "", "x": cancelled,
+                         "clash": e["id"] in clash,
                          "edit": {"date": iso, "time": e["start"][11:16], "min": length(e),
                                   "title": full_title(e["title"]), "note": (e.get("details") or {}).get("note", ""),
                                   "own": not e["created_by_agent"], "del": antrenman.deletable(e)},
@@ -231,6 +242,7 @@ def takvim(tb, week: int = 0) -> dict:
         out_days.append({"date": iso, "wd": DAY_SHORT[i], "n": d.day, "full": f"{WEEKDAYS[i]}, {d.day} {MONTHS[d.month - 1]}",
                          "today": d == today, "past": d < today, "ev": blocks, "ghosts": gh, "rows": rows,
                          "menu": day_menu(plan, iso),
+                         "clash": [clash_card(clash[e["id"]], tb, today) for e in todays if e["id"] in clash],
                          "cards": [j for j, c in enumerate(cards) if i in (c["from"], c["to"])]})
 
     now = None
@@ -253,6 +265,8 @@ def takvim(tb, week: int = 0) -> dict:
         sub = "Koç gelecek haftayı pazar akşamı planlar."
     else:
         sub = "Bu hafta için koçun planı yok."
+    if clash:
+        sub += f" Etkinliklerinle çakışan antrenman: {len(clash)}."
     kinds = {b["k"] for d in out_days for b in d["ev"]} | ({"g"} if ghosts else set())
     return {"today": today.isoformat(), "week": week, "title": week_title(monday),
             "sub": sub, "height": round(height, 1), "from": h0 * 60, "px": PX, "labels": labels, "days": out_days,
