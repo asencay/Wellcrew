@@ -1,6 +1,6 @@
 from langchain_core.messages import AIMessage
 
-from wellcrew import config, db
+from wellcrew import catalog, config, db
 from wellcrew.agents import assistant, checks, head_coach, knowledge, nutrition
 from wellcrew.evaluation import natural_chat
 from wellcrew.llm import FakeLLM
@@ -15,6 +15,7 @@ def test_chat_log_question_and_emergency(tb, llm):
                for w in db.workouts_between(today.isoformat(), today.isoformat()))
     s = head_coach.chat("Günde ne kadar protein almalıyım?", tb, llm)
     assert "Kaynak:" in s["reply"]
+    assert head_coach.chat("squat nasıl yapılır?", tb, llm)["reply"] == catalog.HOW["squat"]     # hareketin tarifi
     s = head_coach.chat("Antrenmanda göğsümde baskı hissettim", tb, llm)
     assert "112" in s["reply"]
     cancelled = [e for e in db.events_between(today.isoformat(), today.isoformat()) if e["intensity"] == "iptal"]

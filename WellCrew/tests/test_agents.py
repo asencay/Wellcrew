@@ -127,6 +127,8 @@ def test_safety_red_flags_and_reply_review():
     assert "112" in safety.review_reply("Bu bir kalp hastalığı tanısı olabilir")
     fine = "Yumurta sarısı kalp hastalığı riskini artırmaz."                    # genel bilgi: teşhis değil
     assert safety.review_reply(fine + " Sen hastasın.") == fine
+    cited = fine + "\n\nKaynak: Amerikan Spor Hekimliği Koleji; T.C. Sağlık Bakanlığı"       # kaynak satırı kesilmez
+    assert safety.review_reply(cited) == cited
 
 
 def test_grounding_check_rejects_invented_numbers():

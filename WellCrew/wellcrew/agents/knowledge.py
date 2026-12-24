@@ -12,7 +12,8 @@ from datetime import date, timedelta
 from .. import clock, memory, rule_parser
 from ..clock import nice_date, nice_time
 from ..rag import format_context, get_kb, keyword_overlap, references
-from . import nutrition
+from ..catalog import HOW
+from . import insight, nutrition
 from .calendar_agent import CalendarAgent, name_of
 from .checks import FOREIGN, PERSONA, SENTENCE, clean_citations, first_sentences, grounded, invented, with_sources
 
@@ -32,20 +33,26 @@ Kurallar:
 2. Aşağıdaki bilgi parçalarından soruyu cevaplayanı kullan, sayıları aynen al ve cümlenin sonuna parçanın numarasını
    [1] gibi yaz.
 3. Cevabı bu kişiye göre ver: işe yarıyorsa öneriyi onun hedefine, son günlerine ya da yaklaşan antrenmanının saatine
-   bağla. İlgisiz veriyi sayma.
+   bağla. İlgisiz veriyi sayma. Soru başka bir amaçla ilgiliyse (hedefi kas olan biri yağ yakmayı soruyorsa) soruyu
+   cevapla, hedefini en sonda an.
 4. Parçalar aynı konudan söz etse de sorulan şeyi cevaplamıyorsa onları bir yana bırak ve iyi bir koçun genel
    bilgisiyle SOMUT bir cevap ver; bu durumda [n] işareti koyma ve emin olmadığın sayı yazma.
 5. Bilgili bir arkadaş gibi, sohbet eder gibi yaz; her cevap 2-4 cümle olsun. İlk cümle soruya doğrudan ve net
    cevap versin; sonraki cümleler bu cevapla çelişmesin. Sonra nedenini ve dikkat edilecek en önemli noktayı yaz.
    'Yardımcı olamam' ya da 'bilgim yok' deme. 'Sen' diye hitap et.
 6. Cevabın tamamı Türkçe olsun; başka dilde tek kelime yazma.
+7. Parçalardaki başka konulara geçme: kullanıcı tam olarak neyi öğrenmek istiyorsa cevap onu anlatsın.
 {extra}
 BİLGİ PARÇALARI:
 {passages}
 
 KULLANICI VERİSİ:
 {data}"""
-MEDICINE_RULE = """7. Bu bir ilaç sorusu. İlaç bilgisini parçalardan al; parçalarda olmayan bir şeyi (ör. bir
+TECHNIQUE = re.compile(r"\bnasil (yap|calis|cek|in)|\bteknig|\bdogru (yap|form)|\bformu\b")          # "squat nasıl yapılır"
+TECHNIQUE_RULE = """8. Kullanıcı {name} hareketinin yapılışını soruyor. Tarifi: "{how}" Bunu başlangıç duruşu, hareket, nefes ve
+   en sık yapılan hata ile sırayla anlat. Set, tekrar ve dinlenme süresinden söz etme.
+"""
+MEDICINE_RULE = """8. Bu bir ilaç sorusu. İlaç bilgisini parçalardan al; parçalarda olmayan bir şeyi (ör. bir
    ilacın içinde ne olduğunu) uydurma. Etken maddeyi ve en önemli dikkat noktasını söyle (ör. gün içindeki
    toplam kafein, alkol, aç karnına alma). Hiçbir ilaç için doz ya da miktar yazma.
 """
@@ -83,7 +90,11 @@ def check(reply: str, facts: dict, medicine: bool) -> str:
 def answer(question: str, agent: str, today: str, tb, llm, history=()) -> dict:
     """agent: konunun uzmanı ("Beslenme ajanı" gibi); history: sohbetin son mesajları ("peki akşam olsa?" gibi devam
     soruları anlaşılsın diye). Dönen: {'reply', 'sources', 'trace'}."""
-    hits = get_kb().search(question, k=3)                                                       # 1. bul
+    move = insight.exercise_in(rule_parser.fold(question)) if TECHNIQUE.search(rule_parser.fold(question)) else None
+    how_to = HOW.get(move, "")                                  # hareketin tarifi rehberlerde değil, hareket tablosunda
+    if how_to and llm.is_fake:
+        return {"reply": how_to, "sources": [], "trace": [f"{agent}: hareketin tarifini tablodan okudu."]}
+    hits = [] if how_to else get_kb().search(question, k=3)                                     # 1. bul
     if not hits and llm.is_fake:
         return {"reply": "Bu konuda elimdeki rehberlerde bir şey bulamadım.", "sources": [],
                 "trace": [f"{agent}: bilgi tabanında ilgili parça bulamadı."]}
@@ -92,7 +103,8 @@ def answer(question: str, agent: str, today: str, tb, llm, history=()) -> dict:
     reply, note = quote, ""
     if not llm.is_fake:
         data, passages, raw = user_data(tb, today), format_context(hits), ""
-        prompt = PROMPT.format(agent=agent, extra=MEDICINE_RULE if medicine else "", passages=passages,
+        extra = MEDICINE_RULE if medicine else TECHNIQUE_RULE.format(name=move, how=how_to) if how_to else ""
+        prompt = PROMPT.format(agent=agent, extra=extra, passages=passages or "(yok)",
                                data=json.dumps(data, ensure_ascii=False))
         try:
             raw = llm.chat([{"role": "system", "content": prompt}, *history, {"role": "user", "content": question}],

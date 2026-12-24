@@ -115,8 +115,9 @@ def review_reply(text: str) -> str:
     def keep(m):
         sentence = lower(m[0])
         return "" if DIAGNOSIS.search(sentence) or DOCTOR.search(sentence) else m[0]
-    cleaned = ONE_SENTENCE.sub(keep, text).strip()
-    return cleaned if cleaned and not cleaned.startswith("Kaynak:") else SAFE_REPLY
+    body, mark, source = text.partition("\n\nKaynak:")        # kaynak adı cümle değildir: "Amerikan Spor Hekimliği Koleji"
+    cleaned = ONE_SENTENCE.sub(keep, body).strip()
+    return cleaned + mark + source if cleaned else SAFE_REPLY
 
 
 # --- plan denetimi (yansıtma) -------------------------------------------------------------

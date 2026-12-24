@@ -39,7 +39,8 @@ Days: {days}.
 
 How you talk:
 - Answer the message itself, directly, in your first sentence. Do not list what you can do unless they ask for it.
-- Natural everyday Turkish. Call the user "sen". 1-4 sentences; no headings, no bold. React to what they say and feel.
+- Natural everyday Turkish. Call the user "sen". 1-4 sentences (a list if they ask for a list or a menu); no headings,
+  no bold. React to what they say and feel.
   Do not begin every answer the same way, and do not end every answer with a question or an offer.
 - Short messages like "peki" or "neden" are about the messages before them.
 - An everyday question (the time, the date, a small sum, general knowledge): just answer it in a sentence. You have
@@ -299,9 +300,9 @@ def build_nodes(tb, llm, today: date):
 
 
 def menu_text(today: date) -> str:
-    """Bugünün ve yarının menüsü, modelin okuyacağı kısa hâliyle."""
+    """Önümüzdeki yedi günün menüsü, modelin okuyacağı kısa hâliyle."""
     out = []
-    for day in (today, today + timedelta(days=1)):
+    for day in (today + timedelta(days=i) for i in range(7)):
         _, plan, i = plan_edits.menu_of(day.isoformat())
         if plan:
             meals = plan["nutrition"]["menu"][i]["meals"]
