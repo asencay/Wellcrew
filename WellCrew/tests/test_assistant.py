@@ -113,6 +113,9 @@ def test_long_term_memory_is_kept_per_user_and_read_by_the_agent(tb, tmp_path):
     model = Scripted(("remember", {"fact": "Kullanıcı pazartesi akşamları futbol oynuyor."}), "Tamam, aklımda.")
     head_coach.chat("Bunu unutma: pazartesi akşamları futbol oynuyorum", tb, model)
     assert [m["text"] for m in memory.recall("bilgi")] == ["Pazartesi akşamları futbol oynuyor"]
+    model = Scripted(("remember", {"fact": "pazartesi akşamları futbol oynuyor"}), "Tamam.")
+    again = head_coach.chat("pazartesi akşamı futbolum olduğunu unutma", tb, model)
+    assert not again["action_ids"] and len(memory.recall("bilgi")) == 1               # bildiğini yeniden yazmaz
     model = Scripted("Pazartesi akşamı futbolun var, antrenmanı salıya koyayım mı?")
     head_coach.chat("haftaya bir koşu ekle", tb, model)
     assert "Pazartesi akşamları futbol oynuyor" in model.seen[0][0].content       # uzun süreli hafıza istemde

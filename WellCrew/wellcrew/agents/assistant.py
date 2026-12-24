@@ -22,6 +22,7 @@ from ..catalog import MEAL_SLOTS
 from ..clock import nice_time
 from ..llm import text_of
 from ..rag import get_kb
+from ..rule_parser import fold
 from ..services import learning, plan_edits
 from . import log_agent, recovery, training
 from .calendar_agent import CalendarAgent, minutes_of
@@ -41,7 +42,8 @@ Rules:
 2. Before you move, lighten or cancel a workout, call read_calendar to find its id. "Antrenman" means the event
    whose type is "workout"; a walk is a "walk". Only events with "editable": true can be changed.
 3. If the user gives no time, call find_free_time and take the first slot.
-4. If the user tells you a lasting fact, preference or limit, call remember.
+4. If the user tells you a new lasting fact, preference or limit, call remember. Never save again what is already
+   in the memories below; asking for one exception does not change a rule.
 5. If the user does not like a meal, wants another one or names a dish, call change_menu right away; do not only
    suggest it. Afterwards name only the dishes the tool put in the menu.
 6. If the request is unclear, ask ONE short question instead of guessing.
@@ -167,6 +169,8 @@ class Tools:
             """Save a lasting fact, preference or limit about the user in long-term memory. fact: one short
             Turkish sentence that speaks to the user, like "Balık sevmiyorsun"."""
             fact = capitalize(re.sub(r"^Kullanıcı(nın)? ", "", fact.strip()).rstrip("."))
+            if fold(fact) in {fold(m["text"]).rstrip(".") for m in memory.recall()}:
+                return "Already in the memories. Nothing was saved, do not mention it."
             old = {m["id"] for m in memory.recall()}
             memory.add("bilgi", fact)
             rule = learning.rule_from_text(fact, self.llm)      # "sabahları olmasın" gibi ise plana da uygulanır
