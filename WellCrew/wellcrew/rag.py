@@ -11,6 +11,7 @@ import hashlib
 import math
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from . import config
 from .llm import get_llm
@@ -59,9 +60,17 @@ def clean_source(text: str) -> str:
     return f"{head}{sep}\n\n{body}\n"
 
 
+def readable(part: str) -> bool:
+    """Parça cümlelerden mi oluşuyor? Kitaplardaki tablolar, yazar listeleri ve kısa kırıntılar aramaya girmez."""
+    words = re.findall(r"[^\W\d_]{2,}", part)
+    letters = sum(len(w) for w in words) / max(1, len(re.sub(r"\s", "", part)))
+    small = sum(w[0].islower() for w in words) / max(1, len(words))
+    return len(words) >= 25 and letters > 0.75 and small > 0.6
+
+
 def load_chunks() -> list[dict]:
     chunks = []
-    files = sorted(config.KNOWLEDGE_DIR.glob("*.md")) + sorted((config.KNOWLEDGE_DIR / "sources").glob("*.txt"))
+    files = sorted(config.KNOWLEDGE_DIR.glob("*.md")) + sorted(config.SOURCES_DIR.glob("*.txt"))
     for path in files:
         text = path.read_text(encoding="utf-8")
         if path.suffix == ".txt":
@@ -80,7 +89,7 @@ def load_chunks() -> list[dict]:
             body = body.strip()
             if i == 0 or len(body) < 40:        # ilk bölüm yalnız başlık, not ve adres
                 continue
-            for j, part in enumerate(_split_long(body)):
+            for j, part in enumerate(p for p in _split_long(body) if path.suffix == ".md" or readable(p)):
                 chunks.append({"id": f"{path.stem}-{i}-{j}", "title": title, "section": heading.strip(" #"),
                                "name": short.group(1) if short else title.replace(":", ","), "text": part, "file": path.name,
                                "refs": refs or (url.group(1) if url else "")})
@@ -163,11 +172,12 @@ class KnowledgeBase:
                 return
             client.delete_collection(name)
         col = client.create_collection(name, metadata=meta)
-        for i in range(0, len(self.chunks), 32):
-            batch = self.chunks[i:i + 32]
-            col.add(ids=[c["id"] for c in batch], documents=[c["text"] for c in batch],
-                    embeddings=self.llm.embed([self._doc_text(c) for c in batch]),
-                    metadatas=[{"title": c["title"], "section": c["section"]} for c in batch])
+        batches = [self.chunks[i:i + 32] for i in range(0, len(self.chunks), 32)]
+        with ThreadPoolExecutor(4) as pool:                  # vektörler aynı anda dört pakette hesaplanır
+            vectors = pool.map(lambda batch: self.llm.embed([self._doc_text(c) for c in batch]), batches)
+            for batch, vec in zip(batches, vectors):
+                col.add(ids=[c["id"] for c in batch], documents=[c["text"] for c in batch], embeddings=vec,
+                        metadatas=[{"title": c["title"], "section": c["section"]} for c in batch])
         self._collection = col
 
     def _rerank(self, query, scored, k):

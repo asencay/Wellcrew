@@ -47,7 +47,9 @@ def main(argv=None):
     elif cmd == "kb":
         from .rag import KnowledgeBase
         kb = KnowledgeBase().build(force=True)
-        print(f"Bilgi tabanı hazır: {len(kb.chunks)} parça ({kb.mode}).")
+        words = sum(len(c["text"].split()) for c in kb.chunks)
+        print(f"Bilgi tabanı hazır: {len({c['file'] for c in kb.chunks})} belge, {len(kb.chunks)} parça, "
+              f"{words} kelime ({kb.mode}).")
     elif cmd == "import-health":
         from .integrations import apple_health
         try:

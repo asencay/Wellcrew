@@ -4,6 +4,7 @@ __pycache__/
 data/
 knowledge/sources/*
 !knowledge/sources/*.txt
+knowledge/sources/sb-*.txt
 .pytest_cache/
 deneme_verisi/
 deneme_sonucu.txt

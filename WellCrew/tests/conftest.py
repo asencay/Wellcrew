@@ -25,6 +25,7 @@ def fresh_db(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "CHROMA_DIR", tmp_path / "chroma")
+    monkeypatch.setattr(config, "SOURCES_DIR", tmp_path / "sources")     # indirilen kitaplar testleri yavaşlatmasın
     monkeypatch.setattr(config, "RESULTS_DIR", tmp_path / "results")
     from wellcrew import rag, toolbox
     rag.reset_kb()

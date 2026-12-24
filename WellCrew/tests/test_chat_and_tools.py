@@ -107,8 +107,20 @@ def test_mcp_servers_respond():
 
 
 def test_rag_finds_relevant_chunk():
+    from scripts.download_knowledge import clean_pages
     from wellcrew.rag import KnowledgeBase
+    # İndirilen bir kitap: sayfa başlığı, içindekiler, tablo ve kaynakça aramaya girmez, yalnız cümleler girer
+    text = "Yer fıstığı, ceviz ve badem gibi yağlı tohumlar magnezyum içerir ve her gün küçük bir avuç yemek yeterli " \
+           "olur; tuzlu ve kavrulmuş olanlar yerine çiğ olanları seçmek, tuz alımını azalt-\nmaya da yardımcı olur."
+    pages = ["Beslenme Rehberi\nGiriş ........ 5"] + [f"2 Beslenme Rehberi\n{text}"] + ["3 Beslenme Rehberi"] * 3 + [
+        "Beslenme Rehberi\nEnerji 120 240 360\nProtein 10 20 30", "KAYNAKLAR\nBaysal A. Beslenme. 2009."]
+    config.SOURCES_DIR.mkdir()
+    (config.SOURCES_DIR / "sb-deneme.txt").write_text(
+        f"# T.C. Sağlık Bakanlığı: Deneme\n\nKaynak: https://x\n\n## Metin\n\n{clean_pages(pages)}\n", encoding="utf-8")
     kb = KnowledgeBase().build()
+    book = [c for c in kb.chunks if c["file"] == "sb-deneme.txt"]
+    assert book and book[0]["name"] == "T.C. Sağlık Bakanlığı, Deneme" and "azaltmaya" in book[0]["text"]
+    assert not any(w in c["text"] for c in book for w in ("Beslenme Rehberi", "Giriş", "Baysal"))
     hits = kb.search("haftada kaç dakika aerobik aktivite önerilir", k=3)
     assert any("aerobik" in h["text"].lower() for h in hits)
 

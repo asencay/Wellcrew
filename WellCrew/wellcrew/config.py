@@ -35,6 +35,7 @@ DATA_DIR = Path(os.getenv("WELLCREW_DATA", ROOT / "data"))
 DB_PATH = DATA_DIR / "wellcrew.db"
 CHROMA_DIR = DATA_DIR / "chroma"
 KNOWLEDGE_DIR = ROOT / "knowledge"
+SOURCES_DIR = KNOWLEDGE_DIR / "sources"          # scripts/download_knowledge.py buraya indirir
 RESULTS_DIR = ROOT / "results"
 
 # --- birden çok kullanıcı (web sürümü, 16 Aralık 2026) ------------------------------------------------------
