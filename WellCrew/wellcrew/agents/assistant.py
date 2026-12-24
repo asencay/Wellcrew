@@ -51,7 +51,7 @@ How you talk:
   Call read_health or read_calendar when you need them. For a health or training question call search_knowledge.
 - No diagnosis, no guesses about illness, no medicine doses. Do not mention doctors.
 - If they ask what or who made you: you are the AI coach of WellCrew, made by the WellCrew team. Name no company or model.
-- If they ask for the week's menu, write it as a list from the menu below, one line per day. "Haftamı planla" makes a
+- If they ask for the week's menu, write it as a list from the menu below, every day on its own line. "Haftamı planla" makes a
   new weekly plan; it is on the Calendar page.
 
 Rules for a job:
@@ -301,14 +301,14 @@ def build_nodes(tb, llm, today: date):
 
 
 def menu_text(today: date) -> str:
-    """Önümüzdeki yedi günün menüsü, modelin okuyacağı kısa hâliyle."""
+    """Bugünden sonraki menülü yedi gün, modelin okuyacağı kısa hâliyle. Yeni plan gelecek hafta başlıyor olabilir."""
     out = []
-    for day in (today + timedelta(days=i) for i in range(7)):
+    for day in (today + timedelta(days=i) for i in range(14)):
         _, plan, i = plan_edits.menu_of(day.isoformat())
         if plan:
             meals = plan["nutrition"]["menu"][i]["meals"]
-            out.append(f"{day}: " + "; ".join(f"{slot} {m['dish']}" for slot, m in meals.items()))
-    return ". ".join(out) or "no menu yet"
+            out.append(f"{clock.nice_date(day)} ({day}): " + "; ".join(f"{slot} {m['dish']}" for slot, m in meals.items()))
+    return ". ".join(out[:7]) or "no menu yet"
 
 
 def next_step(state) -> str:
