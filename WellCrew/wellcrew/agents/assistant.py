@@ -1,5 +1,5 @@
-"""Araç kullanan ajan (tool-using agent): kullanıcı koçtan bir İŞ istediğinde çalışır.
-Örnek: "Yarınki bacak antrenmanımı akşam 8'e al", "Bunu unutma: pazartesi akşamları futbol oynuyorum".
+"""Araç kullanan ajan (tool-using agent): kullanıcı koçtan bir İŞ istediğinde ya da onunla sohbet ettiğinde çalışır.
+Örnek: "Yarınki bacak antrenmanımı akşam 8'e al", "Bunu unutma: pazartesi akşamları futbol oynuyorum", "naber?"
 
 Döngü (ReAct): düşün (agent_node) -> yap (tools_node) -> sonucu gör -> yeniden düşün ... -> cevap yaz
 Hangi aracın hangi değerlerle çağrılacağına dil modeli karar verir. Araçların neye izin verdiğini kod belirler:
@@ -26,18 +26,31 @@ from ..rule_parser import fold
 from ..services import learning, plan_edits
 from . import log_agent, recovery, training
 from .calendar_agent import CalendarAgent, minutes_of, name_of
-from .checks import SENTENCE, capitalize, grounded
+from .checks import capitalize, grounded, invented
 
 HORIZON_DAYS = 14          # ajan bugünden en fazla iki hafta sonrasına bakar
 MAX_STEPS = 6              # en fazla kaç kez araç çağırabilir (sonsuz döngüye girmesin)
 TYPES = {"training": "workout", "cardio": "walk", "light": "light session"}
 
-PROMPT = """You are the head coach of WellCrew, a fitness app. The user asks you to DO something for them, or asks
-what is on their calendar or what you remember about them.
+PROMPT = """You are the head coach of WellCrew, a health and fitness app. You know this user, and you talk with them like a
+smart, warm friend who is also a very good coach. They ask you to DO something, ask you a question or just chat.
 Today is {today}, {weekday}. The time is {time}.
 Days: {days}.
 
-Rules:
+How you talk:
+- Answer the message itself, directly, in your first sentence. Do not list what you can do unless they ask for it.
+- Natural everyday Turkish. Call the user "sen". 1-4 sentences; no headings, no bold. React to what they say and feel.
+  Do not begin every answer the same way, and do not end every answer with a question or an offer.
+- Short messages like "peki" or "neden" are about the messages before them.
+- An everyday question (the time, the date, a small sum, general knowledge): just answer it in a sentence. You have
+  no internet: for news, weather or prices say that you cannot look them up.
+- Long work that has nothing to do with health (homework, code, an essay) and advice on politics or money: say no
+  kindly in one sentence.
+- Numbers about the user (sleep, heart rate, steps, score, workout times) come only from the tools and the text below.
+  Call read_health or read_calendar when you need them. For a health or training question call search_knowledge.
+- No diagnosis, no guesses about illness, no medicine doses. Do not mention doctors.
+
+Rules for a job:
 1. Use the tools to do the job. Never say that you did something unless a tool did it.
 2. Before you move, lighten or cancel a workout, call read_calendar to find its id. "Antrenman" means the event
    whose type is "workout"; a walk is a "walk". Only events with "editable": true can be changed.
@@ -47,8 +60,8 @@ Rules:
 5. If the user does not like a meal, wants another one or names a dish, call change_menu right away; do not only
    suggest it. Afterwards name only the dishes the tool put in the menu.
 6. If the request is unclear, ask ONE short question instead of guessing.
-7. When you are done, answer in 1-3 short sentences in Turkish. Call the user "sen". Say the day and time of the
-   event; never say what day or time it is now.
+7. When the job is done, say it in 1-3 short sentences with the day and time of the event. Say what day or time it is
+   now only if they ask.
 8. If the user asks what you know or remember about them, answer from the profile and the memories below.
 
 The user's profile: {profile}
@@ -57,7 +70,9 @@ What you remember about this user (long-term memory; "sen" is the user):
 {memories}"""
 
 DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|not et|unut|sil|çıkar|yap)(d|t)[ıiuü]m\b")
+CHANGED = re.compile(r"(taşı|kaydır|ertele|iptal et|ekle|hafiflet|değiştir)(d|t)[ıi]m\b")      # sohbette "not ettim" olur
 FAILED = "Bunu şu an yapamadım. Takvim sayfasından kendin de değiştirebilirsin."
+NO_ANSWER = "Buna şu an net bir cevap veremedim. Biraz daha açar mısın?"
 
 
 class Tools:
@@ -229,7 +244,7 @@ def build_nodes(tb, llm, today: date):
     def agent_node(state, config: RunnableConfig, *, store: BaseStore):
         if llm.is_fake:
             return {"reply": FAILED, "trace": ["Baş Koç: dil modeli kapalı olduğu için işi yapamadı."]}
-        user_id = config["configurable"]["user_id"]
+        user_id, talk = config["configurable"]["user_id"], state["intent"] == "ask"
         memories = store.search(("memories", user_id), limit=50)
         days = ", ".join(f"{d:%A} {d}" for d in (today + timedelta(days=i) for i in range(1, HORIZON_DAYS + 1)))
         p = db.get_profile()
@@ -237,15 +252,17 @@ def build_nodes(tb, llm, today: date):
                    f"usually at {p['preferred_hour']}:00"
                    + (f", target weight {p['target_weight_kg']:g} kg" if p["target_weight_kg"] else ""))
         remembered = "\n".join(f"- [{m.key}] {m.value['text']}" for m in memories) or "- nothing yet"
-        prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=f"{clock.now():%H:%M}", days=days, profile=profile,
+        time = f"{clock.now():%H:%M}"
+        prompt = PROMPT.format(today=today, weekday=f"{today:%A}", time=time, days=days, profile=profile,
                                menu=menu_text(today), memories=remembered)
-        model = llm.bind_tools(list(tools.by_name.values()))          # model artık bu araçları çağırabilir
+        # Model artık bu araçları çağırabilir. Sohbette kelimeleri biraz daha serbest seçer (config.SAMPLING)
+        model = llm.bind_tools(list(tools.by_name.values()), profile="yorum" if talk else "ajan")
         answer = model.invoke([SystemMessage(prompt), *state["messages"]])
         if answer.tool_calls and sum(isinstance(m, ToolMessage) for m in state["messages"]) < MAX_STEPS:
             names = ", ".join(c["name"] for c in answer.tool_calls)
             return {"messages": [answer], "trace": [f"Baş Koç: düşündü ve araç seçti: {names}."]}
-        known = [profile, menu_text(today), *(m.value["text"] for m in memories)]
-        reply = check_answer(text_of(answer), state["messages"], tools.actions, known, state["intent"] == "ask")
+        known = [profile, menu_text(today), *(m.value["text"] for m in memories), str(today), time, days]
+        reply = check_answer(text_of(answer), state["messages"], tools.actions, known, talk)
         return {"messages": [AIMessage(reply)], "reply": reply, "action_ids": [a for a, _ in tools.actions],
                 "trace": [f"Baş Koç: {len(memories)} hatırayı ve araçların sonucunu okuyup cevabı yazdı."]}
 
@@ -293,17 +310,19 @@ def short(name: str, result) -> str:
 
 def check_answer(text: str, messages: list, actions: list, known: list, asked: bool) -> str:
     """Modelin son cevabı araçların gerçekten yaptığıyla uyuşuyor mu? Uyuşmuyorsa cevabı kod yazar.
-    known: profil ve hatıralar; asked: kullanıcı iş istemedi, yalnız sordu ("hakkımda ne biliyorsun?")."""
+    known: profil ve hatıralar; asked: kullanıcı iş istemedi, sordu ya da sohbet etti ("hakkımda ne biliyorsun?")."""
     facts = {"seen": [str(m.content) for m in messages], "known": known}
     text = re.sub(r"\b(\d{1,2})\.(\d{2})\b", r"\1:\2", text.replace("**", ""))     # 20.00 -> 20:00
-    # Araçların sonucunda ve hafızada olmayan bir sayı söyleyen cümle silinir (liste satırında nokta olmayabilir)
-    lines = [" ".join(s.strip() for s in SENTENCE.findall(line) or [line] if grounded(s, facts))
-             for line in text.split("\n")]
+    # Araçların sonucunda ve hafızada olmayan bir sayı söyleyen cümle silinir. Sohbette yalnız kullanıcı hakkındaki
+    # sayılara bakılır: "bir yumurtada 6 gram protein var" genel bilgidir, "dün 6 saat uyudun" değildir.
+    lines = [" ".join(s for s in re.split(r"(?<=[.!?])\s+", line.rstrip())
+                      if grounded(s, facts) or asked and not invented(s, facts)) for line in text.split("\n")]
     text = "\n".join(line for line in lines if line)
     tool_worked = any(isinstance(m, ToolMessage) and not str(m.content).startswith("Error") for m in messages)
     # Menü değiştiyse cevap yeni yemekleri aynen saymalı: ekrandaki menüyle sohbet birbirini tutsun
     dishes = [ch["new"]["dish"] for i, _ in actions for ch in db.get_action(i)["payload"].get("changes", []) if "slot" in ch]
-    if text and all(d.lower() in text.lower() for d in dishes) and (tool_worked or asked or not DONE.search(text)):
+    claims = (CHANGED if asked else DONE).search(text)          # bir iş yaptığını söylüyor
+    if text and all(d.lower() in text.lower() for d in dishes) and (tool_worked or not claims):
         return text
     done = [capitalize(clock.relative(summary, clock.today())) for _, summary in actions]
-    return f"Tamam. {'. '.join(done)}." if done else FAILED
+    return f"Tamam. {'. '.join(done)}." if done else NO_ANSWER if asked else FAILED

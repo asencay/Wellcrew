@@ -122,7 +122,7 @@ def test_long_term_memory_is_kept_per_user_and_read_by_the_agent(tb, tmp_path):
     model = Scripted("Tamam, salıyı düşünürüm.")
     assert head_coach.chat("evet", tb, model)["intent"] == "action"                 # koçun sorusunun cevabı ajana döner
     assert "salıya koyayım mı?" in model.seen[0][-2].content                        # kısa süreli hafıza: son mesajlar
-    assert head_coach.chat("evet", tb, Scripted())["intent"] == "other"             # koç bir şey sormadıysa dönmez
+    assert head_coach.chat("evet", tb, Scripted("Süper."))["intent"] == "ask"       # koç bir şey sormadıysa sohbettir
     from wellcrew import config
     with config.as_user(tmp_path / "users" / "2"):                                  # başka kullanıcı göremez
         db.init_db()
@@ -152,7 +152,7 @@ def test_router_sends_requests_to_the_agent_not_past_events(llm):
                  "bugünkü antrenmanı hafiflet", "sabah antrenmanlarını sevmiyorum"]:
         assert router.route(text, llm)["intent"] == "action", text
     for text in ["hakkımda ne biliyorsun?", "takvimimde bu hafta sonu ne var?", "ne zaman maçım var, biliyor musun?",
-                 "Hedeflerim neler?", "Benim hedefim nedir?"]:
+                 "Hedeflerim neler?", "Benim hedefim nedir?", "neler yapabilirsin?", "şu an saat kaç", "bugün günlerden ne"]:
         assert router.route(text, Scripted())["intent"] == "ask", text
     for text, want in {"neden taşıdın?": "why", "bu hafta ne değiştirdin?": "why", "neler yapabilirsin?": "other",
                        "bugün bir şeyi değiştirdin mi?": "why", "kendinizden bahseder misiniz?": "other",

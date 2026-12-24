@@ -42,6 +42,7 @@ cp .env.example .env                              # add the model API key
 ```
 python -m wellcrew.evaluation.agent_tasks         # does the agent do the job? (20 requests)
 python -m wellcrew.evaluation.coach_accuracy      # does the coach invent numbers? (24 questions)
+python -m wellcrew.evaluation.natural_chat        # does it really answer everyday messages? (63 messages)
 python -m wellcrew.evaluation.safety_eval         # does it stop on emergencies?
 python -m wellcrew.evaluation.learning_experiment # simulation: memory on and off, 20 virtual users
 ```

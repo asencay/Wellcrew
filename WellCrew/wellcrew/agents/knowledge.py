@@ -7,10 +7,13 @@
 """
 import json
 import re
+from datetime import date, timedelta
 
-from .. import memory, rule_parser
+from .. import clock, memory, rule_parser
+from ..clock import nice_date, nice_time
 from ..rag import format_context, get_kb, keyword_overlap, references
 from . import nutrition
+from .calendar_agent import CalendarAgent, name_of
 from .checks import FOREIGN, PERSONA, SENTENCE, clean_citations, first_sentences, grounded, with_sources
 
 MEDICINE = re.compile(r"ilaç|ilac|\bhap|antibiyotik|ağrı kesici|parol|aspirin|ibuprofen|majezik|arveles|nurofen|"
@@ -28,13 +31,13 @@ Kurallar:
 1. Soruyu SADECE aşağıdaki bilgi parçalarına dayanarak en fazla 5 cümleyle cevapla. Önerideki sayıları (dakika,
    gram, gün) parçalardan aynen al.
 2. Cümlenin sonuna kullandığın parçanın numarasını [1] gibi yaz.
-3. Kullanıcı verisini sadece soru onun kendi durumuyla ilgiliyse kullan ve bunu ayrıca belirt (ör. 'Geçen hafta
-   75 dakika yapmışsın, hedefin altında.').
+3. Cevabı bu kişiye göre ver: işe yarıyorsa öneriyi onun hedefine, son günlerine ya da yaklaşan antrenmanının saatine
+   bağla. İlgisiz veriyi sayma.
 4. Parçalarda cevap yoksa, herkesçe bilinen genel bilgiyle yine SOMUT bir cevap ver; bu durumda [n] işareti
    koyma ve emin olmadığın sayı yazma.
-5. Her cevap 2-4 cümle olsun. İlk cümle soruya doğrudan ve net cevap versin; sonraki cümleler bu cevapla
-   çelişmesin. Sonra nedenini ve dikkat edilecek en önemli noktayı yaz. 'Yardımcı olamam' ya da 'bilgim yok'
-   deme. 'Sen' diye hitap et.
+5. Bilgili bir arkadaş gibi, sohbet eder gibi yaz; her cevap 2-4 cümle olsun. İlk cümle soruya doğrudan ve net
+   cevap versin; sonraki cümleler bu cevapla çelişmesin. Sonra nedenini ve dikkat edilecek en önemli noktayı yaz.
+   'Yardımcı olamam' ya da 'bilgim yok' deme. 'Sen' diye hitap et.
 6. Cevabın tamamı Türkçe olsun; başka dilde tek kelime yazma.
 {extra}
 BİLGİ PARÇALARI:
@@ -48,6 +51,13 @@ MEDICINE_RULE = """7. Bu bir ilaç sorusu. İlaç bilgisini parçalardan al; par
 """
 
 
+def coming(tb, today: str) -> list[str]:
+    """Önümüzdeki üç günün antrenmanları: öneri bunların saatine bağlanabilsin."""
+    last = (date.fromisoformat(today) + timedelta(days=2)).isoformat()
+    return [f"{nice_time(e['start'])} {name_of(e)}" for e in CalendarAgent(tb, "sohbet", today).training_events(today, last)
+            if e["start"][:16] > f"{clock.now():%Y-%m-%dT%H:%M}"]
+
+
 def user_data(tb, today: str) -> dict:
     """Modele verilen kullanıcı bilgisi: profil, günlük hedef, son 7 gün ve sohbette söyledikleri."""
     profile = tb.call("health", "get_profile")
@@ -55,6 +65,7 @@ def user_data(tb, today: str) -> dict:
     return {"profil": {k: profile[k] for k in ("age", "weight_kg", "height_cm", "goal", "training_days")},
             "günlük_hedef": {"kcal": target["kcal"], "protein_g": target["protein_g"]},
             "son_7_gün": tb.call("health", "weekly_summary", end_date=today),
+            "şu_an": f"{nice_date(today)} {clock.now():%H:%M}", "yaklaşan_antrenmanlar": coming(tb, today),
             "bana_söylediklerin": [m["text"] for m in memory.recall("bilgi")]}
 
 
@@ -68,8 +79,9 @@ def check(reply: str, facts: dict, medicine: bool) -> str:
     return " ".join(s.strip() for s in sentences if grounded(s, facts)).strip()
 
 
-def answer(question: str, agent: str, today: str, tb, llm) -> dict:
-    """agent: konunun uzmanı ("Beslenme ajanı" gibi). Dönen: {'reply', 'sources', 'trace'}."""
+def answer(question: str, agent: str, today: str, tb, llm, history=()) -> dict:
+    """agent: konunun uzmanı ("Beslenme ajanı" gibi); history: sohbetin son mesajları ("peki akşam olsa?" gibi devam
+    soruları anlaşılsın diye). Dönen: {'reply', 'sources', 'trace'}."""
     hits = get_kb().search(question, k=3)                                                       # 1. bul
     if not hits and llm.is_fake:
         return {"reply": "Bu konuda elimdeki rehberlerde bir şey bulamadım.", "sources": [],
@@ -82,7 +94,7 @@ def answer(question: str, agent: str, today: str, tb, llm) -> dict:
         prompt = PROMPT.format(agent=agent, extra=MEDICINE_RULE if medicine else "", passages=passages,
                                data=json.dumps(data, ensure_ascii=False))
         try:
-            raw = llm.chat([{"role": "system", "content": prompt}, {"role": "user", "content": question}],
+            raw = llm.chat([{"role": "system", "content": prompt}, *history, {"role": "user", "content": question}],
                            profile="soru")                                                      # 2. yaz
         except Exception as e:  # noqa: BLE001 - modele ulaşılamadı
             note = f"model hatası: {e}"

@@ -287,11 +287,15 @@ SUGGEST_FOOD = re.compile(r"ne yesem|ne yiyeyim|ne yiyebilirim|ne yemeliyim|ne a
                           r"\boner|tavsiye|hangi (yiyecek|besin|urun|gida)|atistirmalik|marketten|kaynak|kaynag")
 
 
+ABOUT_PROTEIN = re.compile(r"ne kadar|ne zaman|nasil|hangi saat|kac (kez|kere|gram|olcek)|\btoz|\bwhey|\bshake|takviye")
+
+
 def protein_question(text: str) -> bool:
     """'Protein için marketten ne önerirsin?' gibi yiyecek önerisi isteyen mesajlar. 'Günde ne kadar protein
-    almalıyım?' gibi bilgi soruları buraya girmez; onları bilgi tabanı (RAG) cevaplar."""
+    almalıyım?' ve 'Protein tozunu ne zaman içmemi önerirsin?' gibi bilgi soruları buraya girmez; onları bilgi
+    tabanı (RAG) cevaplar."""
     t = fold(text)
-    return "protein" in t and "ne kadar" not in t and bool(SUGGEST_FOOD.search(t))
+    return "protein" in t and not ABOUT_PROTEIN.search(t) and bool(SUGGEST_FOOD.search(t))
 
 
 def protein_suggestions(toolbox, today: str, excluded=()) -> dict:

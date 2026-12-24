@@ -19,11 +19,11 @@ intent:
 - log: the user reports a workout they did or something they ate or drank ("bench 60 kg 3x8 yaptım", "öğlen mercimek çorbası içtim")
 - checkin: the user describes how they feel without asking anything ("çok yorgunum", "bacaklarım ağrıyor", "bugün harikayım")
 - question: the user asks for general information or advice ("protein ne kadar almalıyım?", "HRV nedir?",
-  "kefir içmek faydalı mı?", "protein tozu kullanmalı mıyım?", "parol ile preworkout beraber alınır mı?")
+  "kefir içmek faydalı mı?", "protein tozunu ne zaman içmeliyim?", "parol ile preworkout beraber alınır mı?")
 - data: the user asks about their OWN recorded measurements or logs ("dün kaç adım attım?", "uykum nasıl?",
   "en son hangi verilerimi görebiliyorsun?", "bu hafta ne kadar yürüdüm?")
 - plan: the user wants to see or create their schedule ("bugün ne var?", "haftamı planla")
-- other: greetings or anything else
+- other: greetings, small talk or anything else
 topic: training, nutrition, recovery or general."""
 
 # niyet -> (graftaki düğüm, işi yapan ajan)
@@ -69,6 +69,9 @@ GENERAL_Q = re.compile(r"bozar m|etkiler m|etkiler\b|faydal|yararl|zararl|iyi ge
 GREETING = re.compile(r"\b(merhaba|selam|günaydın|iyi akşamlar|naber|nasılsın|hey)\b")
 ABOUT = re.compile(r"\bne(ler)? yapabil\w*s[iu]n|\bkimsin|\bnesin\b|\bnasil (calisiyorsun|yardim)|"
                    r"\bkendin\w* (\w+ )?(bahse|anlat|tanit)")                                 # fold edilmiş metinde
+# "peki ya sabah?", "emin misin": önceki cevabın devamı olan kısa mesajlar
+FOLLOW_UP = re.compile(r"^(peki|ya|o zaman|neden|niye|nasil yani|hangisi|emin misin|devam|baska|tamam|olur|evet|hayir|yok|"
+                       r"anladim|anlamadim|gercekten)\b(\W+\w+){0,6}\W*$")
 QUESTION_MARK = re.compile(r"\?|\b(mı|mi|mu|mü)\b")
 
 
@@ -111,10 +114,17 @@ def route(text: str, llm) -> dict:
     if nutrition.food_question(text) or nutrition.protein_question(text) or nutrition.meal_question(text):
         return found("food", "bir yiyecek sorusu; işi Beslenme ajanı devraldı.", "nutrition")
     if ABOUT.search(plain):
-        return found("other", "koçun neler yapabildiği soruluyor.")
-    if db.get_setting("agent_asked"):                # "evet", "10 olsun": ajanın son cevabındaki sorunun cevabı
+        return talk("koçun neler yapabildiği soruluyor", llm)
+    if db.get_setting("agent_asked") and not ASKS_WHAT.search(plain):   # "evet", "10 olsun": ajanın sorusunun cevabı
         return found("action", "koçun sorusuna cevap verildi; araçlarını kullanarak sürdürecek.")
+    if FOLLOW_UP.search(plain) and len(db.chat_history(2)) > 1 and not llm.is_fake:
+        return talk("önceki cevabın devamı soruluyor", llm)
     return ask_model(text, t, general, llm)
+
+
+def talk(why: str, llm) -> dict:
+    """Sohbet: cevabı, son mesajları ve hatıraları gören araç kullanan ajan yazar. Model kapalıysa hazır bir cümle."""
+    return found("other" if llm.is_fake else "ask", f"{why}; Baş Koç kendisi cevaplıyor.")
 
 
 def ask_model(text: str, t: str, general, llm) -> dict:
@@ -129,12 +139,16 @@ def ask_model(text: str, t: str, general, llm) -> dict:
         topic = rule_parser.topic_of(t)              # "kefir", "kreatin" gibi kelimeler konuyu belli eder
     if intent in ("other", "log", "data") and (HEALTHISH.search(t) or general) and QUESTION_MARK.search(t):
         intent = "question"                          # "kefir içsem faydalı mı?" bir kayıt değil, sorudur
+    if intent == "other" and MEDICINE.search(t):
+        intent = "question"                          # ilaç sorusunun kendi kuralları var (doz yazılmaz)
     if intent == "question" and topic == "general" and not HEALTHISH.search(t):
-        intent = "other"                             # para, siyaset gibi konulara cevap uydurmasın
+        intent = "other"                             # "saat kaç", para, siyaset: rehberlerde aranacak bir şey yok
     if intent == "other" and insight.mentions_data(text) and not GREETING.search(t):
         plain = fold(text)
         focus = {"metrics": insight._metrics_in(plain), "exercise": insight.exercise_in(plain), "workouts": True}
         focus["overall"] = not focus["metrics"] and not focus["exercise"]
         return found("insight", "mesajda kendi verisinden bir şey geçiyor; Veri ajanı veriyi topluyor.", want=focus)
+    if intent == "other":
+        return talk("sohbet ya da günlük bir soru", llm)
     agent = TOPIC_AGENT[topic] if intent == "question" else ROUTES[intent][1]
     return found(intent, f"mesajın türü '{intent}', konusu '{topic}'; işi {agent} devraldı.", topic)

@@ -93,7 +93,7 @@ def test_chat_answers_data_question_and_follow_up(tb, llm, monkeypatch):
 def test_unclear_feeling_is_not_saved_as_checkin(tb, llm, monkeypatch):
     monkeypatch.setenv("WELLCREW_TODAY", TODAY.isoformat())
     s = head_coach.chat("bugün garip hissediyorum", tb, llm)
-    assert "anlayamadım" in s["reply"] and db.get_checkin(TODAY.isoformat()) is None
+    assert "doğru anlamak istiyorum" in s["reply"] and db.get_checkin(TODAY.isoformat()) is None
 
 
 def test_readiness_explains_short_history():

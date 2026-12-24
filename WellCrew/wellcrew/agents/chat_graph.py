@@ -2,7 +2,7 @@
 Her düğüm ortak durumu (state) okur ve değiştirdiği alanları döndürür.
 
 safety_scan -> router -> uzman düğümlerden biri -> safety_review
-                      -> agent <-> tools (araç kullanan ajanın döngüsü) -> safety_review
+                      -> agent <-> tools (araç kullanan ajanın döngüsü: iş ve sohbet) -> safety_review
 Acil bir belirti yazılmışsa: safety_scan -> emergency (başka hiçbir ajan çalışmaz)
 """
 import operator
@@ -16,16 +16,12 @@ from langgraph.graph.message import add_messages
 from .. import clock, db, rule_parser
 from ..clock import nice_date, nice_time
 from ..services import learning
-from . import (assistant, clashes, data_agent, explain, insight, knowledge, limits, log_agent, meaning, nutrition, recovery,
-               router, safety)
+from . import (assistant, checks, clashes, data_agent, explain, insight, knowledge, limits, log_agent, meaning, nutrition,
+               recovery, router, safety)
 from .calendar_agent import CalendarAgent
 
-HELP = ("Kendi verilerini sorabilirsin ('dün kaç adım attım?', 'bu hafta nasıl uyudum?'), yaptığın antrenmanı ya da "
-        "yediğini yazabilirsin ('squat 80 kg 5x5 yaptım', 'öğlen mercimek çorbası içtim'), nasıl hissettiğini "
-        "söyleyebilirsin ('bacaklarım çok ağrıyor'), benden bir iş isteyebilirsin ('yarınki antrenmanı akşam 8'e al', "
-        "'bugünün menüsünü değiştir') "
-        "ya da soru sorabilirsin ('günde ne kadar protein almalıyım?'). 'Haftamı planla' dersen haftalık planı "
-        "hazırlarım.")
+HELP = ("Uykunu, nabzını, planını ya da menünü sorabilir, yaptığın antrenmanı ve yediğini yazabilirsin. Benden bir iş de "
+        "isteyebilirsin: 'yarınki antrenmanı akşam 8'e al' gibi.")
 THANKS = re.compile(r"teşekkür|sağ ?ol|eyvallah")
 
 
@@ -80,7 +76,7 @@ def build(tb, llm, today: date, store=None):
         return {**r, "trace": [f"Antrenman ajanı: {area} için programı uyarladı ({len(r['action_ids'])} değişiklik)."]}
 
     def meaning_node(s):
-        return {"reply": meaning.answer(s["want"]["metrics"], today),
+        return {"reply": checks.retell(llm, s["text"], meaning.answer(s["want"]["metrics"], today)),
                 "trace": ["Baş Koç: ölçümün tanımını ve varsa son değerini yazdı."]}
 
     def data(s):
@@ -108,7 +104,8 @@ def build(tb, llm, today: date, store=None):
         else:                                                     # "çiğ köfte yesem mi?"
             r = nutrition.food_advice(s["text"], tb, day)
             what = "yiyeceğin kalorisini bugünkü hedefle karşılaştırdı"
-        return {"reply": r["reply"], "trace": [f"Beslenme ajanı: {what} (hesap kodla)."]}
+        return {"reply": checks.retell(llm, s["text"], r["reply"]),
+                "trace": [f"Beslenme ajanı: {what} (sayılar kodla hesaplandı, cümleler modelden)."]}
 
     def log(s):
         r = log_agent.handle(s["text"], tb, llm, today)
@@ -118,7 +115,7 @@ def build(tb, llm, today: date, store=None):
     def checkin(s):
         scores = {k: v for k, v in recovery.parse_checkin(s["text"], llm).items() if v is not None}
         if not scores:
-            return {"reply": "Nasıl hissettiğini tam anlayamadım, o yüzden bir şey kaydetmedim. " + HELP,
+            return {"reply": "Seni doğru anlamak istiyorum: daha çok yorgunluk mu, kas ağrısı mı, yoksa stres mi var?",
                     "trace": ["Toparlanma ajanı: mesajda kas ağrısı, stres ya da enerji bilgisi bulamadı."]}
         old = tb.call("health", "get_checkin", day=day)["checkin"]
         merged = {k: scores.get(k, (old or {}).get(k)) for k in ("soreness", "stress", "mood")}
@@ -135,16 +132,17 @@ def build(tb, llm, today: date, store=None):
                   else " (ana sayfada).")
         trace = [f"Toparlanma ajanı: durum bildirimini kaydetti, hazırlık skoru {r['score']}."]
         if not r["low"]:
-            return {"reply": reply, "action_ids": [saved], "trace": trace}
+            return {"reply": checks.retell(llm, s["text"], reply), "action_ids": [saved], "trace": trace}
         from .head_coach import morning                           # skor düştü: sabah kontrolü yeniden yapılır
         result = morning(today, tb, llm, force=True)
         reply += (" Bu yüzden " + "; ".join(result["done"]) + ". Beğenmezsen geri alabilirsin." if result["done"]
                   else " Bugün ağır bir antrenmanın yok; planın aynı kalıyor, kendini zorlama.")
-        return {"reply": reply, "action_ids": result["action_ids"] or [saved],
+        return {"reply": checks.retell(llm, s["text"], reply), "action_ids": result["action_ids"] or [saved],
                 "trace": trace + ["Baş Koç: skor düşük olduğu için sabah kontrolünü yeniden çalıştırdı."]}
 
     def question(s):
-        return knowledge.answer(s["text"], router.TOPIC_AGENT[s["topic"]], day, tb, llm)
+        return knowledge.answer(s["text"], router.TOPIC_AGENT[s["topic"]], day, tb, llm,
+                                s["messages"][:-1])
 
     def plan(s):
         if explain.TRAIN_TODAY.search(rule_parser.fold(s["text"])):
@@ -173,7 +171,7 @@ def build(tb, llm, today: date, store=None):
                 "trace": [f"Takvim ajanı: takvimi okudu, {len(lines)} etkinlik buldu."]}
 
     def small_talk(s):
-        # Serbest sohbette model saçmalayabiliyordu; alan dışı mesajlara sabit ve dürüst bir cevap verilir.
+        """Yalnız dil modeli kapalıyken çalışır; model varken sohbeti araç kullanan ajan yapar (assistant.py)."""
         t = rule_parser.lower(s["text"])
         if THANKS.search(t):
             reply = "Rica ederim! Başka bir şey olursa yaz."
@@ -181,14 +179,9 @@ def build(tb, llm, today: date, store=None):
             reply = "Merhaba! " + HELP
         elif router.ABOUT.search(rule_parser.fold(s["text"])):
             reply = "Ben senin sağlık ve spor koçunum. " + HELP
-        elif llm.is_fake:                                         # modele ulaşılamıyor, kurallar da anlamadı
-            reply = f"{knowledge.OFFLINE_REPLY} {HELP}"
-        elif len(t.split()) <= 12 and not router.QUESTION_MARK.search(t):
-            reply = "Bunu tam anlayamadım. " + HELP
         else:
-            reply = ("Bu konu sağlık ve sporla ilgili değil, o yüzden yanlış bilgi vermemek için cevaplamıyorum. "
-                     "Ben senin sağlık ve spor koçunum. " + HELP)
-        return {"reply": reply, "trace": ["Baş Koç: sabit cevap verdi."]}
+            reply = f"{knowledge.OFFLINE_REPLY} {HELP}"
+        return {"reply": reply, "trace": ["Baş Koç: dil modeli kapalı olduğu için hazır cevap verdi."]}
 
     def safety_review(s):
         checked = safety.review_reply(s.get("reply", ""))

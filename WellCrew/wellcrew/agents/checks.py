@@ -4,6 +4,7 @@ Dil modeli bazen uydurur (hallucination). Bu yüzden:
   grounded()        cümledeki her sayı, modele verilen bilgilerde de geçiyor mu?
   direction_slip()  model bir ölçümün yönünü ters mi söyledi (HRV düşükken "yüksek" gibi)?
   say()             modele kısa bir metin yazdırır; kontrolden geçmezse kodun hazır cümlesini kullanır
+  retell()          kodun hesapladığı cevabı modele, soruya uygun ve doğal cümlelerle söyletir
 """
 import json
 import re
@@ -25,6 +26,16 @@ def grounded(text: str, facts: dict) -> bool:
     source = ID.sub("", json.dumps(facts, ensure_ascii=False, default=str))
     known = {n.replace(",", ".") for n in NUMBER.findall(source)}
     return all(n.replace(",", ".") in known for n in NUMBER.findall(text))
+
+
+# Sohbette kullanıcının kendi ölçümünden, hedefinden ya da takviminden söz eden cümleler
+PERSONAL = re.compile(r"\d:\d\d|\bhrv|\bskor|\bnabz|\bkilon\b|\bhedefin|\bortalaman|\bplanın|\bantrenmanın|"
+                      r"(?<!\w)(uyu|yürü|at|yak|ye|iç|yap|kaydet|harca)(muş|miş|mış|müş)?(dun|dün|din|dın|tın|tin|sun|sün|sin|sın)\b")
+
+
+def invented(sentence: str, facts: dict) -> bool:
+    """Cümle, kullanıcı hakkında bilgilerde olmayan bir sayı mı söylüyor?"""
+    return bool(PERSONAL.search(rule_parser.lower(sentence))) and not grounded(sentence, facts)
 
 
 HIGH_WORDS = re.compile(r"yüksel|yüksek|üstünde|üzerinde|\bart(tı|mış|ış)")
@@ -96,6 +107,29 @@ def say(llm, instruction: str, facts: dict, fallback: str, num_predict=300, max_
     if not text or not grounded(text, facts) or (forbid and re.search(forbid, rule_parser.lower(text))):
         return fallback
     return safety.review_reply(text)
+
+
+RETELL = ("Sen WellCrew'un koçusun ve kullanıcıyla sohbet ediyorsun. Aşağıda kullanıcının mesajı ve programın hesapladığı "
+          "bilgi var. Mesaja bu bilgiyle, bilgili ve sıcak bir arkadaş gibi, doğal Türkçeyle karşılık ver. İlk cümle "
+          "mesajın kendisine cevap versin. Mesajla ilgisi olmayan bilgiyi atla. Sayıları ve yemek adlarını aynen yaz; yeni "
+          "sayı, yemek ya da iş ekleme. En fazla 5 cümle yaz; birden çok seçenek varsa her birini '- ' ile ayrı satıra "
+          "yaz. Başlık ve kalın yazı kullanma. Tanı koyma, doktordan bahsetme.\n\nMESAJ: {question}\n\nBİLGİ:\n{draft}")
+
+
+def retell(llm, question: str, draft: str) -> str:
+    """draft: kodun yazdığı doğru ama hep aynı kalıptaki cevap. Model onu soruya göre yeniden söyler; bilgide olmayan bir
+    sayı ya da yapılmamış bir iş yazarsa kodun cevabı kalır."""
+    if llm.is_fake:
+        return draft
+    try:
+        text = llm.chat([{"role": "user", "content": RETELL.format(question=question, draft=draft)}], profile="yorum")
+    except Exception:  # noqa: BLE001 - modele ulaşılamadı
+        return draft
+    text = text.replace("**", "").strip()
+    did = re.compile(r"\w+(d|t)[ıiuü]m\b")                      # "taşıdım", "kaydettim"
+    new_claim = {m[0] for m in did.finditer(rule_parser.lower(text))} - {m[0] for m in did.finditer(rule_parser.lower(draft))}
+    ok = text and grounded(text, {"bilgi": draft, "mesaj": question}) and not new_claim and not FOREIGN.search(text)
+    return text if ok else draft
 
 
 def capitalize(text: str) -> str:

@@ -1,5 +1,8 @@
+from langchain_core.messages import AIMessage
+
 from wellcrew import config, db
-from wellcrew.agents import head_coach, knowledge, nutrition
+from wellcrew.agents import assistant, checks, head_coach, knowledge, nutrition
+from wellcrew.evaluation import natural_chat
 from wellcrew.llm import FakeLLM
 from wellcrew.services import demo_data
 
@@ -25,14 +28,44 @@ def test_food_question_is_calculated_not_guessed(tb, llm):
     assert "günlük hedefin" in s["reply"]
 
 
-def test_off_topic_question_is_not_answered(tb, llm):
-    class Other(FakeLLM):
+def test_everything_the_rules_do_not_know_goes_to_the_model(tb, llm, tmp_path):
+    """Kuralların tanımadığı mesajlar hazır metne değil, sohbeti ve saati gören ajana gider."""
+    class Talker(FakeLLM):
         is_fake = False
+        reply, seen = "", []
 
         def structured(self, messages, schema, **k):
-            return schema(intent="other", topic="general")
-    assert "sağlık ve sporla ilgili değil" in head_coach.chat("bitcoin alayım mı?", tb, Other())["reply"]
+            return schema(answers=True, why="") if "answers" in schema.model_fields else schema(intent="other", topic="general")
+
+        def bind_tools(self, tools, profile="ajan"):
+            assert profile == "yorum"
+            return self
+
+        def invoke(self, messages):
+            self.seen.append(messages)
+            return AIMessage(self.reply)
+
+        def chat(self, messages, profile="aciklama", num_predict=None):
+            return self.reply
     assert "yeniden sorar mısın" in head_coach.chat("bitcoin alayım mı?", tb, llm)["reply"]    # model kapalıyken
+    model = Talker()
+    for text, model.reply, want in [
+            ("bitcoin alayım mı?", "Para konularında fikir vermeyeyim. İstersen yarını konuşalım:", None),
+            ("acıktım gibi", "Bir yumurtada 6 g protein var, güzel bir atıştırmalık. Dün 3 saat uyudun.",
+             "Bir yumurtada 6 g protein var, güzel bir atıştırmalık."),                 # uydurma ölçüm silinir
+            ("öyle işte", "Antrenmanını 19:45'e taşıdım.", assistant.NO_ANSWER)]:       # yapmadığı işi söyleyemez
+        s = head_coach.chat(text, tb, model)
+        assert s["intent"] == "ask" and s["reply"] == (want or model.reply), text
+    assert "The time is" in model.seen[-1][0].content and model.seen[-1][-2].content.startswith("Bir yumurtada")
+    model.reply = "Saat şu an tam bilemiyorum ama akşam oldu."
+    assert head_coach.chat("saat kaç", tb, model)["intent"] == "ask"         # koçun sorusundan sonra yeni bir soru
+    # Kodun hesapladığı cevabı model söyler; bilgide olmayan bir sayı yazarsa kodun cevabı kalır
+    model.reply = "Yersen 95 kcal kalır."
+    assert checks.retell(model, "x", "Yersen 120 kcal kalır.") == "Yersen 120 kcal kalır."
+    model.reply = "Ye gitsin, yine de 120 kcal kalıyor."
+    assert checks.retell(model, "x", "Yersen 120 kcal kalır.") == model.reply
+    rows = natural_chat.run(model, [["selam"], ["peki", "ya sen"]], tmp_path)                  # iki mesaja aynı cevap
+    assert [r["hazır"] for r in rows] == [True] * 3 and (tmp_path / "sohbet_denetimi.md").exists()
 
 
 def test_everyday_foods_have_sensible_values():
@@ -50,6 +83,7 @@ def test_protein_question_gets_concrete_foods_not_general_advice(tb, llm):
            "yemelik ne önerirsin")
     assert nutrition.protein_question(msg) and nutrition.protein_question("Protein için ne yesem?")
     assert not nutrition.protein_question("Kas yapmak için günde ne kadar protein almalıyım?")
+    assert not nutrition.protein_question("protein tozlarını gün içerisinde ne zaman tüketmemi önerirsin")
     demo_data.load("normal", toolbox=tb, llm=llm)
     s = head_coach.chat(msg, tb, llm)
     assert s["intent"] == "food" and "henüz öğün kaydetmemişsin" in s["reply"]
