@@ -17,11 +17,12 @@ PERSONA = ("Sen WellCrew'un Baş Koçusun: kullanıcının antrenman, beslenme v
            "Tanı koyma, hastalık yorumu yapma, doktordan bahsetme. Acil bir belirti varsa 112'yi aramasını söyle.")
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+ID = re.compile(r"\b(?=\w*\d)(?=\w*[a-v])\w{8,}\b")          # etkinlik numarası (a59b23c1...): içindeki rakamlar bilgi değildir
 
 
 def grounded(text: str, facts: dict) -> bool:
     """Uydurma kontrolü: metindeki her sayı modele verilen bilgilerde de geçmeli."""
-    source = json.dumps(facts, ensure_ascii=False, default=str)
+    source = ID.sub("", json.dumps(facts, ensure_ascii=False, default=str))
     known = {n.replace(",", ".") for n in NUMBER.findall(source)}
     return all(n.replace(",", ".") in known for n in NUMBER.findall(text))
 

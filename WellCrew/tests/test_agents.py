@@ -129,6 +129,8 @@ def test_safety_red_flags_and_reply_review():
 
 def test_grounding_check_rejects_invented_numbers():
     from wellcrew.agents.checks import clean_citations, first_sentences, grounded
+    assert not grounded("Saat 23:59'da", {"id": "a59b23c1d", "start": "2026-12-26T18:00"})        # numaradaki rakamlar sayılmaz
+    assert grounded("Saat 18:00'de", {"id": "a59b23c1d", "start": "2026-12-26T18:00"})
     facts = {"skor": 27, "açıklama": ["HRV 38 ms, ortalama 56 ms", "Uyku 5.8 saat"]}
     assert grounded("Skorun 27, HRV'n 38 ms; uykun 5,8 saat.", facts)
     assert not grounded("Dün gece 6 saatten az uyumuşsun.", facts)
