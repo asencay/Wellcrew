@@ -1,6 +1,6 @@
 """Araç kullanan ajan ve uzun süreli hafıza. Dil modelinin yerine, hangi aracı çağıracağı önceden yazılmış bir
 model konur; böylece döngü (düşün -> araç -> düşün -> cevap) gerçek model olmadan denenir."""
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -10,6 +10,7 @@ from wellcrew.agents import assistant, head_coach, router
 from wellcrew.evaluation import agent_tasks
 from wellcrew.llm import FakeLLM
 from wellcrew.services import actions, demo_data
+from wellcrew.web import cards
 
 
 class Scripted(FakeLLM):
@@ -38,7 +39,7 @@ def workout(tb, llm):
     return next(e for e in db.events_between(first, last) if e["kind"] == "training")
 
 
-def test_agent_moves_a_workout_with_its_tools(tb, workout):
+def test_agent_moves_and_adds_workouts_with_its_tools(tb, llm, workout):
     day = workout["start"][:10]
     new = f"{day}T20:30"
     model = Scripted(("read_calendar", {"start_day": day, "end_day": day}),
@@ -53,6 +54,21 @@ def test_agent_moves_a_workout_with_its_tools(tb, workout):
                                                         "agent", "safety_review"]
     assert actions.undo(s["action_ids"][0], "gerek_yok", toolbox=tb)["ok"]           # her değişiklik geri alınabilir
     assert db.get_event(workout["id"])["start"] == workout["start"]
+
+    # "kuvvet antrenmanı ekle": kardiyo değil, hareketleri olan bir kuvvet antrenmanı eklenir
+    day = date.fromisoformat(day)
+    for name, kind, first in [("kuvvet antrenmanı", "training", "squat"), ("ek göğüs antrenmanı", "training", "bench press"),
+                              ("bacak esnetme", "cardio", "bacak esnetme")]:
+        model = Scripted(("add_session", {"name": name, "start": f"{day}T21:00"}), "Ekledim.")
+        s = head_coach.chat(f"o güne {name} ekle", tb, model)
+        event = db.get_action(s["action_ids"][0])["payload"]["event"]
+        assert (event["kind"], event["details"]["exercises"][0]["name"]) == (kind, first)
+        week = cards.week([event], clock.monday_of(day))["days"][day.weekday()]
+        assert week["k"] == ("w" if kind == "training" else "k")                    # ana sayfadaki halkanın rengi
+        asked = head_coach.chat(f"{clock.WEEKDAYS[day.weekday()].lower()} günü ne sporum var", tb, llm)["reply"]
+        assert asked.startswith(f"Takvimine göre {clock.nice_date(day)} planın:") and f"21:00: {name.capitalize()}" in asked
+        assert all(clock.nice_date(day) in line for line in asked.splitlines())     # yalnız sorulan gün
+        assert actions.undo(s["action_ids"][0], "gerek_yok", toolbox=tb)["ok"]
 
 
 def test_agent_cannot_touch_the_users_own_events_or_busy_times(tb, workout):
@@ -141,7 +157,8 @@ def test_router_sends_requests_to_the_agent_not_past_events(llm):
                        "sağlıklı bir kahvaltı öner": "food", "bench press 60 kg 3x8 yaptım": "log", "bugün ne yesem?": "food",
                        "dizim ağrıyor": "injury", "belim iyileşti": "injury", "bacaklarım ağrıyor": "checkin",
                        "HRV nedir?": "meaning", "haftamı planla": "plan", "bugün antrenman yapmalı mıyım?": "plan",
-                       "antrenmana gideyim mi?": "plan", "haftada kaç gün antrenman yapmalıyım?": "question",
+                       "antrenmana gideyim mi?": "plan", "cumartesi günü ne sporum var": "plan",
+                       "yarın antrenmanım var mı?": "plan", "cuma antrenmanım var ama yorgunum": "checkin", "haftada kaç gün antrenman yapmalıyım?": "question",
                        "bugün antrenmandan önce kahve içmeli miyim?": "question",
                        "programıma ne eklemeliyim?": "question"}.items():
         assert router.route(text, llm)["intent"] == want, text

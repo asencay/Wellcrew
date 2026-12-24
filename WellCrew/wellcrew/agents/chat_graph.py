@@ -14,7 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
 from .. import clock, db, rule_parser
-from ..clock import nice_time
+from ..clock import nice_date, nice_time
 from ..services import learning
 from . import (assistant, data_agent, explain, insight, knowledge, limits, log_agent, meaning, nutrition, recovery,
                router, safety)
@@ -155,11 +155,18 @@ def build(tb, llm, today: date, store=None):
             result = weekly(today, tb, llm)
             return {"reply": result["summary"], "action_ids": result["action_ids"],
                     "trace": ["Baş Koç: haftalık planlamayı başlattı."]}
-        end = clock.monday_of(today) + timedelta(days=6)
-        events = [e for e in CalendarAgent(tb, "sohbet", day).events(day, end.isoformat()) if e["created_by_agent"]]
+        asked = rule_parser.coming_day(s["text"], today)          # "cumartesi ne var?": yalnız o gün
+        first, last = (asked, asked) if asked else (today, clock.monday_of(today) + timedelta(days=6))
+        now = f"{clock.now():%Y-%m-%dT%H:%M}"
+        events = [e for e in CalendarAgent(tb, "sohbet", day).events(first.isoformat(), last.isoformat())
+                  if e["created_by_agent"] and e["intensity"] != "iptal" and e["end"][:16] > now]
         lines = [f"- {nice_time(e['start'])}: {e['title'].replace('WellCrew · ', '')}" for e in events]
-        return {"reply": "Bu haftanın kalanı:\n" + "\n".join(lines) if lines else
-                "Bu hafta için takvimde WellCrew planı yok. 'Haftamı planla' yazarsan hazırlarım.",
+        if asked:
+            title, empty = f"Takvimine göre {nice_date(asked)} planın:", f"{nice_date(asked)} için planında bir şey yok."
+        else:
+            title = "Bu haftanın kalanı:"
+            empty = "Bu hafta için takvimde WellCrew planı yok. 'Haftamı planla' yazarsan hazırlarım."
+        return {"reply": "\n".join([title, *lines]) if lines else empty,
                 "trace": [f"Takvim ajanı: takvimi okudu, {len(lines)} etkinlik buldu."]}
 
     def small_talk(s):

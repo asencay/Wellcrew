@@ -5,8 +5,10 @@ Hareketi ekipmana, öğrenilmiş kurallara (yapamadığın hareketler) ve zorlan
 Yeni başlayanlara ayrı yol: haftada en çok 3 gün, kolay hareketler, 2 set, her hafta biraz artan kardiyo.
 """
 import math
+import re
 
 from .. import catalog
+from ..rule_parser import fold
 
 DAY_PATTERNS = {1: [2], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5]}
 CARDIO_TITLE = "Tempolu yürüyüş ya da hafif koşu"
@@ -63,37 +65,49 @@ def not_allowed(profile: dict, cons: dict) -> set:
     return set(cons["exclude_exercises"]) | catalog.risky(profile.get("limitations"))
 
 
+def template_of(name: str) -> str | None:
+    """'göğüs antrenmanı' -> 'chest'. Yürüyüş ya da esneme gibi kuvvet olmayan seanslarda None."""
+    text = fold(name).strip()
+    if re.search(catalog.NOT_STRENGTH, text):
+        return None
+    return next((key for key, words in catalog.FOCUS.items() if re.search(words, text)), None)
+
+
+def exercises_of(key: str, profile: dict, cons: dict, toolbox, deload=False) -> list[dict]:
+    """Bir programın hareketleri: ekipmana ve sakatlığa uygun olanlar, son kayda göre set, tekrar ve ağırlıkla."""
+    equipment, excluded = profile.get("equipment", "salon"), not_allowed(profile, cons)
+    exercises, used = [], set()
+    for options in catalog.SESSIONS[key]["slots"]:
+        name = pick(options, equipment, excluded, used)
+        if not name:
+            continue
+        used.add(name)
+        info = catalog.EXERCISES[name]
+        sets, reps = 2 if is_beginner(profile) else info["sets"], info["reps"]
+        last = toolbox.call("health", "last_performance", exercise=name)["last"]
+        weight, note = progression(last, reps)
+        if deload:
+            sets = max(2, sets - 1)
+            weight = round_to(weight * 0.9) if weight else None
+            note = "Hafif hafta: set sayısı ve ağırlık azaltıldı."
+        alternatives = [o for o in options if o != name and allowed(o, equipment, excluded)]
+        exercises.append({"name": name, "sets": sets, "reps": reps, "unit": info.get("unit", "tekrar"),
+                          "weight_kg": weight, "note": note, "alternatives": alternatives})
+    return exercises
+
+
 def plan_week(profile: dict, cons: dict, toolbox, deload=False, fixes: dict | None = None, last_week=0) -> dict:
     """last_week: geçen haftanın aerobik dakikası (yeni başlayanın hedefi buna göre artar)."""
     fixes = fixes or {}
     beginner = is_beginner(profile)
     splits = catalog.BEGINNER_SPLITS if beginner else catalog.SPLITS
     n = min(max(splits), max(1, int(profile.get("training_days", 3))))
-    equipment = profile.get("equipment", "salon")
-    excluded = not_allowed(profile, cons)
     sessions = []
     for i, key in enumerate(splits[n]):
         tpl = catalog.SESSIONS[key]
-        exercises, used = [], set()
-        for options in tpl["slots"]:
-            name = pick(options, equipment, excluded, used)
-            if not name:
-                continue
-            used.add(name)
-            info = catalog.EXERCISES[name]
-            sets, reps = 2 if beginner else info["sets"], info["reps"]
-            last = toolbox.call("health", "last_performance", exercise=name)["last"]
-            weight, note = progression(last, reps)
-            if deload:
-                sets = max(2, sets - 1)
-                weight = round_to(weight * 0.9) if weight else None
-                note = "Hafif hafta: set sayısı ve ağırlık azaltıldı."
-            alternatives = [o for o in options if o != name and allowed(o, equipment, excluded)]
-            exercises.append({"name": name, "sets": sets, "reps": reps, "unit": info.get("unit", "tekrar"),
-                              "weight_kg": weight, "note": note, "alternatives": alternatives})
         sessions.append({"kind": "training", "key": key, "seq": i, "title": tpl["title"] + (" (hafif)" if deload else ""),
                          "heavy": tpl["heavy"] and not deload, "minutes": int(profile.get("session_minutes", 60)),
-                         "exercises": exercises})
+                         "exercises": exercises_of(key, profile, cons, toolbox, deload)})
     total = max(aerobic_goal(profile, last_week), fixes.get("cardio_minutes", 0))
     count = 3 if beginner else min(5, max(2, 7 - n))
     per = int(math.ceil(total / count / 5) * 5)

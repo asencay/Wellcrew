@@ -6,8 +6,9 @@ düzenli ifadeler (regex) ve kelime listeleri. Her fonksiyon bir şemanın (sche
 alanlarını sözlük olarak döndürür.
 """
 import re
+from datetime import date, timedelta
 
-from . import catalog
+from . import catalog, clock
 
 WORD_NUMBERS = {"bir": 1, "iki": 2, "üç": 3, "dört": 4, "beş": 5, "altı": 6, "yedi": 7, "sekiz": 8,
                 "dokuz": 9, "on": 10, "yarım": 0.5}
@@ -43,6 +44,20 @@ FEELING = re.compile(r"hissediyorum|ağrı|ağrıyor|yorgun|uykusuz|stres|moral|
 MEAL_WORDS = re.compile(r"kahvaltı|öğle|akşam yemeği|ara öğün|atıştır|yedim|içtim|yemek|yedik|içtik")
 FOOD_HINTS = ["döner", "ayran", "pilav", "köfte", "çorba", "ekmek", "çay", "kahve", "salata", "makarna",
               "tost", "simit", "börek", "pizza", "hamburger", "meyve", "sandviç", "omlet", "lahmacun", "su "]
+
+
+def coming_day(text: str, today: date) -> date | None:
+    """Metinde geçen gün, bugünden ileriye doğru: 'yarın', 'cumartesi günü'. Gün yoksa None."""
+    t = fold(text)
+    if re.search(r"haftaya|(gelecek|onumuzdeki|sonraki) hafta", t):
+        return None
+    for days, word in enumerate(("bugun", "yarin")):
+        if re.search(rf"\b{word}", t):
+            return today + timedelta(days=days)
+    for name in sorted(clock.WEEKDAYS, key=len, reverse=True):          # "cumartesi" "cuma"dan önce aranır
+        if re.search(rf"\b{fold(name)}", t):
+            return today + timedelta(days=(clock.WEEKDAYS.index(name) - today.weekday()) % 7)
+    return None
 
 
 def day_offset(t: str) -> int:

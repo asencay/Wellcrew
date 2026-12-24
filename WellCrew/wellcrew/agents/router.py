@@ -5,7 +5,7 @@ Dönen sözlük: intent (niyet), topic (konu), want (varsa hangi ölçümler), t
 """
 import re
 
-from .. import db, rule_parser
+from .. import clock, db, rule_parser
 from ..rule_parser import fold
 from ..schemas import Intent
 from . import data_agent, insight, limits, meaning, nutrition
@@ -52,6 +52,8 @@ MENU_CHANGE = re.compile(rf"^(?!.*\b(yedim|ictim)\b).*(({FOOD_WORD}).*{CHANGE_WO
 LOOK_UP = re.compile(r"\btakvim\w*\b.*\bne(ler)? var|\b(hakkimda|benimle ilgili|beni|benden)\b.*\b(bil|hatirl|tani|ogren)|"
                      r"\bne(ler)? (hatirl|ogren)|\b(bil|hatirl)iyor musun|"
                      r"^(benim )?(hedef|amac)(im|lerim) ne(ler|dir|lerdir)?\b|\bprofilim")
+# "cumartesi ne sporum var", "yarın antrenmanım var mı": bir günün planı soruluyor
+DAY_PLAN = re.compile(r"\bne(ler)? ((spor|antrenman|idman)\w* )?var\b|\b(spor|antrenman|idman)\w* var mi\b")
 ASKS_WHAT = re.compile(r"\b(ne|neyi|hangi|nasil|neden|niye|kac)\b")
 # Sağlıkla ilgili genel sorular (ilaç, takviye, gıda...) "alan dışı" sayılmaz; koç somut cevap verir.
 HEALTHISH = re.compile(r"sağlı|saglı|yararl|faydal|zararl|vitamin|mineral|takviye|kefir|yoğurt|süt|ayran|çay|kahve|"
@@ -85,6 +87,8 @@ def route(text: str, llm) -> dict:
         return found("action", "kullanıcı bir iş istiyor; araçlarını kullanacak.")
     if LOOK_UP.search(plain) and not llm.is_fake:
         return found("ask", "takvimini, hedefini ya da koçun aklındakileri soruyor; araçlarına ve hafızasına bakacak.")
+    if DAY_PLAN.search(plain) and rule_parser.coming_day(text, clock.today()):
+        return found("plan", "bir günün planını soruyor; takvime bakıyor.", "training")
     pending = db.get_setting("pending_log")          # Kayıt ajanı bir şey sormuştu; bu mesaj onun cevabı olabilir
     general = GENERAL_Q.search(t)
     if not pending:

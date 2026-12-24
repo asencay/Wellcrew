@@ -99,7 +99,8 @@ def week(events: list[dict], today: date) -> dict:
         if e["start"][:10] < (monday + timedelta(days=7)).isoformat() and e.get("intensity") != "iptal":
             kind = takvim.kind_of(e)
             if kind in plan:
-                kind = kind if e["created_by_agent"] else "k"
+                if not e["created_by_agent"]:                    # kullanıcının eklediği: türünü adından anlar
+                    kind = "w" if training.template_of(e["title"]) else "k"
                 plan[kind].setdefault(e["start"][:10], takvim.label(e["title"]))
 
     days, left, missed = [], [], []

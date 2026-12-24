@@ -17,7 +17,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langgraph.store.base import BaseStore
 
-from .. import clock, db, memory
+from .. import catalog, clock, db, memory
 from ..catalog import MEAL_SLOTS
 from ..clock import nice_time
 from ..llm import text_of
@@ -135,15 +135,24 @@ class Tools:
             return self.did(cal.change_many([(event, change)], summary, "Sohbette sen istedin."), summary)
 
         @tool
-        def add_session(name: str, start: str, minutes: int = 30) -> str:
-            """Add a light session (walk, run, bike, swim, stretching) to the calendar. name: short Turkish name.
-            start: YYYY-MM-DDTHH:MM."""
-            start, name = self.check_time(start, minutes), name.strip().lower()[:40]
-            details = {"exercises": [{"name": name, "sets": None, "reps": None, "unit": "dakika", "weight_kg": None,
-                                      "note": "Sohbette sen istedin."}]}
+        def add_session(name: str, start: str, minutes: int = 0) -> str:
+            """Add a session the user asked for to the calendar: a walk, run, bike, swim or stretching, or a strength
+            workout (this tool picks its exercises). name: short Turkish name that says what it is, like "yürüyüş",
+            "kuvvet antrenmanı" or "göğüs antrenmanı". start: YYYY-MM-DDTHH:MM. minutes: 0 if the user did not say."""
+            name, profile = name.strip().lower()[:40], db.get_profile()
+            key = training.template_of(name)                    # kuvvet antrenmanıysa hangi program, değilse None
+            minutes = minutes or (int(profile["session_minutes"]) if key else 30)
+            start = self.check_time(start, minutes)
+            if key:
+                kind, intensity, heavy = "training", "normal", catalog.SESSIONS[key]["heavy"]
+                exercises = training.exercises_of(key, profile, learning.constraints(), self.tb)
+            else:
+                kind, intensity, heavy = "cardio", "orta", False
+                exercises = [{"name": name, "sets": None, "reps": None, "unit": "dakika", "weight_kg": None,
+                              "note": "Sohbette sen istedin."}]
             summary = f"{nice_time(start)} için {minutes} dakikalık {name} ekledim"
-            action, _ = cal.create(name.capitalize(), start, minutes, "cardio", "orta", details, summary,
-                                   "Sohbette sen istedin.")
+            action, _ = cal.create(name.capitalize(), start, minutes, kind, intensity,
+                                   {"exercises": exercises, "heavy": heavy}, summary, "Sohbette sen istedin.")
             return self.did(action, summary)
 
         @tool

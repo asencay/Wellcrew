@@ -136,6 +136,10 @@ SESSIONS = {
     "legs": dict(title="Bacak günü", heavy=True, slots=[
         ["squat", "goblet squat", "vücut ağırlığıyla squat"], ["romanian deadlift", "lunge"],
         ["leg press", "lunge"], ["leg curl", "lunge"], ["calf raise"]]),
+    "chest": dict(title="Göğüs günü", heavy=False, slots=[
+        ["bench press", "floor press", "şınav"], ["dambıl bench press", "şınav"], ["dips", "şınav"],
+        ["triceps pushdown", "şınav"]]),
+    "core": dict(title="Karın", heavy=False, slots=[["plank"], ["crunch"], ["side plank"], ["dead bug"]]),
     # Yeni başlayanlar: öğrenmesi kolay hareketler, 2 set
     "start_a": dict(title="Başlangıç A", heavy=True, slots=[
         ["goblet squat", "vücut ağırlığıyla squat", "glute bridge"], ["dambıl bench press", "şınav", "floor press"],
@@ -153,6 +157,12 @@ SPLITS = {
     5: ["push", "pull", "legs", "upper_a", "lower_b"],
     6: ["push", "pull", "legs", "push", "pull", "legs"],
 }
+# Koçtan istenen antrenmanın adındaki sözcük (sadeleştirilmiş: ğ->g, ı->i) hangi programı seçer?
+FOCUS = {"chest": r"gogus", "legs": r"bacak|alt vucut|kalca", "push": r"omuz|itis", "pull": r"\bsirt|cekis",
+         "upper_a": r"ust vucut|\bkol(lar)?\b", "core": r"\bkarin",
+         "full_a": r"kuvvet|agirlik|tum vucut|^(ek |ekstra )?antrenmani?$"}
+NOT_STRENGTH = r"yuru|kosu|bisiklet|yuzme|eliptik|ip atla|esne|yoga|pilates|\bmac"      # "bacak esnetme" kuvvet değildir
+
 BEGINNER_SPLITS = {1: ["start_a"], 2: ["start_a", "start_b"], 3: ["start_a", "start_b", "start_a"]}
 
 # --- Besinler (100 g için yaklaşık değerler) -------------------------------------
