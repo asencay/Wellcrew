@@ -36,7 +36,6 @@ BAKANLIK = [
     ("tavuk-raporu", "Beyaz Et ve Tavuk Bilim Komisyonu Raporu (2025)", f"{KONSEY}beyaz-et---tavuk-bilim-komisyonu-raporu.pdf"),
     ("kurubaklagil-raporu", "Kurubaklagil Bilim Komisyonu Raporu (2022)", f"{HSGM}/Kitaplar/UBK_Kurubaklagil_Bilim_Komisyonu_Raporu.pdf"),
     ("vejetaryen-beslenme", "Vejetaryen Beslenmesi", f"{HSGM}/Kitaplar/vejeteryan-beslenmesi.pdf"),
-    ("vitamin-mineral", "Vitamin, Mineral ve Sağlığımız", f"{HSGM}/Kitaplar/Vitamin-Mineral-Sagligimiz.pdf"),
     ("optimal-beslenme", "Optimal Beslenme", f"{HSGM}/Kitaplar/optimal_beslenme.pdf"),
     ("yagli-tohumlar", "Yağlı Tohumların Beslenmemizdeki Yeri", f"{HSGM}/Kitaplar/Yagli-Tohumlarin-Beslenmemizdeki-Yeri.pdf"),
     ("saglikli-yasam", "Fiziksel Aktivite, Beslenme ve Sağlıklı Yaşam", f"{HSGM}/Kitaplar/Fiziksel_Aktivite_Beslenme_ve_Saglikli_Yasam.pdf"),
@@ -106,7 +105,6 @@ def page_text(page) -> str:
         text = page.extract_text() or ""
     except Exception:  # noqa: BLE001 - bozuk sayfa
         return ""
-    text = re.sub(r"(?<=[A-ZÇĞÖŞÜ])\ufffd|\ufffd(?=[a-zçğışöüA-ZÇĞÖŞÜ])", "İ", text)     # bazı eski kitaplarda İ harfi bozuk
     return text.replace("\ufffd", " ")
 
 
@@ -124,7 +122,7 @@ def clean_pages(pages: list[str]) -> str:
             break
         keep = [x for x in page if seen[key(x)] < often and not re.search(r"\.{5,}|(\. ){4,}|…{2,}", x)]
         out.append("\n".join(keep))
-    return re.sub(r"(\w)[-\u00ad]\n(\w)", r"\1\2", "\n\n".join(out))
+    return re.sub(r"([^\W\d_]) ?[-\u00ad] ?\n([a-zçğıöşü])", r"\1\2", "\n\n".join(out))
 
 
 def to_text(content: bytes, url: str) -> str:

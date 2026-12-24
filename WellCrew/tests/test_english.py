@@ -91,6 +91,9 @@ def test_model_translates_the_rest_once_and_must_keep_the_numbers():
     assert i18n.english({text}, llm)[text].startswith("You slept") and llm.calls == 1   # ikincisi saklanandan
     wrong = "Dün gece 8 saat uyumuşsun, harikasın."
     assert i18n.english({wrong}, llm) == {wrong: wrong} and llm.calls == 3                 # iki kez yanlış: Türkçe kalır
+    cited = text + "\n\nKaynak: T.C. Sağlık Bakanlığı, Optimal Beslenme; CDC, About sleep"        # kaynak adı sözlükten
+    assert i18n.english({cited}, llm)[cited] == \
+        "You slept 7 hours, well done.\n\nSource: Turkish Ministry of Health, Optimal Nutrition; CDC, About sleep"
 
 
 def test_wrong_number_is_asked_again_and_times_stay_24_hour():

@@ -62,10 +62,11 @@ def clean_source(text: str) -> str:
 
 def readable(part: str) -> bool:
     """Parça cümlelerden mi oluşuyor? Kitaplardaki tablolar, yazar listeleri ve kısa kırıntılar aramaya girmez."""
+    sentences = len(re.findall(r"[^\W\d_][)”\"’]*[.!?:](?=\s|$)|•|^- ", part, flags=re.M))
     words = re.findall(r"[^\W\d_]{2,}", part)
     letters = sum(len(w) for w in words) / max(1, len(re.sub(r"\s", "", part)))
     small = sum(w[0].islower() for w in words) / max(1, len(words))
-    return len(words) >= 25 and letters > 0.75 and small > 0.6
+    return len(words) >= 25 and letters > 0.75 and small > 0.6 and sentences >= len(part) / 500 and part.count("%") < 8
 
 
 def load_chunks() -> list[dict]:

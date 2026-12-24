@@ -25,6 +25,7 @@ LETTER = "A-Za-zÇĞİÖŞÜçğıöşüâîû"
 NUMBER = r"%?(?<![A-Za-z\d])\d+(?:[.,:×x/–-]\d+)*(?![A-Za-z\d])"
 SEPARATORS = (r"\n", " · ", r"(?<!\(ör)[.!?] ", "; ", ": ", ", ", r" \+ ")
 DATE = re.compile(r"(\d+ [A-Z][a-z]+) ([A-Z][a-z]+day)\b")
+SOURCE_LINE = re.compile(r"(.+)\n\nKaynak: ([^\n]+)", re.S)
 SINGULAR = re.compile(r"(?<![\d.,])1 ((?:[a-z-]+ )?)(day|night|week|workout|change|item|passage|slice|can)s\b")
 # Çevrilmeyen alanlar: ekranda yazı olarak görünmeyen kodlar, kullanıcının adı ve düzenleme formuna gelen kendi yazıları
 CODES = {"id", "k", "key", "code", "kind", "type", "state", "status", "mode", "do", "hl", "node", "path", "graph", "goal",
@@ -178,7 +179,12 @@ def from_model(texts: list[str], llm) -> dict[str, str]:
 
 
 def english(texts: set[str], llm) -> dict[str, str]:
-    """{Türkçe metin: İngilizcesi}. Sözlükte olmayan cümleler önce saklanan çevirilerde aranır, sonra modele sorulur."""
+    """{Türkçe metin: İngilizcesi}. Sözlükte olmayan cümleler önce saklanan çevirilerde aranır, sonra modele sorulur.
+    Cevabın altındaki kaynak adları modele gitmez: aynı kitabın adı her cevapta aynı yazılsın."""
+    if cited := {t: m for t in texts if (m := SOURCE_LINE.fullmatch(t))}:
+        done = english({m[1] for m in cited.values()} | (texts - set(cited)), llm)
+        names = {t: "; ".join(lookup(n) or n for n in m[2].split("; ")) for t, m in cited.items()}
+        return done | {t: f"{done.get(m[1], m[1])}\n\nSource: {names[t]}" for t, m in cited.items()}
     done = {t: found for t in texts if (found := lookup(t)) is not None}
     rest = [t for t in texts if t not in done]
     if not rest or (config.REQUIRE_USER and not config.user_dir()):    # kayıttan önce kimsenin veritabanı yok
