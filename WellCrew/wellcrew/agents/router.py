@@ -19,7 +19,7 @@ intent:
 - log: the user reports a workout they did or something they ate or drank ("bench 60 kg 3x8 yaptım", "öğlen mercimek çorbası içtim")
 - checkin: the user describes how they feel without asking anything ("çok yorgunum", "bacaklarım ağrıyor", "bugün harikayım")
 - question: the user asks for general information or advice ("protein ne kadar almalıyım?", "HRV nedir?",
-  "kefir içmek faydalı mı?", "protein tozunu ne zaman içmeliyim?", "parol ile preworkout beraber alınır mı?")
+  "haftada en fazla kaç kilo vermek sağlıklı?", "kefir içmek faydalı mı?", "protein tozunu ne zaman içmeliyim?", "parol ile preworkout beraber alınır mı?")
 - data: the user asks about their OWN recorded measurements or logs ("dün kaç adım attım?", "uykum nasıl?",
   "en son hangi verilerimi görebiliyorsun?", "bu hafta ne kadar yürüdüm?")
 - plan: the user wants to see or create their schedule ("bugün ne var?", "haftamı planla")
@@ -100,14 +100,15 @@ def route(text: str, llm) -> dict:
         return found("plan", "planını soruyor; takvime bakıyor.", "training")
     pending = db.get_setting("pending_log")          # Kayıt ajanı bir şey sormuştu; bu mesaj onun cevabı olabilir
     general = GENERAL_Q.search(t)
+    own = not general and data_agent.about_user(text)
     if not pending:
         metrics = meaning.wants(text)
         if metrics:
             return found("meaning", "bir ölçümün ne demek olduğu soruluyor.", want={"metrics": metrics})
-        focus = None if general else insight.wants(text)
+        focus = insight.wants(text) if own else None
         if focus:
             return found("insight", "kendi verisi için yorum istiyor; Veri ajanı bütün veriyi topluyor.", want=focus)
-    want = None if general else data_agent.wants(text) or data_agent.followup(text)
+    want = data_agent.wants(text) or data_agent.followup(text) if own else None
     if want:
         return found("data", "kendi verisiyle ilgili bir soru; işi Veri ajanı devraldı.", want=want)
     if pending:
@@ -142,7 +143,7 @@ def ask_model(text: str, t: str, general, llm) -> dict:
         intent = "question"                          # "kefir içsem faydalı mı?" bir kayıt değil, sorudur
     if intent == "other" and MEDICINE.search(t):
         intent = "question"                          # ilaç sorusunun kendi kuralları var (doz yazılmaz)
-    if intent == "question" and topic == "general" and not HEALTHISH.search(t):
+    if intent == "question" and topic == "general" and not HEALTHISH.search(t) and not insight.mentions_data(text):
         intent = "other"                             # "saat kaç", para, siyaset: rehberlerde aranacak bir şey yok
     vague = intent == "data" and not llm.is_fake      # "formda mıyım sence": belli bir ölçüm sorulmadı, yorum isteniyor
     if vague or intent == "other" and insight.mentions_data(text) and not GREETING.search(t):

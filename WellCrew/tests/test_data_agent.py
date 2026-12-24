@@ -4,7 +4,8 @@ from datetime import date, timedelta
 import pytest
 
 from wellcrew import db
-from wellcrew.agents import data_agent, head_coach, recovery
+from wellcrew.agents import data_agent, head_coach, recovery, router
+from wellcrew.schemas import Intent
 
 TODAY = date(2026, 10, 31)
 
@@ -142,3 +143,20 @@ def test_score_question_without_todays_measurements_says_why_and_shows_no_source
     reply = head_coach.chat("hazırlık skorumu hesapla")["reply"]
     assert "henüz gelmedi" in reply and "Nasıl hissettiğini yazarsan" in reply
     assert "Kaynak:" not in reply and "arın sabah" not in reply
+
+
+@pytest.mark.parametrize("text", [
+    "iyi gidiyor. sence haftalık maximum kaç kilo vermek sağlıklı kabul edilir", "günde kaç adım atmak iyi",
+    "kaç saat uyku yeterli", "bir maratoncunun nabzı kaç", "ayda kaç kilo alınır", "sporcularda vo2max kaç"])
+def test_general_questions_are_left_to_the_language_model(text, llm, monkeypatch):
+    """25 Aralık: "haftada kaç kilo vermek sağlıklı" sorusuna kurallar "Dün: 74,8 kg" diye cevap verdi."""
+    monkeypatch.setattr(llm, "structured", lambda *a, **k: Intent(intent="question", topic="general"))
+    assert router.route(text, llm)["intent"] == "question"
+
+
+@pytest.mark.parametrize("text", [
+    "kaç adım", "kilom kaç", "kaç kiloyum", "nabız kaç", "geçen hafta kaç antrenman", "dün gece uyku nasıldı",
+    "hrv nasıl gidiyor", "adımlarım nasıl"])
+def test_questions_about_the_user_still_go_to_the_data_agent(text, llm, monkeypatch):
+    monkeypatch.setattr(llm, "structured", None)                       # modele sorulmadan, kuralla
+    assert router.route(text, llm)["intent"] in ("data", "insight")

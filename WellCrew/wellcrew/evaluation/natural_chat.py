@@ -43,6 +43,9 @@ CHATS = [
     ["şınav çekemiyorum ne yapmalıyım"], ["spordan sonra kaslarım neden ağrıyor"], ["antrenmanı kaçırdım ne olacak"],
     ["koşu mu yürüyüş mü"], ["ısınma şart mı"], ["uykumu nasıl düzeltebilirim"], ["öğlen uyumak iyi mi"],
     ["stresimi nasıl azaltırım"], ["çok yorgunum"], ["nabzım neden yüksek"], ["formda mıyım sence"],
+    # ölçüm adı geçen genel sorular: cevap kullanıcının kendi sayısı olmamalı
+    ["iyi gidiyor. sence haftalık maximum kaç kilo vermek sağlıklı kabul edilir"], ["günde kaç adım atmak iyi"],
+    ["kaç saat uyku yeterli"], ["bir maratoncunun nabzı kaç"], ["ayda kaç kilo kas alınır"],
     # devam soruları: ikinci mesaj birinciyi görmeden anlaşılmaz
     ["protein tozu ne zaman içilir", "peki aç karnına olur mu"], ["dün gece nasıl uyudum", "neden böyle oldu sence"],
     ["bugün ne yesem", "daha hafif bir şey yok mu"], ["yarın planım ne", "peki kaçırırsam ne olur"],

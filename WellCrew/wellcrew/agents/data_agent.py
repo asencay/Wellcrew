@@ -39,6 +39,12 @@ ADVICE = re.compile(r"m[ae]li(y[iu]m)?\b|m[ae]li m[iu]y[iu]m|\bgerek|\blazim|olm
                     r"nasil (artir|yukselt|dusur|azalt|iyilestir|gelistir|duzelt)|artirmak|dusurmek|azaltmak|"
                     r"\boner|tavsiye|\bideal|insanlar|normalde|\w+s[ae]m m[iu]\b|\betkil|\betkisi|\bfayda|\bzarar|"
                     r"\bonemli")
+# "kilom", "uykum", "yürüdüm", "kaç kiloyum": kendinden söz ediyor. "adım", "maksimum", "akşam" gibi sözler -m ile biter
+# ama kendinden söz etmez.
+ABOUT_ME = re.compile(r"\b(benim|bende)\b|\b(?!(adim|gram|kilogram|program|tamam|aksam|devam|toplam|yasam|onem|donem|sistem|"
+                      r"ma(x|ks)imum|minimum|optimum|yarim|bakim|dilim|egitim)(u|i|un|in|da|de|a|e)?\b)"
+                      r"\w{2,}[aeiou]m(u|i|un|in|da|de|a|e)?\b")
+GENERAL = re.compile(r"\w{2,}m[ae]k\b|\b\w+l[ae]rd[ae]\b")            # "kilo vermek", "sporcularda"
 FOLLOWUP_START = re.compile(r"^(peki|ya|ve|bir de|o zaman|ayrica)\b")
 FOLLOWUP_MINUTES = 15
 
@@ -64,6 +70,13 @@ def wants(text: str) -> dict | None:
     if SUMMARY.search(t):
         return {"kind": "summary", "metrics": []}
     return None
+
+
+def about_user(text: str) -> bool:
+    """Soru kesin olarak kullanıcının kendi verisi hakkında mı? "Haftada kaç kilo vermek sağlıklı?" içinde "kilo" geçer
+    ama genel bir sorudur. Kesin değilse karar kurallara değil dil modeline bırakılır (router.py)."""
+    t = fold(text)
+    return bool(ABOUT_ME.search(t) or parse_period(t, clock.today()) or len(t.split()) <= 3 and not GENERAL.search(t))
 
 
 def followup(text: str) -> dict | None:
