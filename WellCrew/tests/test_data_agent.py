@@ -19,6 +19,7 @@ TODAY = date(2026, 10, 31)
     ("kalp atış hızı değişkenliğim kaç", "metrics", "hrv_ms"),
     ("bu hafta kaç antrenman yaptım", "metrics", "workouts"),
     ("bugün nasılım", "summary", None),
+    ("hazırlık skorumu hesapla", "metrics", "readiness"),
 ])
 def test_own_data_questions_are_recognized(text, kind, metric):
     want = data_agent.wants(text)
@@ -134,3 +135,10 @@ def test_chat_explains_what_active_calories_mean(tb, llm, monkeypatch):
     assert s["intent"] == "meaning"
     assert "hareket ederek yaktığın enerji" in s["reply"]
     assert "320 kcal" in s["reply"]
+
+
+def test_score_question_without_todays_measurements_says_why_and_shows_no_source():
+    """25 Aralık 00:08: "hesaplayamadım" cevabı "yarın sabah" diyor ve altına kaynak yazıyordu."""
+    reply = head_coach.chat("hazırlık skorumu hesapla")["reply"]
+    assert "henüz gelmedi" in reply and "Nasıl hissettiğini yazarsan" in reply
+    assert "Kaynak:" not in reply and "arın sabah" not in reply

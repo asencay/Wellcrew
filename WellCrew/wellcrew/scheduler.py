@@ -20,7 +20,8 @@ WEEKLY_HOUR = 19
 def due(now: datetime) -> list[str]:
     jobs = []
     today = now.date().isoformat()
-    if now.hour >= MORNING_HOUR and db.get_setting("last_morning") != today:
+    # Gece, ölçümler gelmeden elle yapılan kontrol günün kontrolü sayılmaz ("night_check", morning_graph.py)
+    if now.hour >= MORNING_HOUR and (db.get_setting("last_morning") != today or db.get_setting("night_check")):
         from .integrations import shortcuts_sync
         if now.hour >= PHONE_WAIT_UNTIL or not shortcuts_sync.waiting_for_phone(today):
             jobs.append("morning")
@@ -42,7 +43,7 @@ def tick():
             if db.get_setting("sample"):
                 from .services import sample
                 sample.new_day(clock.today())
-            head_coach.morning(llm=get_llm())
+            head_coach.morning(llm=get_llm(), force=True)
         elif job == "weekly":
             head_coach.weekly(llm=get_llm())
     return jobs

@@ -33,7 +33,7 @@ INVENTORY = re.compile(r"hangi (veri|olcum|bilgi)|ne(ler)? gibi (veri|olcum)|\bv
 SUMMARY = re.compile(r"bugun nasilim|durumum (ne|nasil)|genel durum|ozetim|gunumu ozetle|bugunu ozetle|"
                      r"verilerimi ozetle|nasil gidiyorum")
 QUESTION = re.compile(r"\?|\bkac|\bne kadar|\bnasil|\bne durumda|\bhangi|\bneler\b|\bm[iu]\b|\bm[iu]y[dm]\w*|"
-                      r"\bgoster|\bsoyle|\blistele|\bozetle|\bne oldu|\bneydi|\bne\b")
+                      r"\bgoster|\bsoyle|\blistele|\bozetle|\bhesapla|\bne oldu|\bneydi|\bne\b")
 # Tavsiye ve bilgi soruları bilgi tabanına (RAG) gider: "kaç adım atmalıyım?", "HRV nedir?", "yürüsem mi?"
 ADVICE = re.compile(r"m[ae]li(y[iu]m)?\b|m[ae]li m[iu]y[iu]m|\bgerek|\blazim|olmali|\bnedir|ne demek|\bneden|\bniye|"
                     r"nasil (artir|yukselt|dusur|azalt|iyilestir|gelistir|duzelt)|artirmak|dusurmek|azaltmak|"
@@ -316,7 +316,9 @@ def _readiness(tb, today: date) -> str:
     from ..services import learning
     r = recovery.readiness(today, tb, learning.constraints()["readiness_offset"])
     if r["score"] is None:
-        return "Bugünkü hazırlık skorunu hesaplayamadım. " + " ".join(r["explain"])
+        why = r["pending"] or ["Bugünün ölçümleri henüz gelmedi; gelince skor kendiliğinden çıkar."]
+        return " ".join(["Bugünkü hazırlık skorunu henüz hesaplayamıyorum.", *why,
+                         "Nasıl hissettiğini yazarsan şimdilik ona göre hesaplarım."])
     state = "düşük" if r["low"] else "iyi"
     return f"Bugünkü hazırlık skorun {r['score']}/100 ({state}). " + " ".join(r["explain"])
 

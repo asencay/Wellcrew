@@ -13,6 +13,7 @@ from langgraph.graph import END, START, StateGraph
 
 from .. import clock, config, db
 from ..clock import nice_date, nice_time
+from ..scheduler import MORNING_HOUR
 from ..services import actions, learning
 from . import clashes, recovery, training
 from .calendar_agent import CalendarAgent, acts_alone, minutes_of, name_of
@@ -173,6 +174,12 @@ def explain_score(llm, r: dict) -> str:
     return fallback if direction_slip(why, r["explain"]) else why
 
 
+def too_early(readiness: dict) -> bool:
+    """Gece yarısından sonra, ölçümler gelmeden elle yapılan kontrol mü? Dünün akşam kayıtları da eksik olabilir:
+    kaçırılan antrenmana bakılmaz ve kontrol 07:00'de yeniden yapılır (scheduler.py)."""
+    return readiness["score"] is None and clock.now().hour < MORNING_HOUR
+
+
 def build(tb, llm):
     def measure(s):
         day = date.fromisoformat(s["day"])
@@ -193,8 +200,8 @@ def build(tb, llm):
             ops.append({"op": "deload", "event": None})
         elif low:
             ops += [{"op": "move_heavy", "event": e} for e in calendar.training_events(s["day"], s["day"]) if _heavy(e)]
-        if yesterday >= week_start and not tb.call("health", "get_workouts", start=str(yesterday),
-                                                   end=str(yesterday))["items"]:
+        done = tb.call("health", "get_workouts", start=str(yesterday), end=str(yesterday))["items"]
+        if yesterday >= week_start and not done and not too_early(s["readiness"]):
             ops += [{"op": "reschedule_missed", "event": e}
                     for e in calendar.training_events(str(yesterday), str(yesterday)) if e["kind"] == "training"]
         taken = {o["event"]["id"] for o in ops if o["event"]}
@@ -252,6 +259,7 @@ def build(tb, llm):
             text += "\n\n" + " ".join(s["warnings"])
         db.add_notification(text, s["action_ids"])
         db.set_setting("last_morning", s["day"])
+        db.set_setting("night_check", too_early(r))
         db.set_setting("morning_tips", s["tips"])          # ana sayfa önerileri gösterir
         return {"notification": text, "trace": ["Baş Koç: bildirimi yazdı."]}
 

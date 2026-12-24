@@ -103,9 +103,10 @@ def load(home: Path, path: Path, llm):
 
 
 def new_day(today: date):
-    """Zamanlayıcı her sabah, sabah kontrolünden önce çağırır: son kontrolden bu yana geçen günleri ekler."""
+    """Zamanlayıcı her sabah, sabah kontrolünden önce çağırır: son eklenen günden bu yana geçen günleri ekler."""
     data = json.loads((config.user_dir() / FILE).read_text(encoding="utf-8"))
-    last = date.fromisoformat(db.get_setting("last_morning"))
+    nights = [r["date"] for r in db.metrics_between(min(data["days"]), str(today)) if r["sleep_hours"]]
+    last = date.fromisoformat(nights[-1])
     for i in range((today - last).days):
         add_day(last + timedelta(days=i + 1), data)
 

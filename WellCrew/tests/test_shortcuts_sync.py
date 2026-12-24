@@ -3,8 +3,11 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from wellcrew import db, scheduler
+from wellcrew import clock, db, scheduler
+from wellcrew.agents import head_coach
 from wellcrew.integrations import shortcuts_sync as ss
+from wellcrew.llm import FakeLLM
+from wellcrew.toolbox import DirectToolbox
 
 SAMPLE = """kod;başlangıç;bitiş;değer;birim;kaynak
 adim;2026-10-29T00:00:00+03:00;2026-10-30T00:00:00+03:00;8.432;count;
@@ -93,6 +96,17 @@ def test_morning_check_waits_for_todays_phone_data():
     assert morning_at(10)                                  # en geç 10:00'da çalışır
     db.upsert_metrics("2026-10-30", source="iphone", sleep_hours=7.2)
     assert morning_at(8)
+
+
+def test_check_at_night_without_measurements_is_repeated_in_the_morning(monkeypatch):
+    """25 Aralık 00:06: ölçümler gelmeden elle yapılan kontrol yüzünden 07:00 kontrolü hiç çalışmıyordu."""
+    day, due_at = date(2026, 10, 30), lambda h: scheduler.due(datetime(2026, 10, 30, h, 5))      # noqa: E731
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 10, 30, 0, 6))
+    head_coach.morning(day, DirectToolbox(), FakeLLM(), force=True)
+    assert due_at(0) == [] and due_at(7) == ["morning"]
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 10, 30, 7, 5))
+    head_coach.morning(day, DirectToolbox(), FakeLLM(), force=True)
+    assert due_at(7) == []                                 # yine ölçüm yok ama günün kontrolü yapıldı
 
 
 NEW_TYPES = """egzersiz;2026-10-29T00:00:00+03:00;2026-10-30T00:00:00+03:00;42;min;
