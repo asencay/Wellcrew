@@ -114,6 +114,8 @@ def build(tb, llm, today: date, store=None):
 
     def checkin(s):
         scores = {k: v for k, v in recovery.parse_checkin(s["text"], llm).items() if v is not None}
+        if not scores and not llm.is_fake:                        # "tatlı krizi geldi": puanlanacak bir his değil, sohbet
+            return {"intent": "ask", "trace": ["Toparlanma ajanı: puanlanacak bir his bulamadı; işi Baş Koç'a verdi."]}
         if not scores:
             return {"reply": "Seni doğru anlamak istiyorum: daha çok yorgunluk mu, kas ağrısı mı, yoksa stres mi var?",
                     "trace": ["Toparlanma ajanı: mesajda kas ağrısı, stres ya da enerji bilgisi bulamadı."]}
@@ -206,7 +208,9 @@ def build(tb, llm, today: date, store=None):
     g.add_edge("emergency", END)
     for name, node in experts.items():
         g.add_node(name, node)
-        g.add_edge(name, "safety_review")
+        if name != "checkin":
+            g.add_edge(name, "safety_review")
+    g.add_conditional_edges("checkin", lambda s: "safety_review" if s.get("reply") else "agent", ["agent", "safety_review"])
     g.add_conditional_edges("router", lambda s: router.ROUTES[s["intent"]][0], [*experts, "agent"])
     g.add_conditional_edges("agent", assistant.next_step, ["tools", "safety_review"])       # düşün -> yap
     g.add_edge("tools", "agent")                                                            # sonucu gör -> düşün

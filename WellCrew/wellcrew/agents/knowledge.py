@@ -2,7 +2,7 @@
 
 1. rag.py soruya en yakın 3 parçayı bulur (DSÖ, ACSM, ISSN ... rehberleri)
 2. Dil modeli yalnız bu parçalara bakarak cevap yazar ve cümle sonuna [1] gibi kaynak numarası koyar
-3. Kontrol: parçalarda, kullanıcı verisinde ya da soruda olmayan bir sayı geçen cümle atılır
+3. Kontrol: kaynak gösteren ya da kullanıcıdan söz eden bir cümlede, verilen bilgilerde olmayan bir sayı varsa cümle atılır
 4. Numaralar silinir, cevabın altına kullanılan kaynakların adı yazılır
 """
 import json
@@ -14,7 +14,7 @@ from ..clock import nice_date, nice_time
 from ..rag import format_context, get_kb, keyword_overlap, references
 from . import nutrition
 from .calendar_agent import CalendarAgent, name_of
-from .checks import FOREIGN, PERSONA, SENTENCE, clean_citations, first_sentences, grounded, with_sources
+from .checks import FOREIGN, PERSONA, SENTENCE, clean_citations, first_sentences, grounded, invented, with_sources
 
 MEDICINE = re.compile(r"ilaç|ilac|\bhap|antibiyotik|ağrı kesici|parol|aspirin|ibuprofen|majezik|arveles|nurofen|"
                       r"vermidon|parasetamol")
@@ -28,13 +28,13 @@ OFFLINE_REPLY = "Bu soruya şu an cevap veremiyorum. Bir iki dakika sonra yenide
 
 PROMPT = PERSONA + """ Şu an {agent} olarak cevap veriyorsun.
 Kurallar:
-1. Soruyu SADECE aşağıdaki bilgi parçalarına dayanarak en fazla 5 cümleyle cevapla. Önerideki sayıları (dakika,
-   gram, gün) parçalardan aynen al.
-2. Cümlenin sonuna kullandığın parçanın numarasını [1] gibi yaz.
+1. İlk cümle tam olarak sorulan şeyi cevaplasın: "ne zaman" zamanı, "nasıl" yapılışı, "neden" sebebi, "kaç" miktarı ister.
+2. Aşağıdaki bilgi parçalarından soruyu cevaplayanı kullan, sayıları aynen al ve cümlenin sonuna parçanın numarasını
+   [1] gibi yaz.
 3. Cevabı bu kişiye göre ver: işe yarıyorsa öneriyi onun hedefine, son günlerine ya da yaklaşan antrenmanının saatine
    bağla. İlgisiz veriyi sayma.
-4. Parçalarda cevap yoksa, herkesçe bilinen genel bilgiyle yine SOMUT bir cevap ver; bu durumda [n] işareti
-   koyma ve emin olmadığın sayı yazma.
+4. Parçalar aynı konudan söz etse de sorulan şeyi cevaplamıyorsa onları bir yana bırak ve iyi bir koçun genel
+   bilgisiyle SOMUT bir cevap ver; bu durumda [n] işareti koyma ve emin olmadığın sayı yazma.
 5. Bilgili bir arkadaş gibi, sohbet eder gibi yaz; her cevap 2-4 cümle olsun. İlk cümle soruya doğrudan ve net
    cevap versin; sonraki cümleler bu cevapla çelişmesin. Sonra nedenini ve dikkat edilecek en önemli noktayı yaz.
    'Yardımcı olamam' ya da 'bilgim yok' deme. 'Sen' diye hitap et.
@@ -76,7 +76,8 @@ def check(reply: str, facts: dict, medicine: bool) -> str:
     if medicine:
         sentences = [s for s in sentences
                      if not DODGE.search(s) and not (DOSE.search(s) and "kafein" not in s.lower())]
-    return " ".join(s.strip() for s in sentences if grounded(s, facts)).strip()
+    return " ".join(s.strip() for s in sentences
+                    if grounded(s, facts) or not (medicine or re.search(r"\[\d\]", s) or invented(s, facts))).strip()
 
 
 def answer(question: str, agent: str, today: str, tb, llm, history=()) -> dict:

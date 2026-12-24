@@ -22,7 +22,7 @@ from ..catalog import MEAL_SLOTS
 from ..clock import nice_time
 from ..llm import text_of
 from ..rag import get_kb
-from ..rule_parser import fold
+from ..rule_parser import coming_day, fold
 from ..services import learning, plan_edits
 from . import log_agent, recovery, training
 from .calendar_agent import CalendarAgent, minutes_of, name_of
@@ -49,6 +49,8 @@ How you talk:
 - Numbers about the user (sleep, heart rate, steps, score, workout times) come only from the tools and the text below.
   Call read_health or read_calendar when you need them. For a health or training question call search_knowledge.
 - No diagnosis, no guesses about illness, no medicine doses. Do not mention doctors.
+- If they ask what or who made you: you are the AI coach of WellCrew, made by the WellCrew team. Name no company or model.
+- The whole week (workouts, meals, shopping list) is on the Calendar page; "haftamı planla" makes a new weekly plan.
 
 Rules for a job:
 1. Use the tools to do the job. Never say that you did something unless a tool did it.
@@ -81,6 +83,7 @@ class Tools:
     def __init__(self, tb, llm, today: date):
         self.tb, self.llm, self.today = tb, llm, today
         self.calendar = CalendarAgent(tb, "sohbet", today.isoformat())
+        self.text = ""             # kullanıcının mesajı: araç, onun söylediği güne mi bakıyor?
         self.actions = []          # (eylem numarası, yapılan iş): cevabın kontrolü ve "Geri al" düğmesi için
         self.last_day = today + timedelta(days=HORIZON_DAYS)
         self.by_name = {t.name: t for t in self.build()}
@@ -90,6 +93,15 @@ class Tools:
             if e["id"] == event_id:
                 return e
         raise ValueError("No editable workout with this id. Call read_calendar first.")
+
+    def check_day(self, *days: str, until: str = "") -> None:
+        """Kullanıcı tek bir gün söylediyse ("cumartesi yürüyüş ekle") araç da o günle çalışmalı. Model tarihi bir gün
+        kaydırırsa hata alır ve doğru tarihle yeniden dener."""
+        plain = fold(self.text)
+        named = set(re.findall(r"\b(bugun|yarin|pazartesi|sali|carsamba|persembe|cumartesi|cuma|pazar)", plain))
+        asked = coming_day(self.text, self.today) if len(named) == 1 and not re.search(r"\b(baska|farkli)", plain) else None
+        if asked and asked > self.today and not (days[0] <= f"{asked}" <= until if until else f"{asked}" in days):
+            raise ValueError(f"The user means {asked:%A} {asked}. Use that date.")
 
     def did(self, action_id: int, summary: str) -> str:
         self.actions.append((action_id, summary))
@@ -106,6 +118,7 @@ class Tools:
         @tool
         def read_calendar(start_day: str, end_day: str) -> list[dict]:
             """List the events in the user's calendar between two days (YYYY-MM-DD), with their ids."""
+            self.check_day(start_day, until=end_day)
             ours = {e["id"] for e in cal.training_events(start_day, end_day)}
             return [{"id": e["id"], "title": e["title"], "type": TYPES.get(e["kind"], "user's own event"),
                      "weekday": f"{date.fromisoformat(e['start'][:10]):%A}", "start": e["start"], "end": e["end"][11:16],
@@ -128,6 +141,7 @@ class Tools:
             """Move one of the coach's workouts to a new start time (YYYY-MM-DDTHH:MM)."""
             event = self.workout(event_id)
             start = self.check_time(new_start, minutes_of(event), event_id)
+            self.check_day(event["start"][:10], start[:10])
             summary = f"{name_of(event)} antrenmanını {nice_time(start)} saatine taşıdım"
             return self.did(cal.move(event, start, summary, "Sohbette sen istedin."), summary)
 
@@ -157,6 +171,7 @@ class Tools:
             key = training.template_of(name)                    # kuvvet antrenmanıysa hangi program, değilse None
             minutes = minutes or (int(profile["session_minutes"]) if key else 30)
             start = self.check_time(start, minutes)
+            self.check_day(start[:10])
             if key:
                 kind, intensity, heavy = "training", "normal", catalog.SESSIONS[key]["heavy"]
                 exercises = training.exercises_of(key, profile, learning.constraints(), self.tb)
@@ -246,7 +261,9 @@ def build_nodes(tb, llm, today: date):
             return {"reply": FAILED, "trace": ["Baş Koç: dil modeli kapalı olduğu için işi yapamadı."]}
         user_id, talk = config["configurable"]["user_id"], state["intent"] == "ask"
         memories = store.search(("memories", user_id), limit=50)
-        days = ", ".join(f"{d:%A} {d}" for d in (today + timedelta(days=i) for i in range(1, HORIZON_DAYS + 1)))
+        days = ", ".join(f"{clock.WEEKDAYS[d.weekday()]} ({d:%A}) = {d}"
+                         for d in (today + timedelta(days=i) for i in range(1, HORIZON_DAYS + 1)))
+        tools.text = state["text"]
         p = db.get_profile()
         profile = (f"goal {p['goal']}, {p['training_days']} workouts a week, {p['session_minutes']} minutes each, "
                    f"usually at {p['preferred_hour']}:00"

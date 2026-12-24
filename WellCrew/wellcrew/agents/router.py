@@ -51,7 +51,8 @@ MENU_CHANGE = re.compile(rf"^(?!.*\b(yedim|ictim)\b).*(({FOOD_WORD}).*{CHANGE_WO
 # Takvimini, hedefini ya da koçun aklındakileri soran mesajlar: ajan araçlarına ve hafızasına bakıp cevaplar
 LOOK_UP = re.compile(r"\btakvim\w*\b.*\bne(ler)? var|\b(hakkimda|benimle ilgili|beni|benden)\b.*\b(bil|hatirl|tani|ogren)|"
                      r"\bne(ler)? (hatirl|ogren)|\b(bil|hatirl)iyor musun|"
-                     r"^(benim )?(hedef|amac)(im|lerim) ne(ler|dir|lerdir)?\b|\bprofilim")
+                     r"^(benim )?(hedef|amac)(im|lerim) ne(ler|dir|lerdir)?\b|\bprofilim|"
+                     r"^(benim )?(adim|ismim) ne(ydi)?( benim)?\W*$")            # "adım ne": adım sayısı değil, isim
 # "cumartesi ne sporum var", "yarın antrenmanım var mı": bir günün planı soruluyor
 DAY_PLAN = re.compile(r"\bne(ler)? ((spor|antrenman|idman)\w* )?var\b|\b(spor|antrenman|idman)\w* var mi\b")
 # "bu hafta antrenmanlarım ne zaman": geçmişi değil planı soruyor; "en son ne zaman yaptım" ise kaydını soruyor
@@ -71,7 +72,7 @@ ABOUT = re.compile(r"\bne(ler)? yapabil\w*s[iu]n|\bkimsin|\bnesin\b|\bnasil (cal
                    r"\bkendin\w* (\w+ )?(bahse|anlat|tanit)")                                 # fold edilmiş metinde
 # "peki ya sabah?", "emin misin": önceki cevabın devamı olan kısa mesajlar
 FOLLOW_UP = re.compile(r"^(peki|ya|o zaman|neden|niye|nasil yani|hangisi|emin misin|devam|baska|tamam|olur|evet|hayir|yok|"
-                       r"anladim|anlamadim|gercekten)\b(\W+\w+){0,6}\W*$")
+                       r"anladim|anlamadim|gercekten)\b(\W+\w+){0,6}\W*$|\bbenimki|^(\w+\W+){1,5}peki\W*$")
 QUESTION_MARK = re.compile(r"\?|\b(mı|mi|mu|mü)\b")
 
 
@@ -143,7 +144,8 @@ def ask_model(text: str, t: str, general, llm) -> dict:
         intent = "question"                          # ilaç sorusunun kendi kuralları var (doz yazılmaz)
     if intent == "question" and topic == "general" and not HEALTHISH.search(t):
         intent = "other"                             # "saat kaç", para, siyaset: rehberlerde aranacak bir şey yok
-    if intent == "other" and insight.mentions_data(text) and not GREETING.search(t):
+    vague = intent == "data" and not llm.is_fake      # "formda mıyım sence": belli bir ölçüm sorulmadı, yorum isteniyor
+    if vague or intent == "other" and insight.mentions_data(text) and not GREETING.search(t):
         plain = fold(text)
         focus = {"metrics": insight._metrics_in(plain), "exercise": insight.exercise_in(plain), "workouts": True}
         focus["overall"] = not focus["metrics"] and not focus["exercise"]

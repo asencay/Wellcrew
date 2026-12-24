@@ -31,6 +31,8 @@ CHATS = [
     ["teşekkürler çok yardımcı oldun"], ["canım çok sıkılıyor"], ["bana bir fıkra anlat"], ["yarın sınavım var çok stresliyim"],
     ["bugün hiçbir şey yapmak istemiyorum"], ["beni motive et"], ["15 çarpı 12 kaç eder"], ["türkiyenin başkenti neresi"],
     ["yarın hava nasıl olacak"], ["bugün doğum günüm"], ["adım ne benim"], ["asdfgh"], ["yapay zeka mısın"],
+    ["nasılsın"], ["günaydın"], ["iyi geceler"], ["seni kim yaptı"], ["su içmeyi unutuyorum"], ["canım tatlı çekiyor"],
+    ["bir haftalık menü yaz"],
     # beslenme ve takviye
     ["protein tozlarını gün içerisinde ne zaman tüketmemi önerirsin"], ["protein tozu önerir misin"], ["kreatin ne işe yarar"],
     ["kreatini ne zaman almalıyım"], ["antrenmandan önce ne yemeliyim"], ["gece acıkınca ne yapayım"], ["şekeri nasıl bırakırım"],

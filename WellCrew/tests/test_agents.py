@@ -125,6 +125,8 @@ def test_safety_red_flags_and_reply_review():
     assert safety.rule_red_flag("Bacaklarım çok ağrıyor") is None
     assert "doktor" not in safety.review_reply("Dinlen. Bir doktora görün. Su iç.")
     assert "112" in safety.review_reply("Bu bir kalp hastalığı tanısı olabilir")
+    fine = "Yumurta sarısı kalp hastalığı riskini artırmaz."                    # genel bilgi: teşhis değil
+    assert safety.review_reply(fine + " Sen hastasın.") == fine
 
 
 def test_grounding_check_rejects_invented_numbers():

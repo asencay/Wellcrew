@@ -10,6 +10,7 @@ import json
 import re
 
 from .. import rule_parser
+from ..rule_parser import lower
 from . import safety
 
 PERSONA = ("Sen WellCrew'un Baş Koçusun: kullanıcının antrenman, beslenme ve toparlanmasını planlayan bir "
@@ -18,14 +19,15 @@ PERSONA = ("Sen WellCrew'un Baş Koçusun: kullanıcının antrenman, beslenme v
            "Tanı koyma, hastalık yorumu yapma, doktordan bahsetme. Acil bir belirti varsa 112'yi aramasını söyle.")
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+THOUSAND = re.compile(r"(?<=\b\d)\.(?=\d{3}\b)|(?<=\b\d\d)\.(?=\d{3}\b)")     # 2.970 ile 2970 aynı sayıdır
 ID = re.compile(r"\b(?=\w*\d)(?=\w*[a-v])\w{8,}\b")          # etkinlik numarası (a59b23c1...): içindeki rakamlar bilgi değildir
 
 
 def grounded(text: str, facts: dict) -> bool:
     """Uydurma kontrolü: metindeki her sayı modele verilen bilgilerde de geçmeli."""
-    source = ID.sub("", json.dumps(facts, ensure_ascii=False, default=str))
+    source = THOUSAND.sub("", ID.sub("", json.dumps(facts, ensure_ascii=False, default=str)))
     known = {n.replace(",", ".") for n in NUMBER.findall(source)}
-    return all(n.replace(",", ".") in known for n in NUMBER.findall(text))
+    return all(n.replace(",", ".") in known for n in NUMBER.findall(THOUSAND.sub("", text)))
 
 
 # Sohbette kullanıcının kendi ölçümünden, hedefinden ya da takviminden söz eden cümleler
@@ -78,7 +80,7 @@ def with_sources(text: str, hits: list[dict]) -> tuple[str, bool]:
     """Modelin cümle sonuna yazdığı [1] gibi işaretler hangi kaynağı kullandığını gösterir. İşaretler silinir, cevabın
     altına o kaynakların adı yazılır. Dönen: (metin, kaynak kullanıldı mı)."""
     used = sorted({int(n) for n in re.findall(r"\[(\d)\]", text) if 1 <= int(n) <= len(hits)})
-    text = re.sub(r"\s*\[\d\]", "", text)
+    text = re.sub(r"[,;]\s*(?=[.!?])", "", re.sub(r"\s*\[\d\]", "", text))
     names = dict.fromkeys(hits[i - 1]["name"] for i in used)
     return (f"{text}\n\nKaynak: {'; '.join(names)}", True) if names else (text, False)
 
@@ -113,7 +115,10 @@ RETELL = ("Sen WellCrew'un koçusun ve kullanıcıyla sohbet ediyorsun. Aşağı
           "bilgi var. Mesaja bu bilgiyle, bilgili ve sıcak bir arkadaş gibi, doğal Türkçeyle karşılık ver. İlk cümle "
           "mesajın kendisine cevap versin. Mesajla ilgisi olmayan bilgiyi atla. Sayıları ve yemek adlarını aynen yaz; yeni "
           "sayı, yemek ya da iş ekleme. En fazla 5 cümle yaz; birden çok seçenek varsa her birini '- ' ile ayrı satıra "
-          "yaz. Başlık ve kalın yazı kullanma. Tanı koyma, doktordan bahsetme.\n\nMESAJ: {question}\n\nBİLGİ:\n{draft}")
+          "yaz. Başlık, kalın yazı ve 'canım' gibi sözler kullanma. Tanı koyma, doktordan bahsetme.\n\nMESAJ: {question}\n\nBİLGİ:\n{draft}")
+
+
+DID = re.compile(r"\b(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|sil|çıkar)(d|t)[ıiuü]m\b")
 
 
 def retell(llm, question: str, draft: str) -> str:
@@ -121,15 +126,16 @@ def retell(llm, question: str, draft: str) -> str:
     sayı ya da yapılmamış bir iş yazarsa kodun cevabı kalır."""
     if llm.is_fake:
         return draft
-    try:
-        text = llm.chat([{"role": "user", "content": RETELL.format(question=question, draft=draft)}], profile="yorum")
-    except Exception:  # noqa: BLE001 - modele ulaşılamadı
-        return draft
-    text = text.replace("**", "").strip()
-    did = re.compile(r"\w+(d|t)[ıiuü]m\b")                      # "taşıdım", "kaydettim"
-    new_claim = {m[0] for m in did.finditer(rule_parser.lower(text))} - {m[0] for m in did.finditer(rule_parser.lower(draft))}
-    ok = text and grounded(text, {"bilgi": draft, "mesaj": question}) and not new_claim and not FOREIGN.search(text)
-    return text if ok else draft
+    for _ in range(2):                                        # kontrolden geçmeyen metin bir kez daha istenir
+        try:
+            text = llm.chat([{"role": "user", "content": RETELL.format(question=question, draft=draft)}], profile="yorum")
+        except Exception:  # noqa: BLE001 - modele ulaşılamadı
+            break
+        text = text.replace("**", "").strip()
+        new_claim = {m[0] for m in DID.finditer(lower(text))} - {m[0] for m in DID.finditer(lower(draft))}
+        if text and grounded(text, {"bilgi": draft, "mesaj": question}) and not new_claim and not FOREIGN.search(text):
+            return text
+    return draft
 
 
 def capitalize(text: str) -> str:

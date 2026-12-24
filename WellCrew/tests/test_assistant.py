@@ -91,6 +91,16 @@ def test_time_check_looks_at_the_whole_session(tb, workout):
     for time in (later, earlier):
         with pytest.raises(ValueError, match="taken"):
             tools.check_time(time, 60)
+    # Kullanıcı tek bir gün söylediyse araç başka güne bakamaz (model tarihi bir gün kaydırabiliyor)
+    day = clock.today() + timedelta(days=4)
+    name = clock.WEEKDAYS[day.weekday()].lower()
+    tools.text = f"{name} sabah 10'a bisiklet koy"
+    tools.check_day(f"{day}")
+    tools.check_day(f"{clock.today()}", until=f"{day}")
+    with pytest.raises(ValueError, match="Use that date"):
+        tools.check_day(f"{day + timedelta(days=1)}")
+    tools.text = f"{name} maçım var, başka güne koy"
+    tools.check_day(f"{day + timedelta(days=1)}")
 
 
 def test_free_time_follows_the_users_rules_and_says_when_a_rule_blocks_the_day(tb, workout):

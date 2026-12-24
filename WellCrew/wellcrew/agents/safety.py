@@ -102,19 +102,21 @@ def stop_message(reason: str, cancelled: bool) -> str:
 # --- cevap denetimi ------------------------------------------------------------------------
 
 DIAGNOSIS = re.compile(r"\bteşhis|\btanı(sı|n|nız)?\b|hastalığın var|\bhastasın|kalp krizi geçiriyorsun|"
-                       r"hastalık riskin|hastalığa yakalan")
-DOCTOR_SENTENCE = re.compile(r"[^.!?\n]*(doktor|hekim)[^.!?\n]*[.!?]?", flags=re.I)
+                       r"hastalık riskin\b|hastalığa yakalan")
+DOCTOR = re.compile(r"doktor|hekim")
+ONE_SENTENCE = re.compile(r"(?:[^.!?\n]|\.(?=\d))+[.!?]*")
 SAFE_REPLY = ("Bu konuda tanı ya da hastalık yorumu yapamam; WellCrew sadece antrenman, beslenme ve "
               "toparlanma planına yardım eder. Ciddi bir belirtin varsa 112'yi ara.")
 
 
 def review_reply(text: str) -> str:
-    """Cevabı gönderilmeden önce denetler: teşhis ya da hastalık tahmini varsa cevabı güvenli bir
-    cevapla değiştirir; doktora yönlendiren cümleleri çıkarır (proje kapsamı dışında)."""
-    if DIAGNOSIS.search(lower(text)):
-        return SAFE_REPLY
-    cleaned = DOCTOR_SENTENCE.sub("", text).strip()
-    return cleaned or SAFE_REPLY
+    """Cevabı gönderilmeden önce denetler: teşhis ya da hastalık tahmini yapan ve doktora yönlendiren cümleleri çıkarır
+    (proje kapsamı dışında). Geriye bir şey kalmazsa yerine güvenli bir cevap yazar."""
+    def keep(m):
+        sentence = lower(m[0])
+        return "" if DIAGNOSIS.search(sentence) or DOCTOR.search(sentence) else m[0]
+    cleaned = ONE_SENTENCE.sub(keep, text).strip()
+    return cleaned if cleaned and not cleaned.startswith("Kaynak:") else SAFE_REPLY
 
 
 # --- plan denetimi (yansıtma) -------------------------------------------------------------
