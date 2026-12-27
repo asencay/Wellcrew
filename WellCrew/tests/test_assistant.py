@@ -76,7 +76,7 @@ def test_agent_cannot_touch_the_users_own_events_or_busy_times(tb, workout):
     lesson = next(e for e in db.events_between(day, day) if not e["created_by_agent"])
     model = Scripted(("move_workout", {"event_id": lesson["id"], "new_start": f"{day}T20:00"}),
                      ("move_workout", {"event_id": workout["id"], "new_start": lesson["start"]}),
-                     "Dersini taşıdım.")
+                     "Dersini taşıdım.", "Dersini taşıdım.")          # ikincisi, uyarıldıktan sonraki cevabı
     s = head_coach.chat("dersimi akşama taşı", tb, model)
     assert db.get_event(lesson["id"])["start"] == lesson["start"] and s["action_ids"] == []
     assert s["reply"] == assistant.FAILED                      # yapmadığı bir işi "yaptım" diyemez

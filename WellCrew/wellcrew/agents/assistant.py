@@ -75,12 +75,14 @@ What you remember about this user (long-term memory; "sen" is the user):
 
 DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|not et|unut|sil|çıkar|yap)(d|t)[ıiuü]m\b")
 CHANGED = re.compile(r"(taşı|kaydır|ertele|iptal et|ekle|hafiflet|değiştir)(d|t)[ıi]m\b")      # sohbette "not ettim" olur
+DOING = re.compile(r"\b(not ed|kayded|ekl|taş|kaydır|ertel|iptal ed|hafiflet|değiştir)(i|ı)yorum\b")   # "hemen not ediyorum"
 FAILED = "Bunu şu an yapamadım. Takvim sayfasından kendin de değiştirebilirsin."
 NO_ANSWER = "Buna şu an net bir cevap veremedim. Biraz daha açar mısın?"
 YES = re.compile(r"\b(evet|olur|olsun|tamam|aynen|tabi|ekle|koy|al|yap|yine de)")          # koçun sorusuna onay
 NO = re.compile(r"\b(hayir|yok|vazgec|bosver|istemi|olmasin|ekleme|koyma|alma|yapma)(?!y)")
 READ_ONLY = {"read_calendar", "find_free_time", "read_health", "search_knowledge"}         # hiçbir şeyi değiştirmeyen araçlar
-NOTHING_DONE = "You did not call a tool, so nothing has changed yet. Call the right tool now, or say that it is not done."
+NOTHING_DONE = """Nothing has changed yet: you called no tool for it, or the tool returned an error. If the job can be done,
+call the right tool now. Otherwise say in one sentence that you did not do it and why."""
 
 
 class Tools:
@@ -266,7 +268,7 @@ class Tools:
         etkinliğin kendi eski saati dolu sayılmaz)."""
         when = datetime.fromisoformat(start)
         if when <= clock.now() or when.date() > self.last_day:
-            raise ValueError(f"The time must be in the future and before {self.last_day}.")
+            raise ValueError(f"The time must be after now ({clock.now():%Y-%m-%d %H:%M}) and before {self.last_day}.")
         start, end = f"{when:%Y-%m-%dT%H:%M}", f"{when + timedelta(minutes=minutes):%Y-%m-%dT%H:%M}"
         for e in self.calendar.events(start[:10], start[:10]):
             if e["start"] < end and start < e["end"] and e["id"] != moving and e["intensity"] != "iptal":
@@ -299,7 +301,7 @@ def build_nodes(tb, llm, today: date):
         model = llm.bind_tools(list(tools.by_name.values()), profile="yorum" if talk else "ajan")
         messages = [SystemMessage(prompt), *state["messages"]]
         answer = model.invoke(messages)
-        if not talk and not answer.tool_calls and CHANGED.search(text_of(answer)) and not changed(state["messages"]):
+        if not talk and not answer.tool_calls and claims(text_of(answer)) and not changed(state["messages"]):
             answer = model.invoke([*messages, answer, HumanMessage(NOTHING_DONE)])       # "ekledim" dedi ama eklemedi
         if answer.tool_calls and sum(isinstance(m, ToolMessage) for m in state["messages"]) < MAX_STEPS:
             names = ", ".join(c["name"] for c in answer.tool_calls)
@@ -351,9 +353,15 @@ def short(name: str, result) -> str:
     return f"{len(result)} {'etkinlik' if name == 'read_calendar' else 'parça'}"
 
 
+def claims(text: str) -> bool:
+    """Bir iş yaptığını mı söylüyor? ("ekledim", "hemen not ediyorum")"""
+    return bool(DONE.search(text) or DOING.search(text))
+
+
 def changed(messages: list) -> bool:
-    """Bu mesajda takvimi, menüyü ya da kayıtları değiştiren bir araç çağrıldı mı?"""
-    return any(isinstance(m, ToolMessage) and m.name not in READ_ONLY for m in messages)
+    """Bu mesajda takvimi, menüyü, hafızayı ya da kayıtları değiştiren bir araç işini yaptı mı?"""
+    return any(isinstance(m, ToolMessage) and m.name not in READ_ONLY and not str(m.content).startswith("Error")
+               for m in messages)
 
 
 def check_answer(text: str, messages: list, actions: list, known: list, asked: bool) -> str:
@@ -369,10 +377,9 @@ def check_answer(text: str, messages: list, actions: list, known: list, asked: b
     tool_worked = any(isinstance(m, ToolMessage) and not str(m.content).startswith("Error") for m in messages)
     # Menü değiştiyse cevap yeni yemekleri aynen saymalı: ekrandaki menüyle sohbet birbirini tutsun
     dishes = [ch["new"]["dish"] for i, _ in actions for ch in db.get_action(i)["payload"].get("changes", []) if "slot" in ch]
-    claims = (CHANGED if asked else DONE).search(text)          # bir iş yaptığını söylüyor
-    if not asked and CHANGED.search(text) and not changed(messages):         # takvime yalnız baktı, "ekledim" diyor
-        tool_worked = False
-    if text and all(d.lower() in text.lower() for d in dishes) and (tool_worked or not claims):
+    # İş istendiyse "yaptım" diyebilmesi için bir şeyi gerçekten değiştirmiş olmalı; takvime bakmış olması yetmez
+    honest = tool_worked or not CHANGED.search(text) if asked else changed(messages) or not claims(text)
+    if text and all(d.lower() in text.lower() for d in dishes) and honest:
         return text
     done = [capitalize(clock.relative(summary, clock.today())) for _, summary in actions]
     return f"Tamam. {'. '.join(done)}." if done else NO_ANSWER if asked else FAILED
