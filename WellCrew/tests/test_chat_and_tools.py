@@ -38,7 +38,7 @@ def test_everything_the_rules_do_not_know_goes_to_the_model(tb, llm, tmp_path):
         def structured(self, messages, schema, **k):
             return schema(answers=True, why="") if "answers" in schema.model_fields else schema(intent="other", topic="general")
 
-        def bind_tools(self, tools, profile="ajan"):
+        def bind_tools(self, tools, profile="ajan", force=False):
             assert profile == "yorum"
             return self
 

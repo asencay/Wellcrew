@@ -20,7 +20,7 @@ class Scripted(FakeLLM):
     def __init__(self, *steps):
         self.steps, self.seen = list(steps), []
 
-    def bind_tools(self, tools, profile="ajan"):
+    def bind_tools(self, tools, profile="ajan", force=False):
         return self
 
     def invoke(self, messages):
@@ -75,9 +75,9 @@ def test_agent_cannot_touch_the_users_own_events_or_busy_times(tb, workout):
     day = (clock.today() + timedelta(days=1)).isoformat()
     lesson = next(e for e in db.events_between(day, day) if not e["created_by_agent"])
     model = Scripted(("move_workout", {"event_id": lesson["id"], "new_start": f"{day}T20:00"}),
-                     ("move_workout", {"event_id": workout["id"], "new_start": lesson["start"]}),
+                     ("move_workout", {"event_id": workout["id"], "new_start": f"{workout['start'][:10]}T20:30"}),
                      "Dersini taşıdım.", "Dersini taşıdım.")          # ikincisi, uyarıldıktan sonraki cevabı
-    s = head_coach.chat("dersimi akşama taşı", tb, model)
+    s = head_coach.chat("dersimi akşama taşı", tb, model)      # ders yerine antrenmanı da taşıyamaz
     assert db.get_event(lesson["id"])["start"] == lesson["start"] and s["action_ids"] == []
     assert s["reply"] == assistant.FAILED                      # yapmadığı bir işi "yaptım" diyemez
 
@@ -146,6 +146,8 @@ def test_agent_cannot_say_added_when_it_only_looked(tb, workout):
     said = "Yürüyüşünü ekledim."
     s = head_coach.chat("yürüyüş ekle", tb, Scripted(look, said, said))
     assert s["reply"] == assistant.FAILED and s["action_ids"] == []
+    s = head_coach.chat("bunu unutma: pazartesi futbol oynuyorum", tb, Scripted(*["Bunu hemen not alıyorum."] * 2))
+    assert s["reply"] == assistant.FAILED
     model = Scripted(look, said, ("add_session", {"name": "yürüyüş", "start": f"{day}T09:00", "minutes": 30}), said)
     s = head_coach.chat("yürüyüş ekle", tb, model)
     assert s["reply"] == said and len(s["action_ids"]) == 1

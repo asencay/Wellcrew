@@ -78,8 +78,9 @@ class LLM:
                                                          "Answer again with valid JSON only."}]
         raise LLMError("Model geçerli bir cevap üretemedi.")
 
-    def bind_tools(self, tools, profile="ajan"):
-        return chat_model(self.model, profile).bind_tools(tools)
+    def bind_tools(self, tools, profile="ajan", force=False):
+        """force: model konuşamaz, bir araç çağırmak zorundadır."""
+        return chat_model(self.model, profile).bind_tools(tools, **({"tool_choice": "required"} if force else {}))
 
     def embed(self, texts) -> list[list[float]]:
         """Metinleri anlam vektörlerine çevirir (RAG araması için)."""

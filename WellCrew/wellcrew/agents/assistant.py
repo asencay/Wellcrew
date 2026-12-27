@@ -75,14 +75,17 @@ What you remember about this user (long-term memory; "sen" is the user):
 
 DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|not et|unut|sil|çıkar|yap)(d|t)[ıiuü]m\b")
 CHANGED = re.compile(r"(taşı|kaydır|ertele|iptal et|ekle|hafiflet|değiştir)(d|t)[ıi]m\b")      # sohbette "not ettim" olur
-DOING = re.compile(r"\b(not ed|kayded|ekl|taş|kaydır|ertel|iptal ed|hafiflet|değiştir)(i|ı)yorum\b")   # "hemen not ediyorum"
+DOING = re.compile(r"\b((not ed|not al|kayded|ekl|taş|kaydır|ertel|iptal ed|hafiflet|değiştir)[iı]yorum"   # "hemen not alıyorum"
+                   r"|hatırlayacağım|aklımda tut(uyorum|acağım))\b")
+OWN_EVENT = re.compile(r"\b(dersi|sinavi|toplantiy|toplantimi|randevuy|randevumu)")           # "dersimi cumaya taşı"
+WORKOUT = re.compile(r"\b(antrenman|spor|idman|egzersiz|kuvvet|yuruyus|kosu|bisiklet|yuzme|esneme)")
 FAILED = "Bunu şu an yapamadım. Takvim sayfasından kendin de değiştirebilirsin."
 NO_ANSWER = "Buna şu an net bir cevap veremedim. Biraz daha açar mısın?"
 YES = re.compile(r"\b(evet|olur|olsun|tamam|aynen|tabi|ekle|koy|al|yap|yine de)")          # koçun sorusuna onay
 NO = re.compile(r"\b(hayir|yok|vazgec|bosver|istemi|olmasin|ekleme|koyma|alma|yapma)(?!y)")
 READ_ONLY = {"read_calendar", "find_free_time", "read_health", "search_knowledge"}         # hiçbir şeyi değiştirmeyen araçlar
-NOTHING_DONE = """Nothing has changed yet: you called no tool for it, or the tool returned an error. If the job can be done,
-call the right tool now. Otherwise say in one sentence that you did not do it and why."""
+NOTHING_DONE = """Nothing has changed yet: you called no tool for it, or the tool returned an error. Call the right tool now
+(read_calendar first if you need an id). If the job cannot be done, say so in one sentence after that."""
 
 
 class Tools:
@@ -109,6 +112,9 @@ class Tools:
             self.agreed = asked
 
     def workout(self, event_id: str) -> dict:
+        plain = fold(self.text)
+        if OWN_EVENT.search(plain) and not WORKOUT.search(plain):     # model onun yerine antrenmanı taşımasın
+            raise ValueError("The user means their own event, not a workout. You cannot change it: say so in one sentence.")
         for e in self.calendar.training_events(self.today.isoformat(), self.last_day.isoformat()):
             if e["id"] == event_id:
                 return e
@@ -302,7 +308,8 @@ def build_nodes(tb, llm, today: date):
         messages = [SystemMessage(prompt), *state["messages"]]
         answer = model.invoke(messages)
         if not talk and not answer.tool_calls and claims(text_of(answer)) and not changed(state["messages"]):
-            answer = model.invoke([*messages, answer, HumanMessage(NOTHING_DONE)])       # "ekledim" dedi ama eklemedi
+            model = llm.bind_tools(list(tools.by_name.values()), force=True)               # "ekledim" dedi ama eklemedi
+            answer = model.invoke([*messages, answer, HumanMessage(NOTHING_DONE)])
         if answer.tool_calls and sum(isinstance(m, ToolMessage) for m in state["messages"]) < MAX_STEPS:
             names = ", ".join(c["name"] for c in answer.tool_calls)
             return {"messages": [answer], "trace": [f"Baş Koç: düşündü ve araç seçti: {names}."]}
