@@ -3,7 +3,7 @@ model konur; böylece döngü (düşün -> araç -> düşün -> cevap) gerçek m
 from datetime import date, datetime, timedelta
 
 import pytest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from wellcrew import clock, db, memory
 from wellcrew.agents import assistant, head_coach, router
@@ -20,7 +20,7 @@ class Scripted(FakeLLM):
     def __init__(self, *steps):
         self.steps, self.seen = list(steps), []
 
-    def bind_tools(self, tools, profile="ajan", force=False):
+    def bind_tools(self, tools, profile="ajan"):
         return self
 
     def invoke(self, messages):
@@ -151,6 +151,9 @@ def test_agent_cannot_say_added_when_it_only_looked(tb, workout):
     model = Scripted(look, said, ("add_session", {"name": "yürüyüş", "start": f"{day}T09:00", "minutes": 30}), said)
     s = head_coach.chat("yürüyüş ekle", tb, model)
     assert s["reply"] == said and len(s["action_ids"]) == 1
+    # İkinci denemede eski "ekledim" cevapları modelin kendi mesajı gibi durmaz: taklit edecek bir örnek kalmaz
+    again = assistant.second_try([HumanMessage("a"), AIMessage(said), HumanMessage("b")])
+    assert len(again) == 1 and f"You: {said}" in again[0].content and "new message: b" in again[0].content
 
 
 def test_agent_answer_is_written_by_code_when_numbers_are_wrong(tb, workout):

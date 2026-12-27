@@ -84,8 +84,13 @@ NO_ANSWER = "Buna şu an net bir cevap veremedim. Biraz daha açar mısın?"
 YES = re.compile(r"\b(evet|olur|olsun|tamam|aynen|tabi|ekle|koy|al|yap|yine de)")          # koçun sorusuna onay
 NO = re.compile(r"\b(hayir|yok|vazgec|bosver|istemi|olmasin|ekleme|koyma|alma|yapma)(?!y)")
 READ_ONLY = {"read_calendar", "find_free_time", "read_health", "search_knowledge"}         # hiçbir şeyi değiştirmeyen araçlar
-NOTHING_DONE = """Nothing has changed yet: you called no tool for it, or the tool returned an error. Call the right tool now
-(read_calendar first if you need an id). If the job cannot be done, say so in one sentence after that."""
+NOTHING_DONE = """Earlier in this chat:
+{earlier}
+
+The user's new message: {text}
+
+Nothing has been done for the new message yet. Call the right tool now (read_calendar first if you need an id). If a tool
+returned an error, try once more with other values, or say in one sentence that you did not do it and why."""
 
 
 class Tools:
@@ -308,8 +313,7 @@ def build_nodes(tb, llm, today: date):
         messages = [SystemMessage(prompt), *state["messages"]]
         answer = model.invoke(messages)
         if not talk and not answer.tool_calls and claims(text_of(answer)) and not changed(state["messages"]):
-            model = llm.bind_tools(list(tools.by_name.values()), force=True)               # "ekledim" dedi ama eklemedi
-            answer = model.invoke([*messages, answer, HumanMessage(NOTHING_DONE)])
+            answer = model.invoke([messages[0], *second_try(state["messages"])])          # "ekledim" dedi ama eklemedi
         if answer.tool_calls and sum(isinstance(m, ToolMessage) for m in state["messages"]) < MAX_STEPS:
             names = ", ".join(c["name"] for c in answer.tool_calls)
             return {"messages": [answer], "trace": [f"Baş Koç: düşündü ve araç seçti: {names}."]}
@@ -358,6 +362,14 @@ def short(name: str, result) -> str:
     if name == "read_health":
         return f"hazırlık skoru {result['readiness']}"
     return f"{len(result)} {'etkinlik' if name == 'read_calendar' else 'parça'}"
+
+
+def second_try(messages: list) -> list:
+    """Model, eski cevaplarındaki "taşıdım" cümlesini taklit edip araç çağırmayabiliyor. İkinci denemede eski konuşmayı düz
+    yazı olarak görür; bu mesajda çağırdığı araçlar ve sonuçları aynen kalır."""
+    last = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
+    earlier = "\n".join(f"{'User' if isinstance(m, HumanMessage) else 'You'}: {text_of(m)}" for m in messages[:last])
+    return [HumanMessage(NOTHING_DONE.format(earlier=earlier or "-", text=text_of(messages[last]))), *messages[last + 1:]]
 
 
 def claims(text: str) -> bool:
