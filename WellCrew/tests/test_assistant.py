@@ -153,6 +153,7 @@ def test_agent_cannot_say_added_when_it_only_looked(tb, workout):
     assert s["reply"] == said and len(s["action_ids"]) == 1
     # İkinci denemede eski "ekledim" cevapları modelin kendi mesajı gibi durmaz: taklit edecek bir örnek kalmaz
     again = assistant.second_try([HumanMessage("a"), AIMessage(said), HumanMessage("b")])
+    assert assistant.claims("Hemen 17:00'ye çekiyorum.") and not assistant.claims("Cumartesi günü boş.")
     assert len(again) == 1 and f"You: {said}" in again[0].content and "new message: b" in again[0].content
 
 

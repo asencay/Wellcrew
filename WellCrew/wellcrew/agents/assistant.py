@@ -75,7 +75,7 @@ What you remember about this user (long-term memory; "sen" is the user):
 
 DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiştir|kaydet|not et|unut|sil|çıkar|yap)(d|t)[ıiuü]m\b")
 CHANGED = re.compile(r"(taşı|kaydır|ertele|iptal et|ekle|hafiflet|değiştir)(d|t)[ıi]m\b")      # sohbette "not ettim" olur
-DOING = re.compile(r"\b((not ed|not al|kayded|ekl|taş|kaydır|ertel|iptal ed|hafiflet|değiştir)[iı]yorum"   # "hemen not alıyorum"
+DOING = re.compile(r"\b((not ed|al|çek|kayded|ekl|taş|kaydır|ertel|iptal ed|hafiflet|değiştir)[iı]yorum"   # "hemen not alıyorum"
                    r"|hatırlayacağım|aklımda tut(uyorum|acağım))\b")
 OWN_EVENT = re.compile(r"\b(dersi|sinavi|toplantiy|toplantimi|randevuy|randevumu)")           # "dersimi cumaya taşı"
 WORKOUT = re.compile(r"\b(antrenman|spor|idman|egzersiz|kuvvet|yuruyus|kosu|bisiklet|yuzme|esneme)")
