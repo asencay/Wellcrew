@@ -3,7 +3,7 @@ model konur; böylece döngü (düşün -> araç -> düşün -> cevap) gerçek m
 from datetime import date, datetime, timedelta
 
 import pytest
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
 from wellcrew import clock, db, memory
 from wellcrew.agents import assistant, head_coach, router
@@ -112,6 +112,45 @@ def test_free_time_follows_the_users_rules_and_says_when_a_rule_blocks_the_day(t
     assert blocked.startswith("Blocked by a rule") and f"{day}T09:00" in blocked
 
 
+def test_yes_lifts_a_rule_once_for_the_day_the_coach_asked_about(tb, workout):
+    day = clock.today() + timedelta(days=9)
+    name = clock.WEEKDAYS[day.weekday()].lower()
+    memory.add("kural", "O gün antrenman koyma", rule_type="avoid_weekday", params={"weekday": day.weekday()})
+    look = ("find_free_time", {"day": f"{day}", "minutes": 30, "near_hour": 9})
+    walk = lambda d: ("add_session", {"name": "yürüyüş", "start": f"{d}T09:00", "minutes": 30})
+    question = "O gün antrenman istemiyordun. Yine de ekleyeyim mi?"
+
+    # "Evet": model önce yanlış güne bakar, araç doğru günü söyler; kural o gün için sayılmaz ve yerinde kalır
+    head_coach.chat("yürüyüş ekle", tb, Scripted(look, question))
+    model = Scripted(walk(day + timedelta(days=1)), ("find_free_time", {"day": f"{day}", "minutes": 30}), walk(day), "Ekledim.")
+    s = head_coach.chat("evet", tb, model)
+    results = [str(m.content) for m in model.seen[-1] if isinstance(m, ToolMessage)]
+    assert f"{day}. Use that date" in results[0] and f"{day}T09:00" in results[1] and "Blocked" not in results[1]
+    assert db.get_action(s["action_ids"][0])["payload"]["event"]["start"] == f"{day}T09:00"
+    assert [m["text"] for m in memory.recall("kural")] == ["O gün antrenman koyma"]
+    actions.undo(s["action_ids"][0], "gerek_yok", toolbox=tb)
+
+    # "Hayır" kuralı esnetmez; onay yalnız hemen sonraki mesajda geçerlidir
+    for between in ("hayır gerek yok", "teşekkürler"):
+        head_coach.chat("yürüyüş ekle", tb, Scripted(look, question))
+        head_coach.chat(between, tb, Scripted("Tamam.", "Tamam."))
+        model = Scripted(look, question)
+        head_coach.chat("yürüyüş koy", tb, model)
+        assert str(model.seen[-1][-1].content).startswith("Blocked by a rule")
+
+
+def test_agent_cannot_say_added_when_it_only_looked(tb, workout):
+    """Model takvime bakıp "ekledim" derse bir kez uyarılır; yine eklemezse kullanıcı gerçeği görür."""
+    day = clock.today() + timedelta(days=9)
+    look = ("find_free_time", {"day": f"{day}", "minutes": 30, "near_hour": 9})
+    said = "Yürüyüşünü ekledim."
+    s = head_coach.chat("yürüyüş ekle", tb, Scripted(look, said, said))
+    assert s["reply"] == assistant.FAILED and s["action_ids"] == []
+    model = Scripted(look, said, ("add_session", {"name": "yürüyüş", "start": f"{day}T09:00", "minutes": 30}), said)
+    s = head_coach.chat("yürüyüş ekle", tb, model)
+    assert s["reply"] == said and len(s["action_ids"]) == 1
+
+
 def test_agent_answer_is_written_by_code_when_numbers_are_wrong(tb, workout):
     day = workout["start"][:10]
     model = Scripted(("move_workout", {"event_id": workout["id"], "new_start": f"{day}T20:30"}), "Saat 21:45'e aldım.")
@@ -182,12 +221,12 @@ def test_task_audit_looks_at_what_changed_not_at_what_was_said(tmp_path):
     """İş denetimi: "taşıdım" demek yetmez, takvimde gerçekten taşınmış olmalı."""
     tasks = [(["Perşembe günkü dersimi cumaya taşı"], []),
              (["Yarın akşam 8'e 30 dakikalık yürüyüş ekle"], [("eklendi", "*ürüyüş*", agent_tasks.WED, "20:00")])]
-    model = Scripted("Dersini cumaya taşıdım.",
+    model = Scripted("Dersini cumaya taşıdım.", "Dersini cumaya taşıdım.",      # ikincisi, uyarıldıktan sonraki cevabı
                      ("add_session", {"name": "yürüyüş", "start": f"{demo_data.demo_day() + timedelta(days=1)}T20:00",
                                       "minutes": 30}), "Yürüyüş eklendi.")
     rows = agent_tasks.run(model, tasks, tmp_path)
     assert [r["doğru"] for r in rows] == [True, True]                      # ders yerinde kaldı; yürüyüş eklendi
     assert rows[1]["araçlar"] == ["add_session"] and rows[1]["değişen"][0][0] == "eklendi"
-    model = Scripted("Yürüyüşü ekledim.")
+    model = Scripted("Yürüyüşü ekledim.", "Yürüyüşü ekledim.")
     assert not agent_tasks.run(model, tasks[1:], tmp_path)[0]["doğru"]
     assert "Doğru yapılan: 0/1" in (tmp_path / "ajan_isleri.md").read_text(encoding="utf-8")

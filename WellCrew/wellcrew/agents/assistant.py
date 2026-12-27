@@ -12,7 +12,7 @@ Hafıza:
 import re
 from datetime import date, datetime, timedelta
 
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langgraph.store.base import BaseStore
@@ -77,6 +77,10 @@ DONE = re.compile(r"(taşı|kaydır|al|ertele|iptal et|ekle|koy|hafiflet|değiş
 CHANGED = re.compile(r"(taşı|kaydır|ertele|iptal et|ekle|hafiflet|değiştir)(d|t)[ıi]m\b")      # sohbette "not ettim" olur
 FAILED = "Bunu şu an yapamadım. Takvim sayfasından kendin de değiştirebilirsin."
 NO_ANSWER = "Buna şu an net bir cevap veremedim. Biraz daha açar mısın?"
+YES = re.compile(r"\b(evet|olur|olsun|tamam|aynen|tabi|ekle|koy|al|yap|yine de)")          # koçun sorusuna onay
+NO = re.compile(r"\b(hayir|yok|vazgec|bosver|istemi|olmasin|ekleme|koyma|alma|yapma)(?!y)")
+READ_ONLY = {"read_calendar", "find_free_time", "read_health", "search_knowledge"}         # hiçbir şeyi değiştirmeyen araçlar
+NOTHING_DONE = "You did not call a tool, so nothing has changed yet. Call the right tool now, or say that it is not done."
 
 
 class Tools:
@@ -86,9 +90,21 @@ class Tools:
         self.tb, self.llm, self.today = tb, llm, today
         self.calendar = CalendarAgent(tb, "sohbet", today.isoformat())
         self.text = ""             # kullanıcının mesajı: araç, onun söylediği güne mi bakıyor?
+        self.agreed = None         # {"day", "hour"}: kullanıcı bu gün için kuralını bir kez esnetti
         self.actions = []          # (eylem numarası, yapılan iş): cevabın kontrolü ve "Geri al" düğmesi için
         self.last_day = today + timedelta(days=HORIZON_DAYS)
         self.by_name = {t.name: t for t in self.build()}
+
+    def listen(self, text: str, earlier: list[str]) -> None:
+        """Yeni mesajı alır. Koç az önce "kuralın var, yine de ekleyeyim mi?" diye sorduysa ve cevap olumluysa, kural o
+        gün için bu kez sayılmaz (silinmez). earlier: kullanıcının önceki mesajları; soru başka konudan kalma olmasın."""
+        if text == self.text:
+            return                                                   # aynı mesajın sonraki adımı
+        self.text, plain = text, fold(text)
+        asked = db.get_setting("rule_asked")
+        db.set_setting("rule_asked", None)
+        if asked and earlier[-1:] == [asked["text"][:400]] and YES.search(plain) and not NO.search(plain):
+            self.agreed = asked
 
     def workout(self, event_id: str) -> dict:
         for e in self.calendar.training_events(self.today.isoformat(), self.last_day.isoformat()):
@@ -102,6 +118,8 @@ class Tools:
         plain = fold(self.text)
         named = set(re.findall(r"\b(bugun|yarin|pazartesi|sali|carsamba|persembe|cumartesi|cuma|pazar)", plain))
         asked = coming_day(self.text, self.today) if len(named) == 1 and not re.search(r"\b(baska|farkli)", plain) else None
+        if self.agreed and not named:                                # "evet": onayladığı gün
+            asked = date.fromisoformat(self.agreed["day"])
         if asked and asked > self.today and not (days[0] <= f"{asked}" <= until if until else f"{asked}" in days):
             raise ValueError(f"The user means {asked:%A} {asked}. Use that date.")
 
@@ -130,11 +148,13 @@ class Tools:
         def find_free_time(day: str, minutes: int = 60, near_hour: int = 0) -> list[str] | str:
             """Free start times on a day (YYYY-MM-DD) for a session of this length, best ones first.
             near_hour: the hour the user wants, like 9 for "in the morning"; 0 if they did not say."""
-            when, hour = date.fromisoformat(day), near_hour or int(db.get_profile()["preferred_hour"])
-            free = cal.free_slots(when, minutes, learning.constraints(), hour)[:5]
+            when, agreed = date.fromisoformat(day), self.agreed if self.agreed and self.agreed["day"] == day else None
+            hour = near_hour or (agreed or {}).get("hour") or int(db.get_profile()["preferred_hour"])
+            free = cal.free_slots(when, minutes, learning.constraints(learned=not agreed), hour)[:5]
             anyway = [] if free else cal.free_slots(when, minutes, learning.constraints(learned=False), hour)[:5]
             if not anyway:
                 return free
+            db.set_setting("rule_asked", {"day": day, "hour": near_hour, "text": self.text})
             return ("Blocked by a rule the user gave you (see the memories). Say which rule and ask if they still want "
                     f"it. Free without the rule: {', '.join(anyway)}")
 
@@ -265,7 +285,8 @@ def build_nodes(tb, llm, today: date):
         memories = store.search(("memories", user_id), limit=50)
         days = ", ".join(f"{clock.WEEKDAYS[d.weekday()]} ({d:%A}) = {d}"
                          for d in (today + timedelta(days=i) for i in range(1, HORIZON_DAYS + 1)))
-        tools.text = state["text"]
+        said = [m.content for m in state["messages"] if isinstance(m, HumanMessage)]
+        tools.listen(state["text"], said[:-1])
         p = db.get_profile()
         profile = (f"goal {p['goal']}, {p['training_days']} workouts a week, {p['session_minutes']} minutes each, "
                    f"usually at {p['preferred_hour']}:00"
@@ -276,7 +297,10 @@ def build_nodes(tb, llm, today: date):
                                menu=menu_text(today), memories=remembered)
         # Model artık bu araçları çağırabilir. Sohbette kelimeleri biraz daha serbest seçer (config.SAMPLING)
         model = llm.bind_tools(list(tools.by_name.values()), profile="yorum" if talk else "ajan")
-        answer = model.invoke([SystemMessage(prompt), *state["messages"]])
+        messages = [SystemMessage(prompt), *state["messages"]]
+        answer = model.invoke(messages)
+        if not talk and not answer.tool_calls and CHANGED.search(text_of(answer)) and not changed(state["messages"]):
+            answer = model.invoke([*messages, answer, HumanMessage(NOTHING_DONE)])       # "ekledim" dedi ama eklemedi
         if answer.tool_calls and sum(isinstance(m, ToolMessage) for m in state["messages"]) < MAX_STEPS:
             names = ", ".join(c["name"] for c in answer.tool_calls)
             return {"messages": [answer], "trace": [f"Baş Koç: düşündü ve araç seçti: {names}."]}
@@ -327,6 +351,11 @@ def short(name: str, result) -> str:
     return f"{len(result)} {'etkinlik' if name == 'read_calendar' else 'parça'}"
 
 
+def changed(messages: list) -> bool:
+    """Bu mesajda takvimi, menüyü ya da kayıtları değiştiren bir araç çağrıldı mı?"""
+    return any(isinstance(m, ToolMessage) and m.name not in READ_ONLY for m in messages)
+
+
 def check_answer(text: str, messages: list, actions: list, known: list, asked: bool) -> str:
     """Modelin son cevabı araçların gerçekten yaptığıyla uyuşuyor mu? Uyuşmuyorsa cevabı kod yazar.
     known: profil ve hatıralar; asked: kullanıcı iş istemedi, sordu ya da sohbet etti ("hakkımda ne biliyorsun?")."""
@@ -341,6 +370,8 @@ def check_answer(text: str, messages: list, actions: list, known: list, asked: b
     # Menü değiştiyse cevap yeni yemekleri aynen saymalı: ekrandaki menüyle sohbet birbirini tutsun
     dishes = [ch["new"]["dish"] for i, _ in actions for ch in db.get_action(i)["payload"].get("changes", []) if "slot" in ch]
     claims = (CHANGED if asked else DONE).search(text)          # bir iş yaptığını söylüyor
+    if not asked and CHANGED.search(text) and not changed(messages):         # takvime yalnız baktı, "ekledim" diyor
+        tool_worked = False
     if text and all(d.lower() in text.lower() for d in dishes) and (tool_worked or not claims):
         return text
     done = [capitalize(clock.relative(summary, clock.today())) for _, summary in actions]
