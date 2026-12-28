@@ -113,6 +113,8 @@ def test_model_can_choose_a_tool(server):
 
 def test_status_and_fake_model(server, monkeypatch):
     assert llm.LLM().status() == {"ok": True, "model": "m1"}
+    monkeypatch.setattr(config, "API_MODEL", "listede-yok")                    # listede yok ama sunucu çalışıyor
+    assert llm.LLM().status()["ok"] is True
     monkeypatch.setattr(config, "API_BASE_URL", "http://127.0.0.1:9/v1")       # kapalı adres
     llm.chat_model.cache_clear()
     assert llm.LLM().status()["ok"] is False
