@@ -95,10 +95,11 @@ class LLM:
         """Modele ulaşılıyor mu? (Yalnız model listesini sorar, cevap üretmez.)"""
         try:
             if self.api:
-                names = {m.id for m in chat_model(self.model, "karar").root_client.models.list()}
-            else:
-                import ollama
-                names = {m.model.removesuffix(":latest") for m in ollama.Client(host=config.OLLAMA_HOST).list().models}
+                # Sunucu cevap veriyorsa yeter: EVREN, çalışan bir modeli listesinden çıkarabiliyor (28 Aralık)
+                chat_model(self.model, "karar").root_client.models.list()
+                return {"ok": True, "model": self.model}
+            import ollama
+            names = {m.model.removesuffix(":latest") for m in ollama.Client(host=config.OLLAMA_HOST).list().models}
             return {"ok": self.model in names, "model": self.model}
         except Exception as e:  # noqa: BLE001 - bağlantı yok, anahtar yanlış...
             return {"ok": False, "model": self.model, "error": f"{type(e).__name__}: {str(e)[:150]}"}
