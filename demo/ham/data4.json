@@ -1,0 +1,86 @@
+{
+ "scene": "data4",
+ "ok": true,
+ "error": "",
+ "frames": 461,
+ "seconds": 13.2,
+ "fps": 34.9,
+ "events": [
+  {
+   "t": 0.231,
+   "kind": "start"
+  },
+  {
+   "t": 1.689,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 2.054,
+   "kind": "typing",
+   "text": "What was my average sleep this week?"
+  },
+  {
+   "t": 4.803,
+   "kind": "sent",
+   "text": "What was my average sleep this week?"
+  },
+  {
+   "t": 5.902,
+   "kind": "answer"
+  },
+  {
+   "t": 7.616,
+   "kind": "shown",
+   "text": "This week, 3 days of sleep data: average 6 h 44 min (lowest 5 h 30 min, highest 7 h 30 min)."
+  },
+  {
+   "t": 7.679,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    400,
+    614,
+    600,
+    63
+   ]
+  },
+  {
+   "t": 12.888,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 2
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: kendi verisiyle ilgili bir soru; işi Veri ajanı devraldı.",
+     "ms": 10
+    },
+    {
+     "node": "data",
+     "text": "Veri ajanı: sağlık MCP sunucusundan ölçümleri okudu (sleep_hours) ve cevabı kodla hesapladı.",
+     "ms": 15
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 12.888,
+   "kind": "check",
+   "what": "cevapta uyku süresi var",
+   "ok": true
+  },
+  {
+   "t": 13.196,
+   "kind": "end"
+  }
+ ]
+}

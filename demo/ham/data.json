@@ -2,89 +2,89 @@
  "scene": "data",
  "ok": true,
  "error": "",
- "frames": 971,
- "seconds": 16.87,
- "fps": 57.6,
+ "frames": 769,
+ "seconds": 21.65,
+ "fps": 35.5,
  "events": [
   {
-   "t": 0.227,
+   "t": 0.237,
    "kind": "start"
   },
   {
-   "t": 1.517,
+   "t": 1.554,
    "kind": "click",
    "name": "input"
   },
   {
-   "t": 1.846,
+   "t": 1.903,
    "kind": "typing",
    "text": "How did I sleep this week?"
   },
   {
-   "t": 3.682,
+   "t": 4.023,
    "kind": "sent",
    "text": "How did I sleep this week?"
   },
   {
-   "t": 10.167,
+   "t": 14.351,
    "kind": "answer"
   },
   {
-   "t": 11.883,
+   "t": 16.082,
    "kind": "shown",
-   "text": "Yes, your sleep duration this week has decreased compared to the last 7 days. While the average for the last 7 days was 6h 35min, the average for the previous 7 days was at 7h 30min. Unfortunately, there were zero nights in the last 7 days where you reached your goal of 8h 00min daily. By sleeping only 5h 30min today, you have fallen below both your last 30-day average and the general recommendation of 7 hours. You could try stabilizing your evening routines or moving your bedtime a bit earlier."
+   "text": "Yes, your sleep duration this week has decreased compared to the last 7 days. While the average for the last 7 days was 6h 35min, the average for the previous 7 days was 7h 30min. Unfortunately, there were zero nights in the last 7 days where you reached your goal of 8h 00min daily. By sleeping only 5h 30min today, you have fallen below both your 30-day average of 7h 03min and the recommended 7 hours for adults. You could try moving your evening routines a bit earlier or optimizing your sleep environment.\nSource: American Academy of Sleep Medicine and sports science studies"
   },
   {
-   "t": 11.936,
+   "t": 16.15,
    "kind": "box",
    "name": "answer",
    "box": [
     400,
     614,
     600,
-    189
+    241.0
    ]
   },
   {
-   "t": 16.537,
+   "t": 21.353,
    "kind": "log",
    "graph": "chat",
    "rows": [
     {
      "node": "safety_scan",
      "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
-     "ms": 2
+     "ms": 3
     },
     {
      "node": "router",
      "text": "Baş Koç: kendi verisi için yorum istiyor; Veri ajanı bütün veriyi topluyor.",
-     "ms": 6
+     "ms": 8
     },
     {
      "node": "insight",
      "text": "Veri ajanı: son 90 günün bütün verisini MCP ile okudu, eğilimleri kodla hesapladı (odak: Uyku).",
-     "ms": 4831
+     "ms": 8228
     },
     {
      "node": "insight",
      "text": "Baş Koç: yorumu dil modeli yazdı, sayılar kontrolden geçti.",
-     "ms": 4831
+     "ms": 8228
     },
     {
      "node": "safety_review",
      "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
-     "ms": 1
+     "ms": 4
     }
    ]
   },
   {
-   "t": 16.537,
+   "t": 21.353,
    "kind": "check",
    "what": "cevapta uyku süresi var",
    "ok": true
   },
   {
-   "t": 16.838,
+   "t": 21.655,
    "kind": "end"
   }
  ]

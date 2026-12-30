@@ -1,0 +1,91 @@
+{
+ "scene": "data3",
+ "ok": true,
+ "error": "",
+ "frames": 822,
+ "seconds": 22.61,
+ "fps": 36.3,
+ "events": [
+  {
+   "t": 0.235,
+   "kind": "start"
+  },
+  {
+   "t": 1.606,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 1.956,
+   "kind": "typing",
+   "text": "Is my sleep getting better or worse?"
+  },
+  {
+   "t": 4.697,
+   "kind": "sent",
+   "text": "Is my sleep getting better or worse?"
+  },
+  {
+   "t": 15.304,
+   "kind": "answer"
+  },
+  {
+   "t": 17.017,
+   "kind": "shown",
+   "text": "No, unfortunately your sleep is getting worse. Your sleep average over the last 7 days is 6h 35min, which is 55min less than the previous 7 days. Last night you only managed to sleep 5h 30min, which is well below your daily goal of 8h 00min. It's notable that your sleep has decreased along with your low readiness score. You could try turning off electronic devices at least 30min before going to bed.\nSource: CDC, About sleep"
+  },
+  {
+   "t": 17.091,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    400,
+    614,
+    600,
+    187.0
+   ]
+  },
+  {
+   "t": 22.302,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 13
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: kendi verisi için yorum istiyor; Veri ajanı bütün veriyi topluyor.",
+     "ms": 280
+    },
+    {
+     "node": "insight",
+     "text": "Veri ajanı: son 90 günün bütün verisini MCP ile okudu, eğilimleri kodla hesapladı (odak: Uyku).",
+     "ms": 8578
+    },
+    {
+     "node": "insight",
+     "text": "Baş Koç: yorumu dil modeli yazdı, sayılar kontrolden geçti.",
+     "ms": 8578
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 22.303,
+   "kind": "check",
+   "what": "cevapta uyku süresi var",
+   "ok": true
+  },
+  {
+   "t": 22.614,
+   "kind": "end"
+  }
+ ]
+}
