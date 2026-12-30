@@ -42,7 +42,7 @@ METRIC_WORDS = [
     (r"\bmesafe|\bkm\b|kilometre", "distance_km"),
     (r"aktif (kalori|enerji)|kalori (yak|harca)|yaktigim kalori", "active_kcal"),
     (r"\begzersiz|hareket dakika|aktif dakika", "exercise_min"),
-    (r"\buyk|\buyu[dmy]|\buyumus", "sleep_hours"),
+    (r"\buyk|\buyu(?!madan|mak|maya)[dmy]|\buyumus", "sleep_hours"),   # "uyumadan önce" uyku verisini sormak değildir
     (r"\bhrv|degiskenli", "hrv_ms"),
     (r"dinlenik|nabiz|nabz|kalp (atis|hiz)", "resting_hr"),
     (r"\bvo2|\bvo 2|kardiyo form|kondisyon", "vo2max"),

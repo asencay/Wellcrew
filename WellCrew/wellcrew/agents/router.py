@@ -1,6 +1,7 @@
 """Yönlendirici (router): Baş Koç mesajın ne istediğini anlar ve işi hangi uzmana vereceğine karar verir (delegation).
 
-Önce hızlı ve kesin kurallar (düzenli ifadeler) denenir; hiçbiri uymazsa dil modeli mesajı sınıflandırır (Intent formu).
+Önce hızlı kurallar (düzenli ifadeler) denenir. Kural yalnız cümledeki bütün kelimeleri tanıyorsa (sure) tek başına karar
+verir; tanımadığı bir kelime varsa ya da hiçbir kural uymazsa cümleyi dil modeli okur ve sınıflandırır (Intent formu).
 Dönen sözlük: intent (niyet), topic (konu), want (varsa hangi ölçümler), trace (günlüğe yazılacak satır).
 """
 import re
@@ -24,6 +25,9 @@ intent:
   "en son hangi verilerimi görebiliyorsun?", "bu hafta ne kadar yürüdüm?")
 - plan: the user wants to see or create their schedule ("bugün ne var?", "haftamı planla")
 - other: greetings, small talk or anything else
+Read the whole sentence, not single words. Asking whether something is healthy, good, bad, safe or right to do is a question,
+even when the user says "I" or names sleep, weight or steps ("protein tozunu uyumadan önce içmem sağlıklı mı?", "az uyuyunca
+kilo alır mıyım?"). It is data only when the answer is in the user's own records.
 topic: training, nutrition, recovery or general."""
 
 # niyet -> (graftaki düğüm, işi yapan ajan)
@@ -66,13 +70,31 @@ HEALTHISH = re.compile(r"sağlı|saglı|yararl|faydal|zararl|vitamin|mineral|tak
                        r"ibuprofen|majezik|arveles|nurofen|vermidon|grip|soğuk algınlığı|alkol|sigara|içsem|içmem|yesem")
 # "Kahve uykumu bozar mı?" gibi genel bilgi soruları kendi verisini sormak değildir
 GENERAL_Q = re.compile(r"bozar m|etkiler m|etkiler\b|faydal|yararl|zararl|iyi gelir|sorun olur|kullanmal|içmeli|"
-                       r"\biçmek|\biçsem|\byemek\b.*m[ıi]\b")
+                       r"\biçmek|\biçmem\b|\biçsem|\byemek\b.*m[ıi]\b")
 GREETING = re.compile(r"\b(merhaba|selam|günaydın|iyi akşamlar|naber|nasılsın|hey)\b")
 ABOUT = re.compile(r"\bne(ler)? yapabil\w*s[iu]n|\bkimsin|\bnesin\b|\bnasil (calisiyorsun|yardim)|"
                    r"\bkendin\w* (\w+ )?(bahse|anlat|tanit)")                                 # fold edilmiş metinde
 # "peki ya sabah?", "emin misin": önceki cevabın devamı olan kısa mesajlar
 FOLLOW_UP = re.compile(r"^(peki|ya|o zaman|neden|niye|nasil yani|hangisi|emin misin|devam|baska|tamam|olur|evet|hayir|yok|"
                        r"anladim|anlamadim|gercekten)\b(\W+\w+){0,6}\W*$|\bbenimki|^(\w+\W+){1,5}peki\W*$")
+# Kuralların tanıdığı kelimeler. Cümlede bunların dışında bir kelime varsa kural emin değildir, kararı dil modeli verir:
+# "protein tozunu uyumadan önce içmem sağlıklı mı" içinde uyku geçer ama uyku verisini sormaz.
+KNOWN = re.compile(
+    r"\d+|(bu|su|o|son|gecen|onceki|bir|iki|uc|dort|bes|alti|yedi|on|her|tum|butun|en|cok|az|daha|fazla|toplam|ortalama\w*|genel|"
+    r"ve|ile|ya|peki|de|da|ki|mi|mu|m[iu]y[dm]\w*|benim|bende|bana|kendi|su an|simdi|acaba|gore)|"
+    r"(bugun|dun|yarin|evvelsi|gece|gun|hafta|ay|sabah|ogle|aksam|gunduz|saat|dakika|pazar|pazartesi|sali|carsamba|persembe|"
+    r"cuma|cumartesi)(ki|m|n|u|i|a|e|de|da|den|dan|nin|nun|leri|lari|ler|lar|lerde|larda|un|in|dir|dur|sonu|lik|luk)*|"
+    r"(ne|neler|nasil|kac|kacti|kacta|kaci|hangi|nedir|neydi|kadar|zaman|durumda|var|yok|goster|soyle|listele|ozetle|yorumla|"
+    r"degerlendir|analiz|et|hesapla|gidiyor\w*|artiyor|azaliyor|dusuyor|yukseliyor|iyilesiyor|iyi|kotu|normal|yeterli|dusuk|"
+    r"yuksek|degisti|yaptim|yedim|ictim|aldim|attim|yaktim|yurudum|yurumusum|kostum|uyudum|uyumusum|kaldirdim|kaldiriyorum|"
+    r"kaldirabiliyorum|geliyor|geldi|gorebiliyorsun|goruyorsun|biliyorsun)|"
+    r"(uyku|uyk|adim|nabz|nabiz|kilo|agirlig|tarti|hrv|vo2|vo2max|mesafe|km|kilometre|kalori|aktif|enerji|egzersiz|antrenman|"
+    r"idman|spor|kardiyo|olcum|veri|skor|durum|protein|ogun|hareket|dinlenik|yurume|kat|merdiven|solunum)"
+    r"(m|n|i|u|y|a|e|s|l|r|d|t|k|g)*(im|um|in|un|lar|ler|leri|lari|lerim|larim|lerimi|larimi|imi|umu|mu|imiz|si|su|yum)*")
+# Kuralın önerdiği yol ile modelin okuduğu niyet uyuşuyor mu?
+AGREE = {"data": ("data",), "insight": ("data", "plan"), "meaning": ("question", "data"), "food": ("question", "plan"),
+         "plan": ("plan", "data"), "injury": ("checkin", "log", "action", "data", "other")}
+OWN_BODY = re.compile(r"\b\w+[iu]m\b")                # "dizim ağrıyor" kullanıcının kendisi; "diz ağrısı olanlar" değil
 QUESTION_MARK = re.compile(r"\?|\b(mı|mi|mu|mü)\b")
 
 
@@ -80,7 +102,35 @@ def found(intent: str, why: str, topic="general", want=None) -> dict:
     return {"intent": intent, "topic": topic, "want": want or {}, "trace": [f"Baş Koç: {why}"]}
 
 
+def sure(text: str) -> bool:
+    """Kurallar bu cümlenin her kelimesini tanıyor mu?"""
+    return all(KNOWN.fullmatch(w) for w in re.findall(r"\w+", fold(text)))
+
+
 def route(text: str, llm) -> dict:
+    """Kuralların önerdiği yol; kural cümleden emin değilse son sözü dil modeli söyler. Model kapalıysa kural geçerlidir."""
+    rule = by_rules(text, llm)
+    if rule is None:
+        return ask_model(text, rule_parser.lower(text), llm)
+    if llm.is_fake or rule["intent"] not in AGREE or sure(text) or rule["intent"] == "injury" and OWN_BODY.search(fold(text)):
+        return rule
+    try:
+        read = classify(text, llm)
+    except Exception:  # noqa: BLE001 - modele ulaşılamadı
+        return rule
+    if read.intent in AGREE[rule["intent"]]:
+        return rule
+    if read.intent in ("other", "data"):             # ne kural ne sınıf emin: araçlarını kullanan ajan cevaplasın
+        return talk("mesaj kurallara tam uymuyor", llm)
+    return ask_model(text, rule_parser.lower(text), llm, read)
+
+
+def classify(text: str, llm) -> Intent:
+    return llm.structured([{"role": "system", "content": PROMPT}, {"role": "user", "content": text}], Intent, num_predict=60)
+
+
+def by_rules(text: str, llm) -> dict | None:
+    """Hızlı kurallar; hiçbiri uymazsa None."""
     t, plain = rule_parser.lower(text), fold(text)
     if WHY.search(t) or CHANGES.search(plain):
         return found("why", "koçun kararları soruluyor; cevabı eylem kaydından veriyor.")
@@ -121,7 +171,7 @@ def route(text: str, llm) -> dict:
         return found("action", "koçun sorusuna cevap verildi; araçlarını kullanarak sürdürecek.")
     if FOLLOW_UP.search(plain) and len(db.chat_history(2)) > 1 and not llm.is_fake:
         return talk("önceki cevabın devamı soruluyor", llm)
-    return ask_model(text, t, general, llm)
+    return None
 
 
 def talk(why: str, llm) -> dict:
@@ -129,11 +179,11 @@ def talk(why: str, llm) -> dict:
     return found("other" if llm.is_fake else "ask", f"{why}; Baş Koç kendisi cevaplıyor.")
 
 
-def ask_model(text: str, t: str, general, llm) -> dict:
+def ask_model(text: str, t: str, llm, r: Intent | None = None) -> dict:
     """Kurallar yetmediyse dil modeli sınıflandırır; model yoksa rule_parser'daki basit kurallar."""
+    general = GENERAL_Q.search(t)
     try:
-        r = llm.structured([{"role": "system", "content": PROMPT}, {"role": "user", "content": text}], Intent,
-                           num_predict=60)
+        r = r or classify(text, llm)
     except Exception:  # noqa: BLE001 - modele ulaşılamadı
         r = Intent(**rule_parser.fake_Intent(text))
     intent, topic = r.intent, r.topic
