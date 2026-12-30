@@ -412,13 +412,17 @@ MORE = ["How can I fall asleep more easily?", "Why is warming up before exercise
         "How much salt per day is healthy?"]
 
 
+OWN = {"data": "How did I sleep this week?", "data2": "How did my sleep change this week?",
+       "data3": "Is my sleep getting better or worse?", "data4": "What was my average sleep this week?"}
+
+
 def data(s):
     """Kendi verisi: Veri ajanı ölçümleri MCP ile okur, sayıları kod hesaplar."""
     home(s)
     s.wait(3000)
     s.start()
     s.wait(700)
-    r = s.chat("How did I sleep this week?", hold=4600)
+    r = s.chat(OWN[s.name], hold=5200)
     s.need(re.search(r"\d", r) and "h" in r, "cevapta uyku süresi var")
 
 
@@ -506,6 +510,7 @@ def settings(s):
 
 
 SCENES = {"morning": morning, "calendar": calendar, "week": week, "walk": walk, "beans": beans, "data": data,
+          "data2": data, "data3": data, "data4": data,
           "health": health, "health2": health, "snack": snack, "learning": learning, "pain": pain, "settings": settings}
 
 
