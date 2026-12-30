@@ -1,0 +1,92 @@
+{
+ "scene": "health",
+ "ok": true,
+ "error": "",
+ "frames": 1097,
+ "seconds": 18.97,
+ "fps": 57.8,
+ "events": [
+  {
+   "t": 0.229,
+   "kind": "start"
+  },
+  {
+   "t": 1.531,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 1.874,
+   "kind": "typing",
+   "text": "How many hours of sleep does an adult need?"
+  },
+  {
+   "t": 4.55,
+   "kind": "sent",
+   "text": "How many hours of sleep does an adult need?"
+  },
+  {
+   "t": 10.388,
+   "kind": "answer"
+  },
+  {
+   "t": 12.097,
+   "kind": "shown",
+   "text": "Adults need to sleep 7 hours or more regularly every night. Note getting enough sleep can negatively affect your health. Since you want to increase your muscle mass, quality sleep is critical for your recovery process.\nSource: American Academy of Sleep Medicine and sports science studies"
+  },
+  {
+   "t": 12.13,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    400,
+    614,
+    600,
+    133.0
+   ]
+  },
+  {
+   "t": 18.633,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 2
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: mesajın türü 'question', konusu 'recovery'; işi Toparlanma ajanı devraldı.",
+     "ms": 270
+    },
+    {
+     "node": "question",
+     "text": "Toparlanma ajanı: bilgi tabanından 3 parça buldu (RAG) ve cevabı onlara dayandırdı.",
+     "ms": 4174
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 18.633,
+   "kind": "check",
+   "what": "kaynak yazıyor",
+   "ok": true
+  },
+  {
+   "t": 18.633,
+   "kind": "check",
+   "what": "cevap kısa",
+   "ok": true
+  },
+  {
+   "t": 18.936,
+   "kind": "end"
+  }
+ ]
+}

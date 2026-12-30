@@ -1,0 +1,88 @@
+{
+ "scene": "learning",
+ "ok": true,
+ "error": "",
+ "frames": 245,
+ "seconds": 20.21,
+ "fps": 12.1,
+ "events": [
+  {
+   "t": 0.254,
+   "kind": "start"
+  },
+  {
+   "t": 2.669,
+   "kind": "click",
+   "name": "all"
+  },
+  {
+   "t": 3.718,
+   "kind": "row",
+   "name": "first",
+   "n": 1,
+   "text": "I moved Full body A to Saturday 5 December 19:00\n4 December 07:00, undone"
+  },
+  {
+   "t": 3.745,
+   "kind": "row",
+   "name": "second",
+   "n": 1,
+   "text": "I moved Full body A to Saturday 12 December 19:00\n11 December 07:00, undone"
+  },
+  {
+   "t": 3.758,
+   "kind": "row",
+   "name": "after",
+   "n": 1,
+   "text": "I moved Full body A to Sunday 27 December 19:00\n25 December 07:00"
+  },
+  {
+   "t": 5.887,
+   "kind": "box",
+   "name": "first",
+   "box": [
+    122,
+    520.3,
+    345.3,
+    79.9
+   ]
+  },
+  {
+   "t": 5.897,
+   "kind": "box",
+   "name": "second",
+   "box": [
+    122,
+    282.7,
+    345.3,
+    79.9
+   ]
+  },
+  {
+   "t": 12.053,
+   "kind": "box",
+   "name": "rule",
+   "box": [
+    553.3,
+    152.9,
+    283.3,
+    21
+   ]
+  },
+  {
+   "t": 16.106,
+   "kind": "box",
+   "name": "after",
+   "box": [
+    122,
+    468.5,
+    345.3,
+    79.9
+   ]
+  },
+  {
+   "t": 20.213,
+   "kind": "end"
+  }
+ ]
+}
