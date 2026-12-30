@@ -29,7 +29,13 @@ accounts.init()
 if job == "hazirla":
     from wellcrew.llm import get_llm
     from wellcrew.services import sample
+    from wellcrew.toolbox import get_toolbox
     from wellcrew.web import auth
+    # Geçmiş günler hızlı olsun diye araçları doğrudan çağırır (sample.py). Bugünün sabah kontrolü ise sitedeki gibi
+    # MCP sunucuları üzerinden çalışsın: videoda gösterilen iş bu.
+    direct = sample.head_coach.morning
+    sample.head_coach.morning = lambda day, tb, llm, force: direct(day, tb if llm.is_fake and os.getenv("WELLCREW_FAKE_LLM") != "1"
+                                                                   or str(day) != "2026-12-30" else get_toolbox(), llm, force)
     accounts.invite("demo@example.com")
     user = accounts.create_user("demo@example.com", "demo", "Deniz Demo")
     accounts.give_consent(user["id"])
