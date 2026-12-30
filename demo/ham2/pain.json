@@ -1,0 +1,76 @@
+{
+ "scene": "pain",
+ "ok": true,
+ "error": "",
+ "frames": 502,
+ "seconds": 10.93,
+ "fps": 45.9,
+ "events": [
+  {
+   "t": 0.233,
+   "kind": "start"
+  },
+  {
+   "t": 1.614,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 1.979,
+   "kind": "typing",
+   "text": "I have chest pain"
+  },
+  {
+   "t": 3.409,
+   "kind": "sent",
+   "text": "I have chest pain"
+  },
+  {
+   "t": 4.271,
+   "kind": "answer"
+  },
+  {
+   "t": 5.99,
+   "kind": "shown",
+   "text": "What you describe (chest pain or pressure) can be a serious warning sign. Please stop training right away and rest. If it doesn't pass, gets worse or is severe, call 112 right away. WellCrew does not make diagnoses. I cancelled today's workouts; when you feel well you can undo it in the 'What the coach did' list."
+  },
+  {
+   "t": 6.022,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    660,
+    614,
+    600,
+    135
+   ]
+  },
+  {
+   "t": 10.624,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): ACİL İŞARET: göğüs ağrısı ya da baskısı.",
+     "ms": 2
+    },
+    {
+     "node": "emergency",
+     "text": "Güvenlik denetçisi diğer ajanları durdurdu; bugünkü 1 antrenmanı iptal etti.",
+     "ms": 15
+    }
+   ]
+  },
+  {
+   "t": 10.624,
+   "kind": "check",
+   "what": "112 yazıyor",
+   "ok": true
+  },
+  {
+   "t": 10.932,
+   "kind": "end"
+  }
+ ]
+}

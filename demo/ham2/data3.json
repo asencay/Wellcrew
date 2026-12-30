@@ -1,0 +1,91 @@
+{
+ "scene": "data3",
+ "ok": true,
+ "error": "",
+ "frames": 801,
+ "seconds": 17.85,
+ "fps": 44.9,
+ "events": [
+  {
+   "t": 0.23,
+   "kind": "start"
+  },
+  {
+   "t": 1.595,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 1.938,
+   "kind": "typing",
+   "text": "Is my sleep getting better or worse?"
+  },
+  {
+   "t": 4.204,
+   "kind": "sent",
+   "text": "Is my sleep getting better or worse?"
+  },
+  {
+   "t": 10.603,
+   "kind": "answer"
+  },
+  {
+   "t": 12.308,
+   "kind": "shown",
+   "text": "No, unfortunately your sleep is getting worse. While your average sleep over the last 7 days was 6h 35min, it was at 7h 30min in the previous 7 days. Last night you only managed to sleep 5h 30min, which is quite low compared to your daily goal of 8h. Additionally, your sleep duration over the last 7 days has decreased by 55min compared to the previous period. You could try turning off electronic devices at least 30min before going to bed.\nSource: CDC, About sleep"
+  },
+  {
+   "t": 12.331,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    660,
+    614,
+    600,
+    214.0
+   ]
+  },
+  {
+   "t": 17.533,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 2
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: kendi verisi için yorum istiyor; Veri ajanı bütün veriyi topluyor.",
+     "ms": 231
+    },
+    {
+     "node": "insight",
+     "text": "Veri ajanı: son 90 günün bütün verisini MCP ile okudu, eğilimleri kodla hesapladı (odak: Uyku).",
+     "ms": 4456
+    },
+    {
+     "node": "insight",
+     "text": "Baş Koç: yorumu dil modeli yazdı, sayılar kontrolden geçti.",
+     "ms": 4456
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 17.533,
+   "kind": "check",
+   "what": "cevapta uyku süresi var",
+   "ok": true
+  },
+  {
+   "t": 17.838,
+   "kind": "end"
+  }
+ ]
+}

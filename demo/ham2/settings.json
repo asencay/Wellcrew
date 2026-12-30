@@ -1,0 +1,58 @@
+{
+ "scene": "settings",
+ "ok": true,
+ "error": "",
+ "frames": 140,
+ "seconds": 12.93,
+ "fps": 10.8,
+ "events": [
+  {
+   "t": 0.256,
+   "kind": "start"
+  },
+  {
+   "t": 1.255,
+   "kind": "box",
+   "name": "toggle",
+   "box": [
+    988,
+    673.4,
+    876,
+    75.0
+   ]
+  },
+  {
+   "t": 6.4,
+   "kind": "click",
+   "name": "account"
+  },
+  {
+   "t": 8.126,
+   "kind": "buttons",
+   "items": [
+    "TR",
+    "Profile",
+    "Account",
+    "Sign out",
+    "Setup",
+    "Remove the file",
+    "Delete my data"
+   ]
+  },
+  {
+   "t": 8.134,
+   "kind": "box",
+   "name": "delete",
+   "box": [
+    988,
+    352.7,
+    147,
+    44
+   ]
+  },
+  {
+   "t": 12.934,
+   "kind": "end"
+  }
+ ]
+}

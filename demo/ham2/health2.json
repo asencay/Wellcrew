@@ -1,0 +1,92 @@
+{
+ "scene": "health2",
+ "ok": true,
+ "error": "",
+ "frames": 883,
+ "seconds": 19.43,
+ "fps": 45.4,
+ "events": [
+  {
+   "t": 0.22,
+   "kind": "start"
+  },
+  {
+   "t": 1.618,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 1.977,
+   "kind": "typing",
+   "text": "How can I fall asleep more easily?"
+  },
+  {
+   "t": 4.23,
+   "kind": "sent",
+   "text": "How can I fall asleep more easily?"
+  },
+  {
+   "t": 10.86,
+   "kind": "answer"
+  },
+  {
+   "t": 12.593,
+   "kind": "shown",
+   "text": "You can fall asleep more easily by turning off your electronic devices at least 30 min before bed and keeping your room cool and quiet. Also, avoiding caffeine consumption in the afternoon or evening and not eating heavy meals right before bed will make the process easier. Thanks to these habits, you can improve your sleep quality and better achieve that deep rest needed for muscle growth.\nSource: CDC, About sleep"
+  },
+  {
+   "t": 12.618,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    660,
+    614,
+    600,
+    187.0
+   ]
+  },
+  {
+   "t": 19.121,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 2
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: mesajın türü 'question', konusu 'recovery'; işi Toparlanma ajanı devraldı.",
+     "ms": 268
+    },
+    {
+     "node": "question",
+     "text": "Toparlanma ajanı: bilgi tabanından 3 parça buldu (RAG) ve cevabı onlara dayandırdı.",
+     "ms": 5068
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 19.121,
+   "kind": "check",
+   "what": "kaynak yazıyor",
+   "ok": true
+  },
+  {
+   "t": 19.121,
+   "kind": "check",
+   "what": "cevap kısa",
+   "ok": true
+  },
+  {
+   "t": 19.423,
+   "kind": "end"
+  }
+ ]
+}
