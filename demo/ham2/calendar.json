@@ -1,0 +1,70 @@
+{
+ "scene": "calendar",
+ "ok": true,
+ "error": "",
+ "frames": 324,
+ "seconds": 16.86,
+ "fps": 19.2,
+ "events": [
+  {
+   "t": 0.256,
+   "kind": "start"
+  },
+  {
+   "t": 2.928,
+   "kind": "click",
+   "name": "show"
+  },
+  {
+   "t": 6.08,
+   "kind": "box",
+   "name": "undo",
+   "box": [
+    1584,
+    276.4,
+    78,
+    44
+   ]
+  },
+  {
+   "t": 8.361,
+   "kind": "click",
+   "name": "undo"
+  },
+  {
+   "t": 10.16,
+   "kind": "reasons",
+   "items": [
+    "I feel fine",
+    "Time doesn't suit me",
+    "Other"
+   ]
+  },
+  {
+   "t": 10.168,
+   "kind": "box",
+   "name": "reasons",
+   "box": [
+    1574,
+    276.4,
+    84,
+    36
+   ]
+  },
+  {
+   "t": 12.261,
+   "kind": "click",
+   "name": "reason"
+  },
+  {
+   "t": 16.555,
+   "kind": "check",
+   "what": "geri alındı",
+   "ok": true
+  },
+  {
+   "t": 16.858,
+   "kind": "end"
+  }
+ ]
+}

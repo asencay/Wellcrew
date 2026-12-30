@@ -1,0 +1,152 @@
+{
+ "scene": "walk",
+ "ok": true,
+ "error": "",
+ "frames": 761,
+ "seconds": 20.69,
+ "fps": 36.8,
+ "events": [
+  {
+   "t": 0.226,
+   "kind": "start"
+  },
+  {
+   "t": 1.613,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 1.959,
+   "kind": "typing",
+   "text": "Move tomorrow's walk to Friday"
+  },
+  {
+   "t": 4.0,
+   "kind": "sent",
+   "text": "Move tomorrow's walk to Friday"
+  },
+  {
+   "t": 7.463,
+   "kind": "answer"
+  },
+  {
+   "t": 9.166,
+   "kind": "shown",
+   "text": "All set, I've scheduled your brisk walk for Friday, January 1st at 17:00."
+  },
+  {
+   "t": 9.19,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    660,
+    614,
+    600,
+    63
+   ]
+  },
+  {
+   "t": 12.793,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 236
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: mesajın türü 'action', konusu 'training'; işi Baş Koç devraldı.",
+     "ms": 234
+    },
+    {
+     "node": "agent",
+     "text": "Baş Koç: düşündü ve araç seçti: read_calendar.",
+     "ms": 372
+    },
+    {
+     "node": "tools",
+     "text": "Araç read_calendar(end_day=2026-12-31, start_day=2026-12-31): 3 etkinlik",
+     "ms": 11
+    },
+    {
+     "node": "agent",
+     "text": "Baş Koç: düşündü ve araç seçti: find_free_time.",
+     "ms": 349
+    },
+    {
+     "node": "tools",
+     "text": "Araç find_free_time(day=2027-01-02, minutes=40): Error: The user wants it on Friday 2027-01-01. Use that date.",
+     "ms": 2
+    },
+    {
+     "node": "agent",
+     "text": "Baş Koç: düşündü ve araç seçti: find_free_time.",
+     "ms": 309
+    },
+    {
+     "node": "tools",
+     "text": "Araç find_free_time(day=2027-01-01, minutes=40): 17:00, 16:30, 19:30, 16:00, 20:00",
+     "ms": 8
+    },
+    {
+     "node": "agent",
+     "text": "Baş Koç: düşündü ve araç seçti: move_workout.",
+     "ms": 382
+    },
+    {
+     "node": "tools",
+     "text": "Araç move_workout(event_id=77a1334b17d941ca88d3c5f823a75e1e, new_start=2027-01-01T17:00): Done: Tempolu yürüyüş ya da hafif koşu antrenmanını 1 Ocak Cuma 17:00 saatine taşıdım",
+     "ms": 21
+    },
+    {
+     "node": "agent",
+     "text": "Baş Koç: 2 hatırayı ve araçların sonucunu okuyup cevabı yazdı.",
+     "ms": 409
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 12.796,
+   "kind": "check",
+   "what": "yürüyüş cumaya taşındı",
+   "ok": true
+  },
+  {
+   "t": 12.796,
+   "kind": "check",
+   "what": "cevap cumayı söylüyor",
+   "ok": true
+  },
+  {
+   "t": 13.955,
+   "kind": "click",
+   "name": "calendar"
+  },
+  {
+   "t": 14.227,
+   "kind": "calendar"
+  },
+  {
+   "t": 16.985,
+   "kind": "box",
+   "name": "friday",
+   "box": [
+    877.7,
+    630.2,
+    183.4,
+    32
+   ]
+  },
+  {
+   "t": 20.689,
+   "kind": "end"
+  }
+ ]
+}
