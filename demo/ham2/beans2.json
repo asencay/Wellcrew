@@ -1,0 +1,166 @@
+{
+ "scene": "beans",
+ "ok": true,
+ "error": "",
+ "frames": 941,
+ "seconds": 20.42,
+ "fps": 46.1,
+ "events": [
+  {
+   "t": 0.226,
+   "kind": "start"
+  },
+  {
+   "t": 0.226,
+   "kind": "menu_before",
+   "text": "Today's menu\nBreakfast\nOats with kefir and strawberries\nLunch\nChicken pasta\nSnack\nRoasted chickpeas and an apple\nDinner\nGreen beans with beef and bulgur\n\n2,970 kcal · 158 g protein"
+  },
+  {
+   "t": 0.266,
+   "kind": "box",
+   "name": "dinner",
+   "box": [
+    1610,
+    296.4,
+    264,
+    57
+   ]
+  },
+  {
+   "t": 3.138,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 3.47,
+   "kind": "typing",
+   "text": "I don't like green beans. Please remember that."
+  },
+  {
+   "t": 6.387,
+   "kind": "sent",
+   "text": "I don't like green beans. Please remember that."
+  },
+  {
+   "t": 9.3,
+   "kind": "answer"
+  },
+  {
+   "t": 11.005,
+   "kind": "shown",
+   "text": "thought\nGot it, I've removed green beans with meat from the menu and won't suggest them to you anymore. We're continuing with chicken sauté and bulgur for dinner."
+  },
+  {
+   "t": 11.015,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    660,
+    614,
+    600,
+    112
+   ]
+  },
+  {
+   "t": 11.618,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 3
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: kullanıcı bir iş istiyor; araçlarını kullanacak.",
+     "ms": 1
+    },
+    {
+     "node": "agent",
+     "text": "Baş Koç: düşündü ve araç seçti: change_menu, remember.",
+     "ms": 618
+    },
+    {
+     "node": "tools",
+     "text": "Araç change_menu(day=2026-12-30, dish=Etli nohut yemeği ve bulgur, meal=dinner): Error: No such dish for this meal. Dishes you can offer for dinner: Izgara köfte, fırın patates ve salata, Kuru fasulye, pilav ve yoğurt, Fırında somon ve sebze",
+     "ms": 439
+    },
+    {
+     "node": "tools",
+     "text": "Araç remember(fact=Etli taze fasulye yemiyorsun.): Saved. New planning rule: 'etli taze fasulye' içeren yemekleri menüye koyma. Done: Sevmediğin yemeklerin yerine bunları koydum: 30 Aralık Çarşamba akşam Tavuk s",
+     "ms": 439
+    },
+    {
+     "node": "agent",
+     "text": "Baş Koç: 4 hatırayı ve araçların sonucunu okuyup cevabı yazdı.",
+     "ms": 502
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 11.628,
+   "kind": "menu_after",
+   "text": "Today's menu\nBreakfast\nOats with kefir and strawberries\nLunch\nChicken pasta\nSnack\nRoasted chickpeas and an apple\nDinner\nSautéed chicken and bulgur\n\n2,889 kcal · 179 g protein"
+  },
+  {
+   "t": 11.648,
+   "kind": "box",
+   "name": "dinner2",
+   "box": [
+    1610,
+    296.4,
+    264,
+    57
+   ]
+  },
+  {
+   "t": 16.46,
+   "kind": "box",
+   "name": "dinner3",
+   "box": [
+    1610,
+    -32.6,
+    264,
+    57
+   ]
+  },
+  {
+   "t": 16.486,
+   "kind": "box",
+   "name": "knows",
+   "box": [
+    1588,
+    640.3,
+    308,
+    233.4
+   ]
+  },
+  {
+   "t": 16.49,
+   "kind": "knows",
+   "text": "What the coach knows\nNo workouts on Saturday\nNo green beans with meat\nPlays football on Wednesday evenings\nYou don't eat green beans with meat"
+  },
+  {
+   "t": 16.49,
+   "kind": "check",
+   "what": "akşam yemeği değişti",
+   "ok": true
+  },
+  {
+   "t": 16.493,
+   "kind": "check",
+   "what": "koçun bildiklerinde var",
+   "ok": true
+  },
+  {
+   "t": 20.396,
+   "kind": "end"
+  }
+ ]
+}
