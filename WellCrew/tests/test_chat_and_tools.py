@@ -1,7 +1,7 @@
 from langchain_core.messages import AIMessage
 
 from wellcrew import catalog, config, db
-from wellcrew.agents import assistant, checks, head_coach, knowledge, nutrition
+from wellcrew.agents import assistant, checks, head_coach, knowledge, nutrition, router
 from wellcrew.evaluation import natural_chat
 from wellcrew.llm import FakeLLM
 from wellcrew.services import demo_data
@@ -196,6 +196,26 @@ def test_general_sleep_question_is_not_a_data_question(tb, llm):
     s = head_coach.chat("Bu hafta nasıl uyudum?", tb, llm)
     assert s["intent"] == "insight"            # kendi verisi + yorum: Veri ajanının kesin cevabı ve eğilim
     assert s["reply"].startswith("Bu hafta") and "önceki 7 güne göre" in s["reply"]
+    # "uyumadan önce" kendi uykusunu sormak değildir (30 Aralık 2026)
+    s = head_coach.chat("Protein tozunu uyumadan önce içmem sağlıklı mıdır?", tb, llm)
+    assert s["intent"] == "question" and "Dün gece" not in s["reply"]
+
+    class Reads(FakeLLM):                      # kural cümlenin her kelimesini tanımıyorsa kararı dil modeli verir
+        is_fake, says, asked = False, "question", 0
+
+        def structured(self, messages, schema, **k):
+            self.asked += 1
+            return schema(intent=self.says, topic="recovery")
+
+    model = Reads()
+    for text in ("yatakta telefona bakmam uykumu bozuyor olabilir mi", "babamın nabzı 95 bu yüksek mi",
+                 "her gün 10 bin adım atmam şart mı", "diz ağrısı olanlar koşabilir mi"):
+        assert router.route(text, model)["intent"] == "question", text
+    assert model.asked == 4
+    assert router.route("dün gece kaç saat uyudum", model)["intent"] == "data" and model.asked == 4      # kural emin
+    assert router.route("dizim ağrıyor", model)["intent"] == "injury" and model.asked == 4
+    model.says = "data"                        # model de "kendi verisi" diyorsa kuralın bulduğu ölçüm kullanılır
+    assert router.route("en az uyuduğum gece hangisiydi", model)["intent"] == "data"
 
 
 def test_model_offline_says_so_instead_of_unrelated_text(tb, llm):
