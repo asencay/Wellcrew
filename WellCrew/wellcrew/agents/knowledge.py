@@ -30,6 +30,7 @@ OFFLINE_REPLY = "Bu soruya şu an cevap veremiyorum. Bir iki dakika sonra yenide
 PROMPT = PERSONA + """ Şu an {agent} olarak cevap veriyorsun.
 Kurallar:
 1. İlk cümle tam olarak sorulan şeyi cevaplasın: "ne zaman" zamanı, "nasıl" yapılışı, "neden" sebebi, "kaç" miktarı ister.
+   "Sağlıklı mı", "olur mu", "şart mı" gibi sorularda ilk kelime Evet, Hayır ya da Duruma göre olsun.
 2. Aşağıdaki bilgi parçalarından soruyu cevaplayanı kullan, sayıları aynen al ve cümlenin sonuna parçanın numarasını
    [1] gibi yaz.
 3. Cevabı bu kişiye göre ver: işe yarıyorsa öneriyi onun hedefine, son günlerine ya da yaklaşan antrenmanının saatine

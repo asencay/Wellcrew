@@ -214,8 +214,9 @@ def test_general_sleep_question_is_not_a_data_question(tb, llm):
     assert model.asked == 4
     assert router.route("dün gece kaç saat uyudum", model)["intent"] == "data" and model.asked == 4      # kural emin
     assert router.route("dizim ağrıyor", model)["intent"] == "injury" and model.asked == 4
-    model.says = "data"                        # model de "kendi verisi" diyorsa kuralın bulduğu ölçüm kullanılır
-    assert router.route("en az uyuduğum gece hangisiydi", model)["intent"] == "data"
+    model.says = "data"                        # kendi verisi ama hazır cümleye uymuyor: bütün veri okunup cevaplanır
+    r = router.route("en az uyuduğum gece hangisiydi", model)
+    assert r["intent"] == "insight" and r["want"]["metrics"] == ["sleep_hours"]
 
 
 def test_model_offline_says_so_instead_of_unrelated_text(tb, llm):
