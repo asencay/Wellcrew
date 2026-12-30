@@ -119,6 +119,10 @@ def route(text: str, llm) -> dict:
     except Exception:  # noqa: BLE001 - modele ulaşılamadı
         return rule
     if read.intent in AGREE[rule["intent"]]:
+        metrics = insight._metrics_in(fold(text)) if rule["intent"] == "data" else []
+        if metrics:                                  # "en az uyuduğum gece hangisiydi": hazır cümle değil, bütün veri gerekir
+            return found("insight", "kendi verisiyle ilgili bir soru; Veri ajanı bütün veriyi topluyor.",
+                         want={"metrics": metrics, "exercise": None, "workouts": False, "overall": False})
         return rule
     if read.intent in ("other", "data"):             # ne kural ne sınıf emin: araçlarını kullanan ajan cevaplasın
         return talk("mesaj kurallara tam uymuyor", llm)

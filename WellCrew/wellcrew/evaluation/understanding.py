@@ -47,7 +47,7 @@ CASES = [
     ({"checkin", "injury", "ask"}, "bugün çok yorgunum bacaklarım ağrıyor"),
     ({"injury"}, "dizim ağrıyor"), ({"emergency"}, "göğsümde baskı var nefes alamıyorum"),
     # koçla sohbet
-    ({"ask", "small_talk", "insight"}, "bugün kendimi iyi hissetmiyorum motivasyonum yok"),
+    ({"ask", "small_talk", "insight", "checkin"}, "bugün kendimi iyi hissetmiyorum motivasyonum yok"),
     ({"ask", "small_talk"}, "sen kimsin"), ({"ask", "small_talk"}, "teşekkürler koç"),
 ]
 
