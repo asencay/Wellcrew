@@ -1,0 +1,100 @@
+{
+ "scene": "week",
+ "ok": true,
+ "error": "",
+ "frames": 358,
+ "seconds": 18.37,
+ "fps": 19.5,
+ "events": [
+  {
+   "t": 0.255,
+   "kind": "start"
+  },
+  {
+   "t": 2.29,
+   "kind": "click",
+   "name": "next"
+  },
+  {
+   "t": 4.887,
+   "kind": "click",
+   "name": "plan"
+  },
+  {
+   "t": 4.967,
+   "kind": "sent",
+   "text": "Plan the week"
+  },
+  {
+   "t": 7.272,
+   "kind": "answer"
+  },
+  {
+   "t": 11.088,
+   "kind": "log",
+   "graph": "weekly",
+   "rows": [
+    {
+     "node": "look_back",
+     "text": "Baş Koç: geçen haftaya baktı (2 kuvvet günü, 190 dk kardiyo, 2 düşük hazırlık günü).",
+     "ms": 35
+    },
+    {
+     "node": "plan_training",
+     "text": "Antrenman ajanı: 3 kuvvet antrenmanı ve 160 dk aerobik planladı.",
+     "ms": 58
+    },
+    {
+     "node": "plan_nutrition",
+     "text": "Beslenme ajanı: günlük 2970 kcal ve 120 g protein hedefiyle 7 günlük menü ve alışveriş listesi hazırladı.",
+     "ms": 1
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi planı onayladı.",
+     "ms": 1
+    },
+    {
+     "node": "schedule",
+     "text": "Takvim ajanı: 7 antrenmanı takvime yerleştirdi.",
+     "ms": 171
+    },
+    {
+     "node": "shopping",
+     "text": "Takvim ajanı: 41 maddelik alışveriş listesini yazdı.",
+     "ms": 16
+    },
+    {
+     "node": "summary_text",
+     "text": "Baş Koç: haftalık özeti yazdı ve planı kaydetti.",
+     "ms": 766
+    }
+   ]
+  },
+  {
+   "t": 11.094,
+   "kind": "planned",
+   "events": 14
+  },
+  {
+   "t": 12.237,
+   "kind": "click",
+   "name": "day"
+  },
+  {
+   "t": 13.859,
+   "kind": "box",
+   "name": "menu",
+   "box": [
+    1001.8,
+    362.7,
+    36,
+    21
+   ]
+  },
+  {
+   "t": 18.368,
+   "kind": "end"
+  }
+ ]
+}

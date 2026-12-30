@@ -1,0 +1,161 @@
+{
+ "scene": "morning",
+ "ok": true,
+ "error": "",
+ "frames": 1051,
+ "seconds": 18.61,
+ "fps": 56.5,
+ "events": [
+  {
+   "t": 0.249,
+   "kind": "start"
+  },
+  {
+   "t": 0.647,
+   "kind": "home"
+  },
+  {
+   "t": 4.849,
+   "kind": "log",
+   "graph": "morning",
+   "rows": [
+    {
+     "node": "measure",
+     "text": "Toparlanma ajanı: hazırlık skoru 23 (eşik 45), üst üste düşük gün: 1.",
+     "ms": 9
+    },
+    {
+     "node": "decide",
+     "text": "Baş Koç: karar: ağır antrenmanı taşı.",
+     "ms": 3
+    },
+    {
+     "node": "act",
+     "text": "Takvim ajanı: 2 değişiklik yaptı (MCP takvim araçlarıyla).",
+     "ms": 38
+    },
+    {
+     "node": "check",
+     "text": "Güvenlik denetçisi: sonucu kontrol etti, 0 uyarı.",
+     "ms": 1
+    },
+    {
+     "node": "notify",
+     "text": "Baş Koç: bildirimi yazdı.",
+     "ms": 752
+    }
+   ]
+  },
+  {
+   "t": 4.896,
+   "kind": "box",
+   "name": "dial",
+   "box": [
+    540,
+    210,
+    320,
+    320
+   ]
+  },
+  {
+   "t": 4.913,
+   "kind": "box",
+   "name": "message",
+   "box": [
+    400,
+    548,
+    600,
+    93.8
+   ]
+  },
+  {
+   "t": 4.923,
+   "kind": "box",
+   "name": "pill",
+   "box": [
+    517.5,
+    655.8,
+    365,
+    60
+   ]
+  },
+  {
+   "t": 4.926,
+   "kind": "text",
+   "text": "Your resting heart rate is above your normal. I moved Full body B to tomorrow 19:00. I added a 30-minute light session for today 18:00."
+  },
+  {
+   "t": 4.926,
+   "kind": "check",
+   "what": "ana sayfada taşıma yazıyor",
+   "ok": true
+  },
+  {
+   "t": 10.781,
+   "kind": "click",
+   "name": "chip"
+  },
+  {
+   "t": 10.88,
+   "kind": "sent",
+   "text": "Why did you move it?"
+  },
+  {
+   "t": 11.335,
+   "kind": "answer"
+  },
+  {
+   "t": 13.044,
+   "kind": "shown",
+   "text": "Your readiness score is low (23/100). Your HRV is 37 ms today, below your 30-day average of 55 ms. Resting heart rate 66, higher than your average of 57. Sleep 5 h 30 min (under 7 hours). That's why I moved Full body B to tomorrow 19:00. Also: I added a 30-minute light session for today 18:00 (on a low-readiness day, light movement helps recovery more than just sitting). If you don't like it, “Undo” on the home page brings the old plan back."
+  },
+  {
+   "t": 13.075,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    400,
+    614,
+    600,
+    189
+   ]
+  },
+  {
+   "t": 18.278,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 2
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: koçun kararları soruluyor; cevabı eylem kaydından veriyor.",
+     "ms": 1
+    },
+    {
+     "node": "why",
+     "text": "Baş Koç: son kararının gerekçesini eylem kaydından okudu (sayılar ölçümlerden, kodla).",
+     "ms": 4
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 18.278,
+   "kind": "check",
+   "what": "gerekçede skor var",
+   "ok": true
+  },
+  {
+   "t": 18.579,
+   "kind": "end"
+  }
+ ]
+}
