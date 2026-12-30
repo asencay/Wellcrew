@@ -22,7 +22,7 @@ from ..catalog import MEAL_SLOTS
 from ..clock import nice_time
 from ..llm import text_of
 from ..rag import get_kb
-from ..rule_parser import coming_day, fold
+from ..rule_parser import coming_day, fold, target_day
 from ..services import learning, plan_edits
 from . import log_agent, recovery, training
 from .calendar_agent import CalendarAgent, minutes_of, name_of
@@ -136,6 +136,12 @@ class Tools:
         if asked and asked > self.today and not (days[0] <= f"{asked}" <= until if until else f"{asked}" in days):
             raise ValueError(f"The user means {asked:%A} {asked}. Use that date.")
 
+    def check_target(self, day: str) -> None:
+        """"Yarınki yürüyüşümü cumaya al": boş saat aranan ve etkinliğin konduğu gün, kullanıcının istediği gün olmalı."""
+        target = target_day(self.text, self.today)
+        if target and target > self.today and day != f"{target}":
+            raise ValueError(f"The user wants it on {target:%A} {target}. Use that date.")
+
     def did(self, action_id: int, summary: str) -> str:
         self.actions.append((action_id, summary))
         return "Done: " + summary
@@ -161,6 +167,7 @@ class Tools:
         def find_free_time(day: str, minutes: int = 60, near_hour: int = 0) -> list[str] | str:
             """Free start times on a day (YYYY-MM-DD) for a session of this length, best ones first.
             near_hour: the hour the user wants, like 9 for "in the morning"; 0 if they did not say."""
+            self.check_target(day)
             when, agreed = date.fromisoformat(day), self.agreed if self.agreed and self.agreed["day"] == day else None
             hour = near_hour or (agreed or {}).get("hour") or int(db.get_profile()["preferred_hour"])
             free = cal.free_slots(when, minutes, learning.constraints(learned=not agreed), hour)[:5]
@@ -177,6 +184,8 @@ class Tools:
             event = self.workout(event_id)
             start = self.check_time(new_start, minutes_of(event), event_id)
             self.check_day(event["start"][:10], start[:10])
+            if start[:10] != event["start"][:10]:                    # yalnız saati değişiyorsa gün sorulmaz
+                self.check_target(start[:10])
             summary = f"{name_of(event)} antrenmanını {nice_time(start)} saatine taşıdım"
             return self.did(cal.move(event, start, summary, "Sohbette sen istedin."), summary)
 
@@ -207,6 +216,7 @@ class Tools:
             minutes = minutes or (int(profile["session_minutes"]) if key else 30)
             start = self.check_time(start, minutes)
             self.check_day(start[:10])
+            self.check_target(start[:10])
             if key:
                 kind, intensity, heavy = "training", "normal", catalog.SESSIONS[key]["heavy"]
                 exercises = training.exercises_of(key, profile, learning.constraints(), self.tb)

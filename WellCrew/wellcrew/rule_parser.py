@@ -60,6 +60,27 @@ def coming_day(text: str, today: date) -> date | None:
     return None
 
 
+DAY = re.compile(r"\b(bugun|yarin|pazartesi|sali|carsamba|persembe|cumartesi|cuma|pazar)(\w*)"
+                 r"(?:\s+(?:gun|sabah|ogle|aksam|gece)(\w*))?(?!\w*\s+(?:kadar|degil))")
+
+
+def target_day(text: str, today: date) -> date | None:
+    """Bir işin alınacağı gün: 'yarınki yürüyüşümü cuma gününe al' -> cuma. Emin olunamazsa None."""
+    t, to, source, named = fold(text), set(), set(), set()
+    for m in DAY.finditer(t):
+        name, ending, second = m[1], m[2], m[3] or ""
+        named.add(name)
+        if re.match(r"ki|[dt][ae]", ending) or re.match(r"ku|unde|[dt][ae]", second):      # "yarınki", "cuma günkü"
+            source.add(name)
+        elif re.fullmatch(r"y?[ae]", ending) or re.search(r"[ae]$", second):               # "cumaya", "cuma gününe"
+            to.add(name)
+    if not to and len(named) == 2 and len(source) == 1:                                    # "yarınki yürüyüşü cuma 8'e al"
+        to = named - source
+    if len(to) != 1 or named - to != source or re.search(r"\b(baska|farkli)|haftaya|hafta(ki)?\b", t):
+        return None                                                                        # birden çok gün ya da iş var
+    return coming_day(to.pop(), today)
+
+
 def day_offset(t: str) -> int:
     if re.search(r"önceki gün|evvelsi gün|dünden önce", t):
         return -2

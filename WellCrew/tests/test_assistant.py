@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from wellcrew import clock, db, memory
+from wellcrew import clock, db, memory, rule_parser
 from wellcrew.agents import assistant, head_coach, router
 from wellcrew.evaluation import agent_tasks
 from wellcrew.llm import FakeLLM
@@ -117,6 +117,33 @@ def test_time_check_looks_at_the_whole_session(tb, workout):
         tools.check_day(f"{day + timedelta(days=1)}")
     tools.text = f"{name} maçım var, başka güne koy"
     tools.check_day(f"{day + timedelta(days=1)}")
+
+    # İki gün geçiyorsa istenen gün bulunur: "yarınki yürüyüşümü cumaya al" -> cuma (30 Aralık 2026 çarşambadır)
+    for text, wanted in {
+        "yarınki tempolu yürüyüşümü cuma gününe alır mısın ?": "2027-01-01",
+        "Yarınki yürüyüşümü cuma akşam 8'e al": "2027-01-01",
+        "Cuma günkü antrenmanımı cumartesi 16:00'ya taşı": "2027-01-02",
+        "Pazardan pazartesiye al": "2027-01-04",
+        "Antrenmanımı cuma akşamına kaydır": "2027-01-01",
+        "Perşembe antrenmanımı bir gün ertele": None,
+        "Cuma gününde olan antrenmanımı bir gün ertele": None,
+        "Cuma olmaz, başka bir güne al": None,
+        "Cumaya kadar antrenman koyma": None,
+        "Pazartesi ve salıya yürüyüş ekle": None,                                    # iki gün birden
+        "Cumaya yürüyüş ekle, pazar antrenmanımı 17:00'ye al": None,                 # iki ayrı iş
+        "Yarınki yürüyüşü haftaya cumaya al": None,
+    }.items():
+        found = rule_parser.target_day(text, date(2026, 12, 30))
+        assert (found and str(found)) == wanted, text
+    old = date.fromisoformat(workout["start"][:10])
+    day = next(d for d in (clock.today() + timedelta(days=i) for i in range(2, 7)) if d != old)
+    was, wanted = (clock.WEEKDAYS[d.weekday()].lower() for d in (old, day))
+    tools.text = f"{was} günkü antrenmanımı {wanted} gününe alır mısın?"
+    for name, args in (("find_free_time", {"day": f"{day + timedelta(days=1)}"}),
+                       ("move_workout", {"event_id": workout["id"], "new_start": f"{day + timedelta(days=1)}T06:00"})):
+        with pytest.raises(ValueError, match=f"{day}. Use that date"):
+            tools.by_name[name].invoke(args)
+    tools.by_name["find_free_time"].invoke({"day": f"{day}"})
 
 
 def test_free_time_follows_the_users_rules_and_says_when_a_rule_blocks_the_day(tb, workout):
