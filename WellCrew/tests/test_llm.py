@@ -65,6 +65,8 @@ def test_chat_sends_sampling_settings_and_key(server):
     assert path == "/v1/chat/completions" and headers["Authorization"] == "Bearer test-key"
     assert (body["temperature"], body["top_p"], body["top_k"]) == (s["temperature"], s["top_p"], s["top_k"])
     assert body["thinking"] is False
+    server.replies = ["thought\nTamam, taşıdım."]                         # Gemma'nın başa bıraktığı not da gitmez
+    assert llm.LLM().chat(USER) == "Tamam, taşıdım."
 
 
 def test_structured_asks_for_a_form_and_retries_once(server):

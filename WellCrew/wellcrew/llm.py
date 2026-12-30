@@ -106,9 +106,10 @@ class LLM:
 
 
 def text_of(message) -> str:
-    """Modelin cevabındaki metin. Bazı modeller düşüncesini <think>...</think> içinde yazar; kullanıcıya gitmez."""
+    """Modelin cevabındaki metin. Modelin kendi notu kullanıcıya gitmez: <think>...</think> ya da başta tek başına
+    duran "thought" satırı (Gemma bazen araç kullandıktan sonra bunu bırakıyor)."""
     text = message.content if isinstance(message.content, str) else message.text
-    return re.sub(r"<think>.*?(</think>|$)", "", text, flags=re.S).strip()
+    return re.sub(r"<think>.*?(</think>|$)|\A\s*thought[ \t]*\n", "", text, flags=re.S).strip()
 
 
 class FakeLLM:
