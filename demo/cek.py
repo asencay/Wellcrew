@@ -374,7 +374,11 @@ def walk(s):
     s.wait(3400)
 
 
-def beans(s):
+BEANS = ["I don't like green beans. Please remember that.", "Please remember that I don't like green beans.",
+         "Remember that I don't like green beans, and take them out of my menu."]
+
+
+def beans(s, sentence=0):
     """Uzun süreli hafıza: sevmediği yemek hatırlanır, menü hemen değişir."""
     home(s)
     s.wait(1500)
@@ -388,7 +392,7 @@ def beans(s):
     s.wait(3000)
     s.scroll(s.page.locator(".top, header, nav").first, 0)
     s.wait(300)
-    r = s.chat("I don't like green beans", hold=3000)
+    r = s.chat(BEANS[sentence], hold=3000)
     s.scroll(menu, 300)
     s.wait(700)
     s.box("menu", menu)
@@ -513,7 +517,7 @@ def shoot(args, name):
                 for path in ("/", "/takvim"):             # çeviriler hazır olsun, sayfalar kayıtta beklemesin
                     s.page.goto(s.url + path)
                     s.wait(1500)
-                SCENES[name](s, attempt - 1) if name.startswith("health") else SCENES[name](s)
+                SCENES[name](s, attempt - 1) if name.startswith(("health", "beans")) else SCENES[name](s)
             except Exception as e:
                 ok, error = False, f"{type(e).__name__}: {e}"[:400]
                 try:
