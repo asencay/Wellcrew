@@ -1,0 +1,97 @@
+{
+ "scene": "snack",
+ "ok": true,
+ "error": "",
+ "frames": 1252,
+ "seconds": 21.4,
+ "fps": 58.5,
+ "events": [
+  {
+   "t": 0.23,
+   "kind": "start"
+  },
+  {
+   "t": 1.564,
+   "kind": "click",
+   "name": "input"
+  },
+  {
+   "t": 1.908,
+   "kind": "typing",
+   "text": "I ate a 50 gram Snickers"
+  },
+  {
+   "t": 3.749,
+   "kind": "sent",
+   "text": "I ate a 50 gram Snickers"
+  },
+  {
+   "t": 15.715,
+   "kind": "answer"
+  },
+  {
+   "t": 17.43,
+   "kind": "shown",
+   "text": "I've logged it for today:\n50 g snickers (~244 kcal, 4.3 g protein)\nYou can see it in the Food box on the home page."
+  },
+  {
+   "t": 17.461,
+   "kind": "box",
+   "name": "answer",
+   "box": [
+    400,
+    614,
+    600,
+    89
+   ]
+  },
+  {
+   "t": 21.064,
+   "kind": "log",
+   "graph": "chat",
+   "rows": [
+    {
+     "node": "safety_scan",
+     "text": "Güvenlik denetçisi mesajı taradı (kural ile): acil durum işareti yok.",
+     "ms": 3
+    },
+    {
+     "node": "router",
+     "text": "Baş Koç: mesajın türü 'log', konusu 'nutrition'; işi Kayıt ajanı devraldı.",
+     "ms": 375
+    },
+    {
+     "node": "log",
+     "text": "Kayıt ajanı: kaydetti.",
+     "ms": 675
+    },
+    {
+     "node": "safety_review",
+     "text": "Güvenlik denetçisi cevabı kontrol etti ve değiştirmedi.",
+     "ms": 1
+    }
+   ]
+  },
+  {
+   "t": 21.064,
+   "kind": "api",
+   "cache": "{\"snickers\": {\"product\": \"SNICKERS Holland\", \"kcal_100g\": 489.0, \"protein_100g\": 8.6}}"
+  },
+  {
+   "t": 21.064,
+   "kind": "check",
+   "what": "kalori yazıyor",
+   "ok": true
+  },
+  {
+   "t": 21.064,
+   "kind": "check",
+   "what": "değer Open Food Facts'ten geldi",
+   "ok": true
+  },
+  {
+   "t": 21.365,
+   "kind": "end"
+  }
+ ]
+}

@@ -2,52 +2,52 @@
  "scene": "morning",
  "ok": true,
  "error": "",
- "frames": 1051,
- "seconds": 18.61,
- "fps": 56.5,
+ "frames": 1047,
+ "seconds": 18.57,
+ "fps": 56.4,
  "events": [
   {
-   "t": 0.249,
+   "t": 0.256,
    "kind": "start"
   },
   {
-   "t": 0.647,
+   "t": 0.664,
    "kind": "home"
   },
   {
-   "t": 4.849,
+   "t": 4.867,
    "kind": "log",
    "graph": "morning",
    "rows": [
     {
      "node": "measure",
      "text": "Toparlanma ajanı: hazırlık skoru 23 (eşik 45), üst üste düşük gün: 1.",
-     "ms": 9
+     "ms": 18
     },
     {
      "node": "decide",
      "text": "Baş Koç: karar: ağır antrenmanı taşı.",
-     "ms": 3
+     "ms": 12
     },
     {
      "node": "act",
      "text": "Takvim ajanı: 2 değişiklik yaptı (MCP takvim araçlarıyla).",
-     "ms": 38
+     "ms": 69
     },
     {
      "node": "check",
      "text": "Güvenlik denetçisi: sonucu kontrol etti, 0 uyarı.",
-     "ms": 1
+     "ms": 10
     },
     {
      "node": "notify",
      "text": "Baş Koç: bildirimi yazdı.",
-     "ms": 752
+     "ms": 628
     }
    ]
   },
   {
-   "t": 4.896,
+   "t": 4.893,
    "kind": "box",
    "name": "dial",
    "box": [
@@ -58,7 +58,7 @@
    ]
   },
   {
-   "t": 4.913,
+   "t": 4.905,
    "kind": "box",
    "name": "message",
    "box": [
@@ -69,7 +69,7 @@
    ]
   },
   {
-   "t": 4.923,
+   "t": 4.916,
    "kind": "box",
    "name": "pill",
    "box": [
@@ -80,37 +80,37 @@
    ]
   },
   {
-   "t": 4.926,
+   "t": 4.921,
    "kind": "text",
    "text": "Your resting heart rate is above your normal. I moved Full body B to tomorrow 19:00. I added a 30-minute light session for today 18:00."
   },
   {
-   "t": 4.926,
+   "t": 4.921,
    "kind": "check",
    "what": "ana sayfada taşıma yazıyor",
    "ok": true
   },
   {
-   "t": 10.781,
+   "t": 10.754,
    "kind": "click",
    "name": "chip"
   },
   {
-   "t": 10.88,
+   "t": 10.845,
    "kind": "sent",
    "text": "Why did you move it?"
   },
   {
-   "t": 11.335,
+   "t": 11.31,
    "kind": "answer"
   },
   {
-   "t": 13.044,
+   "t": 13.017,
    "kind": "shown",
    "text": "Your readiness score is low (23/100). Your HRV is 37 ms today, below your 30-day average of 55 ms. Resting heart rate 66, higher than your average of 57. Sleep 5 h 30 min (under 7 hours). That's why I moved Full body B to tomorrow 19:00. Also: I added a 30-minute light session for today 18:00 (on a low-readiness day, light movement helps recovery more than just sitting). If you don't like it, “Undo” on the home page brings the old plan back."
   },
   {
-   "t": 13.075,
+   "t": 13.038,
    "kind": "box",
    "name": "answer",
    "box": [
@@ -121,7 +121,7 @@
    ]
   },
   {
-   "t": 18.278,
+   "t": 18.239,
    "kind": "log",
    "graph": "chat",
    "rows": [
@@ -138,7 +138,7 @@
     {
      "node": "why",
      "text": "Baş Koç: son kararının gerekçesini eylem kaydından okudu (sayılar ölçümlerden, kodla).",
-     "ms": 4
+     "ms": 6
     },
     {
      "node": "safety_review",
@@ -148,13 +148,13 @@
    ]
   },
   {
-   "t": 18.278,
+   "t": 18.239,
    "kind": "check",
    "what": "gerekçede skor var",
    "ok": true
   },
   {
-   "t": 18.579,
+   "t": 18.542,
    "kind": "end"
   }
  ]
