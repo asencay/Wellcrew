@@ -4,19 +4,19 @@
 
 Her sahne, hazırlanmış örnek verinin yeni bir kopyasında oynanır (sunucu.py calistir). Böylece sahneler birbirini
 etkilemez ve bozulan sahne tek başına yeniden çekilir (en çok TRIES kez). Site gerçek yapay zekayla çalışır.
-Çıktı: CIKTI/<sahne>.mp4 (1400x930, 30 kare/sn, sessiz) ve CIKTI/<sahne>.json (zamanlar, cevaplar, ajan günlüğü).
+Çıktı: CIKTI/<sahne>.mp4 (1920x880, 30 kare/sn, sessiz; sitenin üç sütunlu geniş düzeni 1680 pikselden sonra açılır) ve CIKTI/<sahne>.json (zamanlar, cevaplar, ajan günlüğü).
 Yalnız 127.0.0.1'deki kopyayı açar; canlı siteye ve gerçek hesaplara dokunmaz."""
 import argparse, base64, json, math, os, re, shutil, sqlite3, subprocess, sys, time, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-W, H, TRIES = 1400, 930, 3
+W, H, TRIES = 1920, 880, 3
 HERE = Path(__file__).resolve().parent
 
 CURSOR = """
 (() => {
   const NS = 'http://www.w3.org/2000/svg';
-  let el, x = 700, y = 900;
+  let el, x = 1180, y = 800;
   try { [x, y] = JSON.parse(sessionStorage.getItem('demo-cur')) || [x, y]; } catch (e) {}
   const put = () => { if (el) el.style.transform = `translate(${x - 3}px, ${y - 2}px)`; };
   const make = () => {
@@ -62,7 +62,7 @@ class Scene:
         self.ready = json.loads((self.dir / "data" / "hazir.json").read_text())
         self.db = self.dir / "data" / self.ready["db"]
         self.url = f"http://127.0.0.1:{args.port}"
-        self.events, self.frames, self.pos, self.recording = [], [], (700, 900), False
+        self.events, self.frames, self.pos, self.recording = [], [], (1180, 800), False
 
     # --- sunucu ve tarayıcı ---------------------------------------------------------------------
     def __enter__(self):
@@ -279,7 +279,7 @@ def home(s):
 def open_calendar(s):
     s.page.goto(s.url + "/takvim")
     s.page.wait_for_selector("[data-ev]")
-    s.page.evaluate("scrollTo(0, 150)")                   # akşam saatleri de görünsün
+    s.page.evaluate("scrollTo(0, 165)")                   # akşam saatleri de görünsün
     s.wait(2600)
 
 
@@ -379,26 +379,24 @@ BEANS = ["I don't like green beans. Please remember that.", "Please remember tha
 
 
 def beans(s, sentence=0):
-    """Uzun süreli hafıza: sevmediği yemek hatırlanır, menü hemen değişir."""
+    """Uzun süreli hafıza: sevmediği yemek hatırlanır, sağdaki menü hemen değişir."""
     home(s)
-    s.wait(1500)
-    menu = card(s, "Today's menu")
-    s.scroll(menu, 300, 10)
-    s.wait(500)
-    s.start()
-    s.box("menu", menu)
-    old = menu.inner_text()
-    s.mark("menu_before", text=old)
     s.wait(3000)
-    s.scroll(s.page.locator(".top, header, nav").first, 0)
-    s.wait(300)
-    r = s.chat(BEANS[sentence], hold=3000)
-    s.scroll(menu, 300)
-    s.wait(700)
-    s.box("menu", menu)
-    knows = card(s, "What the coach knows")
+    menu, knows = card(s, "Today's menu"), card(s, "What the coach knows")
+    dinner = menu.locator("li").filter(has_text="Dinner")
+    old = menu.inner_text()
+    s.start()
+    s.mark("menu_before", text=old)
+    s.box("dinner", dinner)
+    s.wait(2200)
+    r = s.chat(BEANS[sentence], hold=600)
     new = menu.inner_text()
     s.mark("menu_after", text=new)
+    s.box("dinner2", dinner)
+    s.wait(3400)
+    s.scroll(knows, 640, 1000)
+    s.wait(300)
+    s.box("dinner3", dinner)
     s.box("knows", knows)
     s.mark("knows", text=knows.inner_text())
     s.need("Green beans" in old and "Green beans" not in new, "akşam yemeği değişti")
@@ -451,33 +449,28 @@ def snack(s):
 
 
 def learning(s):
-    """Öğrenme: geri alınan iki taşımadan kural çıkmış, sonraki seçim değişmiş."""
+    """Öğrenme: kural, onu doğuran iki geri alma ve kuraldan sonraki seçim."""
     home(s)
-    s.wait(1500)
+    s.wait(2500)
     did, knows = card(s, "What the coach did"), card(s, "What the coach knows")
-    s.scroll(did, 96, 10)
+    s.scroll(knows, 660, 10)
     s.wait(500)
     s.start()
-    s.wait(1500)
-    s.click(did.get_by_role("button", name="Show all"), "all")
     s.wait(900)
-    for name, text in (("first", "Saturday 5 December"), ("second", "Saturday 12 December"), ("after", "Sunday 27 December")):
-        row = did.locator("li").filter(has_text=text)
+    s.box("rule", knows.locator("li").filter(has_text="No workouts on Saturday"))
+    s.wait(4200)
+    s.click(did.get_by_role("button", name="Show all"), "all")
+    s.wait(700)
+    rows = {n: did.locator("li").filter(has_text=t) for n, t in
+            (("first", "Saturday 5 December"), ("second", "Saturday 12 December"), ("after", "Sunday 27 December"))}
+    for name, row in rows.items():
         s.mark("row", name=name, n=row.count(), text=row.first.inner_text() if row.count() else "")
-    first = did.locator("li").filter(has_text="Saturday 5 December")
-    s.scroll(first, 520, 1600)
-    s.wait(500)
-    s.box("first", first)
-    s.box("second", did.locator("li").filter(has_text="Saturday 12 December"))
-    s.wait(4500)
-    rule = knows.get_by_text("No workouts on Saturday")
-    s.scroll(did, 96, 1300)
-    s.wait(300)
-    s.box("rule", rule)
-    s.go(rule, 0.9)
-    s.wait(3400)
-    s.box("after", did.locator("li").filter(has_text="Sunday 27 December"))
-    s.wait(3800)
+        s.need(row.count() == 1, f"listede var: {name}")
+    s.scroll(rows["after"], 60, 1700)
+    s.wait(400)
+    for name, row in rows.items():
+        s.box(name, row)
+    s.wait(9000)
 
 
 def pain(s):
