@@ -81,6 +81,22 @@ def test_agent_cannot_touch_the_users_own_events_or_busy_times(tb, workout):
     assert db.get_event(lesson["id"])["start"] == lesson["start"] and s["action_ids"] == []
     assert s["reply"] == assistant.FAILED                      # yapmadığı bir işi "yaptım" diyemez
 
+    # Model takvime bakıp "ekledim" derse bir kez uyarılır; yine eklemezse kullanıcı gerçeği görür
+    day = clock.today() + timedelta(days=9)
+    look = ("find_free_time", {"day": f"{day}", "minutes": 30, "near_hour": 9})
+    said = "Yürüyüşünü ekledim."
+    s = head_coach.chat("yürüyüş ekle", tb, Scripted(look, said, said))
+    assert s["reply"] == assistant.FAILED and s["action_ids"] == []
+    s = head_coach.chat("bunu unutma: pazartesi futbol oynuyorum", tb, Scripted(*["Bunu hemen not alıyorum."] * 2))
+    assert s["reply"] == assistant.FAILED
+    model = Scripted(look, said, ("add_session", {"name": "yürüyüş", "start": f"{day}T09:00", "minutes": 30}), said)
+    s = head_coach.chat("yürüyüş ekle", tb, model)
+    assert s["reply"] == said and len(s["action_ids"]) == 1
+    # İkinci denemede eski "ekledim" cevapları modelin kendi mesajı gibi durmaz: taklit edecek bir örnek kalmaz
+    again = assistant.second_try([HumanMessage("a"), AIMessage(said), HumanMessage("b")])
+    assert assistant.claims("Hemen 17:00'ye çekiyorum.") and not assistant.claims("Cumartesi günü boş.")
+    assert len(again) == 1 and f"You: {said}" in again[0].content and "new message: b" in again[0].content
+
 
 def test_time_check_looks_at_the_whole_session(tb, workout):
     """Antrenman kendi saatine yakın bir saate alınabilir; bitişi başka bir etkinliğe taşan saat kabul edilmez."""
@@ -111,11 +127,7 @@ def test_free_time_follows_the_users_rules_and_says_when_a_rule_blocks_the_day(t
     blocked = find.invoke({"day": f"{day}", "minutes": 30, "near_hour": 9})
     assert blocked.startswith("Blocked by a rule") and f"{day}T09:00" in blocked
 
-
-def test_yes_lifts_a_rule_once_for_the_day_the_coach_asked_about(tb, workout):
-    day = clock.today() + timedelta(days=9)
-    name = clock.WEEKDAYS[day.weekday()].lower()
-    memory.add("kural", "O gün antrenman koyma", rule_type="avoid_weekday", params={"weekday": day.weekday()})
+    # Koçun sorusuna "evet" denirse kural yalnız o gün için bir kez esner
     look = ("find_free_time", {"day": f"{day}", "minutes": 30, "near_hour": 9})
     walk = lambda d: ("add_session", {"name": "yürüyüş", "start": f"{d}T09:00", "minutes": 30})
     question = "O gün antrenman istemiyordun. Yine de ekleyeyim mi?"
@@ -137,24 +149,6 @@ def test_yes_lifts_a_rule_once_for_the_day_the_coach_asked_about(tb, workout):
         model = Scripted(look, question)
         head_coach.chat("yürüyüş koy", tb, model)
         assert str(model.seen[-1][-1].content).startswith("Blocked by a rule")
-
-
-def test_agent_cannot_say_added_when_it_only_looked(tb, workout):
-    """Model takvime bakıp "ekledim" derse bir kez uyarılır; yine eklemezse kullanıcı gerçeği görür."""
-    day = clock.today() + timedelta(days=9)
-    look = ("find_free_time", {"day": f"{day}", "minutes": 30, "near_hour": 9})
-    said = "Yürüyüşünü ekledim."
-    s = head_coach.chat("yürüyüş ekle", tb, Scripted(look, said, said))
-    assert s["reply"] == assistant.FAILED and s["action_ids"] == []
-    s = head_coach.chat("bunu unutma: pazartesi futbol oynuyorum", tb, Scripted(*["Bunu hemen not alıyorum."] * 2))
-    assert s["reply"] == assistant.FAILED
-    model = Scripted(look, said, ("add_session", {"name": "yürüyüş", "start": f"{day}T09:00", "minutes": 30}), said)
-    s = head_coach.chat("yürüyüş ekle", tb, model)
-    assert s["reply"] == said and len(s["action_ids"]) == 1
-    # İkinci denemede eski "ekledim" cevapları modelin kendi mesajı gibi durmaz: taklit edecek bir örnek kalmaz
-    again = assistant.second_try([HumanMessage("a"), AIMessage(said), HumanMessage("b")])
-    assert assistant.claims("Hemen 17:00'ye çekiyorum.") and not assistant.claims("Cumartesi günü boş.")
-    assert len(again) == 1 and f"You: {said}" in again[0].content and "new message: b" in again[0].content
 
 
 def test_agent_answer_is_written_by_code_when_numbers_are_wrong(tb, workout):
