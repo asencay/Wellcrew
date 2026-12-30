@@ -10,7 +10,7 @@ import argparse, base64, json, math, os, re, shutil, sqlite3, subprocess, sys, t
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-W, H, TRIES = 1920, 880, 3
+W, H, TRIES = 1920, 880, 4
 HERE = Path(__file__).resolve().parent
 
 CURSOR = """
@@ -374,8 +374,8 @@ def walk(s):
     s.wait(3400)
 
 
-BEANS = ["I don't like green beans. Please remember that.", "Please remember that I don't like green beans.",
-         "Remember that I don't like green beans, and take them out of my menu."]
+BEANS = ["Please remember that I don't like green beans.", "I don't like green beans, can you remember that?",
+         "Remember that I don't like green beans, and take them out of my menu.", "I don't like green beans. Please remember that."]
 
 
 def beans(s, sentence=0):
@@ -400,6 +400,7 @@ def beans(s, sentence=0):
     s.box("knows", knows)
     s.mark("knows", text=knows.inner_text())
     s.need("Green beans" in old and "Green beans" not in new, "akşam yemeği değişti")
+    s.need(not r.lower().startswith("thought"), "cevabın başında modelin iç notu yok")
     s.need("green beans" in knows.inner_text().lower(), "koçun bildiklerinde var")
     s.wait(3600)
 
